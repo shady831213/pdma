@@ -174,11 +174,11 @@ setup targets at the default two- and eight-channel profiles. Both passed
 all ten clock-crossing timing budgets. The [timing comparison](../../verification/dma/results.md#execution-descriptor-timing)
 reports the configuration-specific area, power and slack.
 
-With Wait and scoped context maintenance, the two-channel profile meets the
-same setup targets. At eight channels the final core WNS is −2.4 ps with 1,109
-violating paths. The bus and register clocks meet their targets and all ten
-mapped crossing budgets pass in both profiles. See the [Wait and maintenance
-timing results](../../verification/dma/results.md#wait-and-maintenance-timing).
+With Wait and scoped context maintenance, both the default two- and eight-channel
+profiles meet synthesized setup at 1 GHz core/bus and 500 MHz register. Changing
+register admission and Copy address progression closed the eight-channel core's
+previous −2.4 ps WNS and 1,109 violating endpoints. All ten mapped crossing
+budgets pass in each profile. See the [timing and PPA comparison](../../verification/dma/results.md#register-and-copy-timing).
 
 Additional focused functional regressions exercise 256-, 512- and 1024-bit
 memory ports and a 256-beat burst configuration.

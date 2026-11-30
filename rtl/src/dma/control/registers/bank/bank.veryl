@@ -49,6 +49,7 @@ pub module DmaRegisterBank #(
     var   selected       : RegisterAccess::Result                         ;
     var   global_result  : RegisterAccess::Result                         ;
     var   candidate      : RegisterAccess::Result                         ;
+    var   accepting      : logic                                          ;
     var   response_valid : logic                                          ;
     var   response       : common_cell::RegisterBus::Response                ;
 
@@ -81,7 +82,9 @@ pub module DmaRegisterBank #(
         );
     }
 
-    assign port.request_ready  = (!response_valid || port.response_ready) && rst_n;
+    // Admit MMIO after the first core edge out of cold reset. Committed
+    // reset actions can inhibit a descriptor fetch in this same cycle.
+    assign port.request_ready  = accepting && (!response_valid || port.response_ready);
     assign port.response_valid = response_valid;
     assign port.response       = response;
 
@@ -161,10 +164,12 @@ pub module DmaRegisterBank #(
     }
     always_ff (clk, rst_n) {
         if_reset {
+            accepting         = 0;
             response_valid    = 0;
             response          = '0;
             global_irq_enable = 0;
         } else {
+            accepting = 1;
             if global_clear {
                 global_irq_enable = 0;
             } else if commit && global_result.write && port.request.address == CONTROL_BASE

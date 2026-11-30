@@ -50,9 +50,10 @@ pub module RingRegisters #(
     var   capacity_access: RegisterAccess::Result    ;
     var   producer_access: RegisterAccess::Result    ;
     var   consumer_access: RegisterAccess::Result    ;
-    var   next_capacity  : logic                 <32>;
-    var   next_software  : logic                 <32>;
-    var   delta          : logic                 <32>;
+    var   cursor_access  : RegisterAccess::Result    ;
+    var   base_write     : logic                     ;
+    var   capacity_write : logic                     ;
+    var   cursor_write   : logic                     ;
     let   pending        : logic                 <32> = state.producer - state.consumer;
     let   end_address    : logic                 <65> = (state.base as 65) + (state.capacity as 65)
         * (ENTRY_BYTES as 65);
@@ -108,23 +109,19 @@ pub module RingRegisters #(
         if consumer_access.matched {
             result = consumer_access;
         }
-        next_capacity = if capacity_access.write ? capacity_access.value as 32 : state.capacity;
-        if SOFTWARE_PRODUCER {
-            next_software = if producer_access.write ? producer_access.value as 32 : state.producer;
-            delta         = next_software - state.producer;
-        } else {
-            next_software = if consumer_access.write ? consumer_access.value as 32 : state.consumer;
-            delta         = next_software - state.consumer;
-        }
-        if result.write {
-            if blocked || clear
-                || (locked
-                    && ((base_access.write && base_access.value != state.base)
-                        || (capacity_access.write && next_capacity != state.capacity))) || pending >: next_capacity
-                || delta >: (if SOFTWARE_PRODUCER ? next_capacity - pending : pending) {
-                result.write  = 0;
-                result.status = common_cell::RegisterBus::ACCESS_ERROR;
-            }
+        cursor_access = if SOFTWARE_PRODUCER ? producer_access : consumer_access;
+        let delta: u32 = (cursor_access.value as u32) - (if SOFTWARE_PRODUCER ? state.producer : state.consumer);
+        // Each leaf checks its own proposed update. A base write only needs
+        // the current occupancy; the cursor's credit arithmetic is independent.
+        base_write = base_access.write && !blocked && !clear && pending <= state.capacity
+            && (!locked || base_access.value == state.base);
+        capacity_write = capacity_access.write && !blocked && !clear && pending <= (capacity_access.value as u32)
+            && (!locked || (capacity_access.value as u32) == state.capacity);
+        cursor_write = cursor_access.write && !blocked && !clear && pending <= state.capacity
+            && delta <= (if SOFTWARE_PRODUCER ? state.capacity - pending : pending);
+        if result.write && !(base_write || capacity_write || cursor_write) {
+            result.write  = 0;
+            result.status = common_cell::RegisterBus::ACCESS_ERROR;
         }
     }
 
@@ -134,20 +131,18 @@ pub module RingRegisters #(
         } else if clear {
             state = '0;
         } else {
-            if commit && result.write {
-                if base_access.write {
+            if commit {
+                if base_write {
                     state.base = base_access.value;
                 }
-                if capacity_access.write {
-                    state.capacity = next_capacity;
+                if capacity_write {
+                    state.capacity = capacity_access.value as u32;
                 }
-                if SOFTWARE_PRODUCER {
-                    if producer_access.write {
-                        state.producer = next_software;
-                    }
-                } else {
-                    if consumer_access.write {
-                        state.consumer = next_software;
+                if cursor_write {
+                    if SOFTWARE_PRODUCER {
+                        state.producer = cursor_access.value as u32;
+                    } else {
+                        state.consumer = cursor_access.value as u32;
                     }
                 }
             }

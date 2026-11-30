@@ -52,3 +52,57 @@ class pdma_high_ring_address_test extends pdma_same_channel_lifetime_test;
         platform.heap_size=command_base-platform.heap_base+platform.heap_size;
     endfunction
 endclass
+
+class pdma_ring_write_limits_test extends pdma_base_test;
+    `uvm_component_utils(pdma_ring_write_limits_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase); expected_cases=platform.channel_count;
+    endfunction
+
+    local task reject(pdma_channel ch,uvm_reg target,uvm_reg_data_t value,uvm_reg_data_t expected);
+        uvm_status_e status;
+        uvm_reg_data_t observed;
+        target.write(status,value,UVM_FRONTDOOR);
+        ch.read_reg(target,observed);
+        if(status!==UVM_NOT_OK || observed!==expected)
+            `uvm_fatal("RING_WRITE_LIMIT",$sformatf("%s write=%h status=%s expected readback=%h observed=%h",
+                target.get_full_name(),value,status.name(),expected,observed))
+    endtask
+
+    local task check_channel(int index);
+        pdma_task_flow flow_=env.device.task_flow(index);
+        pdma_channel ch=flow_.channel;
+        CommandRegisters cmd=ch.registers.command_block;
+        EventRegisters evt=ch.registers.event_block;
+        int unsigned capacity=platform.command_capacity;
+        flow_.open(settings());
+        ch.reset();
+        // Publish a full ring before the first enable, so fetch cannot return credits.
+        ch.write_reg(cmd.base_reg,ch.command_address);
+        ch.write_reg(cmd.capacity_reg,capacity);
+        for(int unsigned i=0;i<capacity;i++) ch.publish_record(flow_.job.trap_record(),i);
+        ch.write_reg(cmd.producer_reg,capacity);
+        reject(ch,cmd.capacity_reg,capacity/2,capacity);
+        reject(ch,cmd.producer_reg,capacity+1,capacity);
+        reject(ch,cmd.producer_reg,capacity-1,capacity);
+        ch.write_reg(evt.capacity_reg,platform.event_capacity);
+        reject(ch,evt.consumer_reg,1,0);
+
+        // Reset discards the disabled queue. After enable, the original base
+        // and capacity can be rewritten but a new binding must be rejected.
+        ch.reset(); ch.configure();
+        ch.write_reg(cmd.base_reg,ch.command_address);
+        ch.write_reg(cmd.capacity_reg,capacity);
+        reject(ch,cmd.base_reg,ch.command_address ^ (64'd1<<32),ch.command_address);
+        reject(ch,cmd.capacity_reg,capacity*2,capacity);
+        ch.write_reg(evt.base_reg,ch.event_address);
+        ch.write_reg(evt.capacity_reg,platform.event_capacity);
+        reject(ch,evt.base_reg,ch.event_address ^ (64'd1<<32),ch.event_address);
+        reject(ch,evt.capacity_reg,platform.event_capacity*2,platform.event_capacity);
+        flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+    virtual task run_scenario();
+        foreach(env.device.channels[i]) check_channel(i);
+    endtask
+endclass

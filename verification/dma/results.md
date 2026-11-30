@@ -1,5 +1,106 @@
 # Scenario-level verification checkpoints
 
+## Register admission and Copy address progression
+
+The two- and eight-channel design manifests are
+`c321921b5bd1c51be10b00c4b83dc8b09aa2d0ccfd95d9421501c9b83db3fdae` and
+`5e6deb213b6870da2a4203e2a0c0990f38f90ef6dc5acfaedb3aa86563ecb351`.
+Both Veryl simulation backends passed all 40 checked-in tests. A held MMIO
+reset request was accepted exactly once after cold-reset release with the
+response backpressured. A separate CopyWindow check crossed 4 GiB at the
+source and a different 4 KiB boundary at the destination. It checked each
+request address against cumulative accepted bytes and checked the write data.
+A 128-bit memory profile also advanced over three full 4 KiB bursts of 256
+beats and a final 16-byte transfer.
+
+The ring write limits scenario runs on every physical channel. With fetch
+disabled, it publishes four valid descriptors, then tries to shrink the ring
+to two entries, advance its producer past full, or move the producer back.
+It also tries to consume an empty event ring. After enable, it checks that
+both rings accept idempotent base and capacity writes and reject changes.
+Each rejection is checked through the bus response and register readback.
+A fresh Copy/Fence checks that the channel remains usable.
+
+At seeds 19 and 41 the unmodified DUT rejected the shrink and retained a
+capacity of four. Removing the occupancy check from an isolated two-channel
+DUT let the previous geometry scenario pass. At both seeds the new scenario
+received a successful bus response and read back two with four commands
+outstanding. Both capacities were valid powers of two.
+
+The before/after merges use testbench manifest
+`8240ac0c61574e6b8853399a79c4f22603cb2816fd488a7069ffdeb0f92af514`.
+Each baseline includes the previous 78 scenarios at seeds 19 and 41 and
+the same row stress seeds as the register-strobe checkpoint. The second
+merge adds the ring write limits case at both seeds. Both profiles rejected
+all nine checker mutations. Seven register, Copy, replay and Fill scenarios
+also passed at both seeds on the one-channel 32-bit memory/two-beat profile,
+two-channel 32-bit memory/three-beat profile and three-channel 128-bit memory profile.
+The ring write limits case also passed on the two-channel 64-bit register bus.
+At four, five, six and seven channels, each profile passed the ring write
+limits, reset with a reordered write response, and Wait/Drain scenarios at
+both seeds. Together these runs exercise ring admission on every supported
+channel count from one through eight.
+
+| Channels | Positive simulations | Line | Condition | Branch | Extracted FSM | Internal toggle | External port toggle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 204 → 206 | 2,009 → 2,015 / 2,058 | 1,654 → 1,669 / 1,939 | 759 → 762 / 807 | 241 / 470 | 85,934 → 86,144 / 129,282 | 929 / 1,336 |
+| 8 | 236 → 238 | 3,364 → 3,394 / 3,474 | 2,993 → 3,056 / 3,619 | 1,404 → 1,419 / 1,497 | 937 / 1,838 | 148,316 → 149,524 / 269,528 | 1,036 / 1,388 |
+
+All command and event ring register instances reached 38/40 lines and
+19/21 branches. The two unexecuted assignments in each instance belong to
+the opposite static producer role. A command ring lets software write
+`producer` and hardware advance `consumer`. An event ring reverses those
+roles. The native coverage counts retain both alternatives in each instance.
+Two other unhit lines per channel mark an overflowing descriptor fetch as
+failed. The register bank rejects enable if the entire command ring does
+not fit in the address space and locks its base and capacity after enable.
+The fetch index is masked to the admitted capacity, so legal MMIO cannot
+produce that overflow. The command geometry scenario checks the rejection
+at the software boundary.
+Every channel hit all 22 checked command transitions. The maintenance
+operation/result cross remained 6/6. Each burst row hit 14 of 28 extracted
+transitions; all 28 remain in the denominator.
+
+The source-bound reviews resolved 37 CDC findings on each profile and 1,966
+and 3,737 RDC findings at two and eight channels respectively. Registering
+cold-reset release at the bank removed the previous reset-to-data findings on
+the fetch/admission path. No new waiver classes were added. Each of the 689
+unconnected sink bits per profile was checked against flattened connectivity.
+Both profiles rejected all six review mutations, including a missing endpoint,
+a stale design identity, and an incorrect grouped-sink count.
+
+An independent eight-channel simulation varied each synchronizer's latency by
+zero or one destination cycle. Global-reset MMIO, register byte strobes, ring
+write limits, channel reset with a reordered write response, and backpressured
+context maintenance all passed at seeds 7, 41 and 73.
+Those 15 runs used a simulation-only synchronizer and are excluded from the
+production coverage and timing figures.
+
+At seed 19, each profile completed a 16 KiB aligned Copy in 2,113 cycles from
+descriptor to Fence, and a 16 KiB Fill in 2,094 cycles. Each payload stream
+transferred 2,048 beats in 2,048 bus cycles (Copy read and write, Fill write).
+
+### Register and Copy timing
+
+The synthesis comparison uses the same library contents, constraints, RAM
+budget and optimization settings as the [Wait and maintenance
+checkpoint](#wait-and-maintenance-timing). The table reports final core setup
+at 1 GHz. Logic area and vectorless power exclude the physical payload SRAM.
+
+| Channels | Core WNS (ps) | Core TNS (ps) | Violating endpoints | Logic cell area | Vectorless power (mW) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 0.0 | 0.0 | 0 | 41,961.406 | 78.5791 |
+| 8 | 0.0 | 0.0 | 0 | 97,503.142 | 160.633 |
+
+At eight channels the previous core WNS was −2.4 ps, with −783.6 ps TNS
+across 1,109 violating endpoints. The updated design meets setup with the
+normal optimization flow. Logic area fell 1.99% and vectorless power fell
+1.34%. At two channels logic area fell 0.23% and vectorless power rose
+0.36%. Both profiles met the 1 GHz bus and 500 MHz register targets with
+0.0 ps and +307.0 ps slack respectively. All ten mapped crossing budgets
+passed on each profile. Independent tool processes reopened both final
+databases and reproduced the clock-group timing and cell area.
+
 ## Whole-DMA regression for register accesses during reset and byte strobes
 
 The two new AXI VIP scenarios close all five previously uncovered lines in
@@ -71,7 +172,7 @@ Both builds use testbench manifest `715955bcd556e3abdd4c8bea094508e3df49c3bc58d1
 | 2 | 192 → 200 | 1,990 → 1,999 / 2,065 | 1,664 → 1,670 / 1,959 | 773 → 776 / 839 | 241 / 470 | 81,712 → 85,596 / 128,968 | 809 → 915 / 1,336 |
 | 8 | 224 → 232 | 3,345 → 3,354 / 3,517 | 3,063 → 3,069 / 3,699 | 1,478 → 1,481 / 1,625 | 937 / 1,838 | 139,529 → 147,894 / 268,278 | 879 → 1,022 / 1,388 |
 
-On eight channels the memory interface gained 141 toggle directions and the timer-available input gained both directions. The native hierarchy, port summaries, logic and FSM reports and functional XML were generated from the merged databases. The separate text export failed while rendering individual port toggles. The reporting host also failed a temporary-file allocation probe.
+On eight channels the memory interface gained 141 toggle directions and the timer-available input gained both directions. The detailed text export from the original 232-run merge reproduced the whole-DMA counts above, including 1,022/1,388 external port toggles.
 
 The eight-channel extracted FSM still has 901 unhit transitions. Of those, 896 are the same 14 unhit arcs repeated across 64 burst rows. The maintenance controller accounts for the other five. All arcs remain in the denominator. The remaining logic holes also include discovery capability reads and global IRQ-enable writes during reset. These MMIO behaviors can be checked independently of burst-row transition reachability.
 
@@ -128,8 +229,8 @@ burst-row transitions on each of the 16 and 64 physical rows. For example, the
 first eight-channel sweep hit Read to Free on 25 rows; the final merge hit it
 on 64. The table uses the native whole-DMA hierarchy and external port reports.
 The native functional XML and merged per-instance bin data agree on all 22
-command transitions for each channel. The separate detailed text export
-failed during rendering and awaits a successful rerun.
+command transitions for each channel. Detailed text reports from the original
+186- and 218-run merges reproduce all six coverage counts in the table.
 
 On the two- and eight-channel default bus profiles, a 16 KiB aligned Copy
 transferred 2,048 consecutive read beats and 2,048 consecutive write beats.
@@ -179,8 +280,9 @@ Maintenance reached 26/26 conditions on both profiles. Its extracted FSM
 remained at 9/14, and the operation/result cross held at 6/6. Each channel
 retained all 22 checked command transitions and every physical burst row hit
 all 14 observed row transitions. These counts come from the native summaries,
-functional coverage data and FSM reports. The separate detailed text export
-remains pending.
+functional coverage data and FSM reports. Detailed text reports from the
+original 192- and 224-run merges also contain the maintenance operation/result
+covergroup and reproduce all six coverage counts in the table.
 
 ### Wait and maintenance timing
 

@@ -233,6 +233,10 @@ control-budget 综合只给 RAM 保留边界负载模型；不能把 placeholder
 4. bank 对全局及 channel/ring owner 求候选结果；真正 `commit` 才修改权威状态。
 5. bank 锁存 Response，响应 mailbox 返回 frontend，后者保持 B/R 直到 AXI 接收。
 
+上电复位异步清除 bank 的 `accepting`。core 复位释放后的第一个上升沿置位
+`accepting`，此后可接收请求。若请求在复位释放时已经有效，它会等到握手才提交。
+正常运行时，上一笔响应被接收的同一拍即可接收下一笔请求。
+
 `RegisterAccess::leaf` 只是纯访问计算：窗口、RO/WO、32/64-bit lane、strobe、保留位
 检查；不产生第二份存储。32-bit bus 写 64-bit 配置值时，两半各自提交；软件必须
 在禁用/配置期写完整，再 enable，硬件不推测一个跨 transaction 的“软件原子写”。
@@ -241,6 +245,8 @@ control-budget 综合只给 RAM 保留边界负载模型；不能把 placeholder
 Ring 配置要求 power-of-two capacity、合法 alignment、范围不溢出；指针按 32-bit
 计数差判断占用，用 capacity mask 得 entry 地址。enable 后 configured 锁存，
 base/capacity/ring_context 不能靠临时 disable 随意重绑定；reset clear 解除配置生命周期。
+base、capacity、软件游标各自判定写入是否合法。缩小 capacity 必须容得下当前占用；
+command producer 可前进的距离以空余槽数为限，event consumer 则以已发布条目数为限。
 动作寄存器在 core commit 给出单周期 pulse；AXI 写响应表示该请求已提交，并不表示
 软件 reset 的 drain 已完成，完成要读 reset busy。
 
@@ -368,6 +374,9 @@ row     = channel*SLOTS + tail
 将本行首字节对齐后的 64 位图案写入同一字段。tail、next_source/destination 和
 remaining 在分配时同时前进。不能分配到尚未安全退休的行。`recovering` 时先清完保留 window，
 然后才继续分配后面的新数据。
+
+每行最多推进到下一个 4 KiB 页边界。对源、目的地址分别将低 12 位与
+`amount` 相加，以第 13 位的进位选择当前页号或下一页号。两个端点可以在不同的行换页。
 
 若 src/dst 的 bus-word 内 offset 不同，逐字节推进不会使二者同时 DATA_BYTES 对齐：整个任务可能走 byte
 路径。这是当前实现的明确吞吐限制，不应把 aligned 的结果推广到任意 offset。

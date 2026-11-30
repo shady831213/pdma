@@ -35,6 +35,17 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     ) -> logic<M::INDEX_BITS> {
         return if (slot as u32) + 1 == SLOTS ? 0 : slot + 1;
     }
+    // The burst planner ends a row at or before either 4 KiB boundary.
+    // Only the offset sum depends on the late byte count; both candidate
+    // page numbers are available from the current address.
+    function advance_address (
+        address: input u64,
+        bytes  : input logic<M::AMOUNT_BITS>,
+    ) -> u64 {
+        let offset: logic<13> = (address[11:0] as 13) + (bytes as 13);
+        let page: logic<52> = address[63:12];
+        return {(if offset[12] ? page + 52'd1 : page), offset[11:0]};
+    }
     enum State: logic<3> {
         Free,
         Read,
@@ -115,8 +126,8 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
         && remaining[selected] != 0
         && (states[tail_row] == State::Free || (retire && tail[selected] == head[selected]));
     let sending              : logic           = memory.valid && memory.ready;
-    let allocated_source     : logic<64>       = next_source[selected] + amount;
-    let allocated_destination: logic<64>       = next_destination[selected] + amount;
+    let allocated_source     : logic<64>       = advance_address(next_source[selected], amount);
+    let allocated_destination: logic<64>       = advance_address(next_destination[selected], amount);
     let allocated_remaining  : logic<64>       = remaining[selected] - amount;
     let retired_prefix       : logic<64>       = committed[selected] + chunks[head_row].length;
     let failure_row          : logic<ROW_BITS> = base + (failure_head[selected] as ROW_BITS);

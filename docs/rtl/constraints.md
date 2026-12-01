@@ -14,6 +14,7 @@ technology/electrical budgets belong to the integrating platform.
 | `tools/rtl-flow/implementation/genus/{timing,cdc}.tcl` | Electrical constraints and mapped timing/structure audit |
 | `tools/rtl-flow/implementation/vc/constraints.tcl` | RTL clock/reset/interface intent and structural-analysis setup |
 | `impl/dma/reviews/copy.tcl` | Reviewed findings for one exact design/configuration; not a reusable whole-IP waiver |
+| `impl/dma/reviews/copy-atomic32-{2,8}.tcl` | Reviewed findings for the corresponding AXI5 Atomic32 snapshots identified in the [verification results](../../verification/dma/results.md#optional-two-channel-axi5-atomic32-and-semaphore) |
 
 `common_cell::` paths are relative to the resolved my-veryl-cells package;
 other paths are repository-relative. Native Veryl metadata resolves

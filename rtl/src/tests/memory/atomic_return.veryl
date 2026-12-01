@@ -1,0 +1,130 @@
+// Drive R immediately after AW while W is stalled. Check the terminal receipt
+// through backpressure, including when the two physical responses disagree.
+#[test(atomic_widths_errors_and_early_r)]
+module AtomicReturnTest {
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    var finished: logic<3>;
+    inst narrow: AtomicReturnCase::<4> (clk, rst_n: rst, finished: finished[0]);
+    inst normal: AtomicReturnCase::<8> (clk, rst_n: rst, finished: finished[1]);
+    inst wide: AtomicReturnCase::<16> (clk, rst_n: rst, finished: finished[2]);
+    initial {
+        rst.assert();
+        for cycle in 0..350 {
+            clk.next();
+            if &finished { break; }
+        }
+        $assert(&finished, "ATOMIC_RETURN_ALL_WIDTHS");
+        $finish();
+    }
+}
+module AtomicReturnCase::<BYTES: u32> (
+    clk: input clock, rst_n: input reset_async_low, finished: output logic,
+) {
+    alias package B = $std::axi4_pkg::<64, BYTES, 2, 35, 1, 2, 35, 2>;
+    alias package M = CopyMemory::<BYTES>;
+    inst port: CopyMemoryPort::<BYTES>;
+    inst axi: $std::axi4_if::<B>;
+    var atop: logic<6>;
+    inst endpoint: CopyMemoryEndpoint::<B> #(ATOMIC32: true) (
+        clk, rst_n, port, axi, awatop: atop, fetch_valid: 0, fetch: '0, fetch_ready: _,
+    );
+    enum Phase { Issue, Address, Old, PeerAddress, PeerData, PeerReceipt, WriteData, Response, Result, Held, Next }
+    var phase: Phase;
+    var trial: u32;
+    var beat: logic;
+    var tail_beat: logic;
+    let upper: logic = trial[0];
+    let address: u64 = 64'hf08 + (if upper ? 4 : 0);
+    let lane: u32 = (address % BYTES) as u32;
+    let pair_lane: u32 = ((address & ~64'd7) % BYTES) as u32;
+    let packed_pair: u64 = if upper ? 64'h1122334455667788 : 64'h5566778811223344;
+    let r_fault: logic = trial == 2 || trial == 4;
+    let b_fault: logic = trial == 2 || trial == 5;
+    let permanent: logic = trial == 3;
+    let malformed: logic = trial == 6;
+    always_comb {
+        port.valid = phase == Phase::Issue || phase == Phase::PeerAddress;
+        port.request = '0;
+        if phase == Phase::Issue {
+            port.request.write = 1;
+            port.request.rmw = MemoryOperation::Rmw::Compare;
+            port.request.address = address;
+            port.request.tag.channel = 1;
+            port.request.tag.slot = M::CONTROL_SLOT as M::SLOT_BITS;
+            port.request.data = 64'h5566778811223344;
+            port.request.size = if BYTES == 4 ? 2 : 3;
+            port.request.length = if BYTES == 4 ? 1 : 0;
+        } else {
+            port.request.address = 64'h2000;
+            port.request.tag.channel = 0;
+            port.request.tag.slot = 1;
+            port.request.size = 2;
+        }
+        port.accepted = phase == Phase::PeerReceipt || phase == Phase::Next;
+        axi.arready = phase == Phase::PeerAddress;
+        axi.awready = phase == Phase::Address;
+        axi.wready = phase == Phase::WriteData;
+        axi.rvalid = phase == Phase::Old || phase == Phase::PeerData;
+        axi.rlast = !(phase == Phase::Old && malformed && !tail_beat);
+        axi.rid = if phase == Phase::PeerData ? 1 : 3;
+        axi.rdata = if phase == Phase::PeerData ? 32'hfeed6543 :
+            ((32'h89abcdef as M::DATA_BITS) << (lane * 8));
+        axi.rresp = (if phase == Phase::Old && (r_fault || permanent) ? 2 : 0) as B::resp_t;
+        axi.ruser = phase == Phase::Old && r_fault;
+        axi.bid = 3;
+        axi.bvalid = phase == Phase::Response;
+        axi.bresp = (if b_fault || permanent ? 2 : 0) as B::resp_t;
+        axi.buser = b_fault;
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            phase = Phase::Issue; trial = 0; finished = 0; beat = 0; tail_beat = 0;
+        } else if !finished {
+            case phase {
+                Phase::Issue: if port.ready { phase = Phase::Address; }
+                Phase::Address: if axi.awvalid {
+                    $assert(atop == 6'h31 && axi.awaddr == address && axi.awid == 3, "ATOMIC_AW");
+                    phase = Phase::Old;
+                }
+                Phase::Old: {
+                    $assert(axi.rready && !port.returned && axi.wvalid, "ATOMIC_R_INDEPENDENT_OF_W");
+                    tail_beat = 1;
+                    if axi.rlast { phase = Phase::PeerAddress; }
+                }
+                Phase::PeerAddress: if port.ready {
+                    $assert(axi.arvalid && axi.arid == 1, "ATOMIC_PEER_ISSUE");
+                    phase = Phase::PeerData;
+                }
+                Phase::PeerData: if axi.rready { phase = Phase::PeerReceipt; }
+                Phase::PeerReceipt: if port.returned {
+                    $assert(!port.receipt.failed && !port.receipt.protocol_error && port.receipt.tag.channel == 0
+                        && port.receipt.tag.slot == 1 && port.receipt.data == 32'hfeed6543, "ATOMIC_PEER_ORDINARY_R");
+                    phase = Phase::WriteData;
+                }
+                Phase::WriteData: {
+                    let mask: logic<BYTES> = (8'hff as BYTES) << pair_lane;
+                    let expected: logic<M::DATA_BITS> = if BYTES == 4 ?
+                        (packed_pair >> (if beat ? 32 : 0)) as M::DATA_BITS :
+                        (packed_pair as M::DATA_BITS) << (pair_lane * 8);
+                    $assert(axi.wvalid && axi.wstrb == mask && axi.wdata == expected
+                        && axi.wlast == (BYTES != 4 || beat), "ATOMIC_W_LANES");
+                    beat = 1;
+                    if axi.wlast { phase = Phase::Response; }
+                }
+                Phase::Response: if axi.bready { phase = Phase::Result; }
+                Phase::Result, Phase::Held, Phase::Next: if port.returned {
+                    $assert(port.receipt.tag.channel == 1 && port.receipt.tag.slot == M::CONTROL_SLOT
+                        && (port.receipt.data as 32) == 32'h89abcdef && !port.receipt.orphan
+                        && port.receipt.failed == (r_fault || b_fault || permanent)
+                        && port.receipt.page_fault == (r_fault && b_fault)
+                        && port.receipt.protocol_error == (malformed || r_fault != b_fault), "ATOMIC_COMBINED_STATUS");
+                    if phase == Phase::Next {
+                        finished = trial == 6;
+                        trial += 1; beat = 0; tail_beat = 0; phase = Phase::Issue;
+                    } else { phase = if phase == Phase::Result ? Phase::Held : Phase::Next; }
+                }
+            }
+        }
+    }
+}

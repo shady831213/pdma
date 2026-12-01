@@ -3,6 +3,7 @@
 pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param CHANNEL_COUNT : u32 = 1,
     param PREFETCH_DEPTH: u32 = 2,
+    param ATOMIC32: bbool = false,
 ) (
     clk     : input   clock                                                   ,
     rst_n   : input   reset_async_low                                         ,
@@ -31,7 +32,7 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     >::encode_onehot(grant);
     inst execution_port: CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
     inst execution: CopyEngine::<DATA_BYTES, BURST_BEATS, SLOTS> #(
-        CHANNEL_COUNT  ,
+        CHANNEL_COUNT, ATOMIC32,
     ) (
         clk                       ,
         rst_n                     ,
@@ -51,6 +52,7 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     assign memory.accepted         = if fetch_return ? fetch_debt : execution_port.accepted;
     assign memory.valid            = execution_port.valid || (|grant);
     let fetch_request: M::Request = M::Request'{
+        rmw: MemoryOperation::Rmw::Ordinary,
         tag          : M::Tag'{channel: source, slot: 0},
         write        : 0                                           ,
         address      : addresses[source]                           ,

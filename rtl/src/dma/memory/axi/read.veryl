@@ -7,6 +7,7 @@ module CopyReadEndpoint::<
 ) (
     clk  : input   clock                                                           ,
     rst_n: input   reset_async_low                                                 ,
+    atomic_r: input logic = 0,
     port : modport CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
     axi  : modport $std::axi4_if::<B>::read_master                                 ,
 ) {
@@ -43,7 +44,7 @@ module CopyReadEndpoint::<
     let   lane         : logic      <M::DATA_SIZE>                  = head.lane + ((beat as u32) << head.size);
     let   all_bits     : logic      <M::DATA_BITS>                  = '1;
     let   beat_mask    : logic      <M::DATA_BITS>                  = all_bits >> (M::DATA_BITS - (8 << head.size));
-    let   terminal     : logic                                      = axi.rvalid && axi.rready && (axi.rlast || !found);
+    let   terminal     : logic                                      = !atomic_r && axi.rvalid && axi.rready && (axi.rlast || !found);
     assign axi.arvalid  = port.valid && available;
     assign port.ready   = axi.arready && available;
     assign axi.araddr   = port.request.address;
@@ -58,7 +59,7 @@ module CopyReadEndpoint::<
     assign axi.arlock   = 0;
     assign axi.arqos    = 0;
     assign axi.arregion = 0;
-    assign axi.rready   = (found && !axi.rlast) || receipt_ready;
+    assign axi.rready   = atomic_r || (found && !axi.rlast) || receipt_ready;
     let issue: logic = axi.arvalid && axi.arready;
     inst order: AxiOutstanding #(
         DEPTH  : OUTSTANDING ,
@@ -119,7 +120,7 @@ module CopyReadEndpoint::<
             };
             beats[allocation]    = 0;
         }
-        if axi.rvalid && axi.rready && found && !axi.rlast {
+        if !atomic_r && axi.rvalid && axi.rready && found && !axi.rlast {
             partial[scratch] = next_result;
             // An overdue RLAST must never wrap back to a fresh accumulator.
             if !(&beat) {

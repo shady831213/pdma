@@ -1,0 +1,158 @@
+// Present decoded ring entries and check actual memory transactions. Test the
+// contention path by having a second agent change the semaphore after its load.
+#[test(atomic32_operations_and_semaphore_contention)]
+module AtomicWordsTest {
+    alias package B = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>;
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst channels: DmaChannels #(CHANNEL_COUNT: 1);
+    inst port: CopyMemoryPort;
+    inst axi: $std::axi4_if::<B>;
+    var head: CommandState::Entry;
+    var head_valid: logic;
+    assign channels.command = '{'0};
+    assign channels.events = '{RegisterState::Ring'{base: 64'h9000, capacity: 2, producer: 0, consumer: 0}};
+    var config_value: RegisterState::ChannelConfig;
+    assign channels.configuration = '{config_value};
+    assign channels.actions = '{'0};
+    assign channels.global_blocked = 0;
+    assign channels.global_clear = 0;
+    assign channels.reset_all = 0;
+    assign channels.fatal_in = channels.internal_fatal;
+    assign channels.event_geometry = 1;
+    assign channels.event_ready = 1;
+    var atop: logic<6>;
+    inst engine: CopyEngine #(ATOMIC32: true) (clk, rst_n: rst,
+        heads: '{head}, head_valid, fetching: 0, channels, memory: port);
+    inst endpoint: CopyMemoryEndpoint::<B> #(ATOMIC32: true) (
+        clk, rst_n: rst, port, axi, awatop: atop, fetch_valid: 0, fetch_ready: _, fetch: '0,
+    );
+    var word: u32;
+    var observed: u32;
+    var reads: u32;
+    var writes: u32;
+    var complete: logic;
+    initial {
+        axi.awready = 0;
+        axi.wready = 0;
+        axi.arready = 0;
+        axi.rvalid = 0;
+        axi.bvalid = 0;
+        axi.rid = 1;
+        axi.bid = 1;
+        axi.rlast = 1;
+        axi.rresp = 0 as B::resp_t;
+        axi.bresp = 0 as B::resp_t;
+        axi.ruser = 0;
+        axi.buser = 0;
+        config_value = '0;
+        config_value.enable = 1;
+        head = '0;
+        head_valid = 0;
+        rst.assert();
+        clk.next(3);
+        for op in 0..10 {
+            // 6: Signal, 7: Wait, 8: Wait at zero, 9: Signal at maximum.
+            let sem: logic = op >= 6;
+            let signal: logic = op == 6 || op == 9;
+            let initial_word: u32 = case op { 0: 32'hffffffff, 1: 0, 8: 0, 9: 32'hffffffff, default: 9, };
+            let operand: u32 = 3;
+            word = initial_word;
+            reads = 0;
+            writes = 0;
+            complete = 0;
+            head = '0;
+            head.descriptor[7:0] = if sem ? CommandEncoding::SEMAPHORE : CommandEncoding::ATOMIC;
+            head.descriptor[127:64] = op + 1;
+            head.descriptor[191:128] = 64'h404;
+            if sem {
+                head.descriptor[287:256] = !signal as 32;
+            } else {
+                head.descriptor[287:256] = op % 4;
+                head.descriptor[319:288] = op;
+                head.descriptor[383:320] = {32'hffffffff, operand};
+            }
+            head_valid = 1;
+            for timeout in 0..16 {
+                if channels.command_advance { break; }
+                clk.next();
+            }
+            $assert(channels.command_advance, "WORD_ACCEPT");
+            clk.next();
+            head_valid = 0;
+            for timeout in 0..120 {
+                if axi.arvalid {
+                    $assert(sem && axi.araddr == 64'h404 && axi.arsize as 3 == 2 && axi.arlen == 0,
+                        "SEM_READ_WORD");
+                    axi.arready = 1;
+                    clk.next();
+                    axi.arready = 0;
+                    axi.rdata = {word, 32'hdeadbeef};
+                    axi.rvalid = 1;
+                    clk.next();
+                    axi.rvalid = 0;
+                    reads += 1;
+                    if op == 8 && reads == 1 { word = 1; }
+                    if op == 7 && reads == 1 { word = initial_word - 1; }
+                } else if axi.awvalid && axi.wvalid {
+                    if op == 9 {
+                        $assert(axi.awaddr == 64'h9000 && atop == 0 && axi.awlen == 2
+                            && axi.wdata == op + 1, "SEM_OVERFLOW_EVENT_ID");
+                        axi.awready = 1;
+                        axi.wready = 1;
+                        clk.next();
+                        axi.awready = 0;
+                        $assert(axi.wdata == 8 && !axi.wlast, "SEM_OVERFLOW_EVENT_CODE");
+                        clk.next();
+                        $assert(axi.wdata == 0 && axi.wlast, "SEM_OVERFLOW_ZERO_PROGRESS");
+                    } else {
+                        let expected_atop: logic<6> = case op {
+                            0,1: 6'h10, 2: 6'h11, 3: 6'h13, 4: 6'h12, 5: 6'h30, default: 6'h31,
+                        };
+                        $assert(axi.awaddr == 64'h404 && atop == expected_atop && axi.wlast
+                            && axi.awlen == 0 && axi.wstrb == (if sem ? 8'hff : 8'hf0), "ATOMIC_WIRE_OPCODE");
+                        observed = word;
+                        case atop {
+                            6'h10: word += axi.wdata[63:32];
+                            6'h11: word &= ~axi.wdata[63:32];
+                            6'h13: word |= axi.wdata[63:32];
+                            6'h12: word ^= axi.wdata[63:32];
+                            6'h30: word = axi.wdata[63:32];
+                            6'h31: if word == axi.wdata[63:32] { word = axi.wdata[31:0]; }
+                            default: $assert(0, "ATOMIC_UNEXPECTED_OPCODE");
+                        }
+                        axi.awready = 1;
+                        axi.wready = 1;
+                    }
+                    clk.next();
+                    axi.awready = 0;
+                    axi.wready = 0;
+                    axi.bvalid = 1;
+                    axi.rvalid = op >= 5 && op != 9;
+                    axi.rdata = {observed, 32'hdeadbeef};
+                    $assert(axi.bready && (!axi.rvalid || axi.rready), "ATOMIC_BOTH_RETURN_READY");
+                    clk.next();
+                    axi.bvalid = 0;
+                    axi.rvalid = 0;
+                    writes += 1;
+                    if op != 7 || writes == 2 {
+                        complete = 1;
+                        break;
+                    }
+                } else { clk.next(); }
+            }
+            $assert(complete && writes == (if op == 7 ? 2 : 1)
+                && reads == (if op == 7 || op == 8 ? 2 : if sem ? 1 : 0), "ATOMIC_RETRY_COUNT");
+            let expected: u32 = case op {
+                0: initial_word + operand, 1: initial_word - operand, 2: initial_word & operand,
+                3: initial_word | operand, 4: initial_word ^ operand, 5: operand, 6: initial_word + 1,
+                7: initial_word - 2, 8: 0, default: initial_word,
+            };
+            $assert(word == expected, "ATOMIC_SOFTWARE_RESULT");
+            clk.next(9);
+            $assert(!channels.internal_fatal && channels.status[0].error == (op == 9)
+                && !axi.awvalid && !axi.arvalid, "ATOMIC_TERMINAL");
+        }
+        $finish();
+    }
+}

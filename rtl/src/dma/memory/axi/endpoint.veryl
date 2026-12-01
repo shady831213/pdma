@@ -7,9 +7,11 @@ pub module CopyMemoryEndpoint::<
 > #(
     param READ_OUTSTANDING : u32 = 8,
     param WRITE_OUTSTANDING: u32 = 8,
+    param ATOMIC32: bbool = false,
 ) (
     clk        : input   clock                                                              ,
     rst_n      : input   reset_async_low                                                    ,
+    awatop: output logic<6>,
     fetch_valid: input   logic                                                              ,
     fetch_ready: output  logic                                                              ,
     fetch      : input   CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
@@ -37,9 +39,18 @@ pub module CopyMemoryEndpoint::<
             held_fetch = choose_fetch && lanes.arvalid && !lanes.arready;
         }
     }
-    assign writes.valid   = port.valid && port.request.write;
+    var vacant: logic;
+    var atomic_r: logic;
+    var atomic_b: logic;
+    var joined: logic;
+    var joined_receipt: M::Receipt;
+    let old_value: logic = ATOMIC32 && (port.request.rmw == MemoryOperation::Rmw::Compare
+        || port.request.rmw == MemoryOperation::Rmw::Exchange);
+    let write_allowed: logic = !old_value || vacant;
+    assign writes.valid   = port.valid && port.request.write && write_allowed;
     assign reads.request  = if choose_fetch ?
         M::Request'{
+            rmw: MemoryOperation::Rmw::Ordinary,
             tag     : M::Tag'{channel: fetch.channel, slot: 0},
             write   : 0                                           ,
             address : fetch.address                               ,
@@ -51,13 +62,17 @@ pub module CopyMemoryEndpoint::<
     :
         port.request
     ;
-    assign writes.request = port.request;
-    assign port.ready     = if port.request.write ? writes.ready : reads.ready && !choose_fetch;
+    always_comb {
+        writes.request = port.request;
+        writes.request.rmw = if ATOMIC32 ? port.request.rmw : MemoryOperation::Rmw::Ordinary;
+    }
+    assign port.ready     = if port.request.write ? writes.ready && write_allowed : reads.ready && !choose_fetch;
     inst reader: CopyReadEndpoint::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: READ_OUTSTANDING,
     ) (
         clk         ,
         rst_n       ,
+        atomic_r,
         port : reads,
         axi  : lanes,
     );
@@ -66,17 +81,37 @@ pub module CopyMemoryEndpoint::<
     ) (
         clk          ,
         rst_n        ,
+        awatop,
         port : writes,
         axi  : lanes ,
     );
     var write_deferred: logic   ;
     var selected      : logic<2>;
     var ready         : logic   ;
+    let write_return: logic = joined || (writes.returned && !atomic_b);
+    if ATOMIC32 :native_atomic {
+        inst collect: AtomicWordReturn::<B, BURST_BEATS, SLOTS> (
+            clk, rst_n, reserve: writes.valid && writes.ready && old_value,
+            tag: port.request.tag, address: port.request.address, vacant,
+            old_value_aw: lanes.awvalid && lanes.awready && awatop[5],
+            r_valid: lanes.rvalid, r_id: lanes.rid, r_data: lanes.rdata,
+            r_last: lanes.rlast, r_resp: lanes.rresp, r_user: lanes.ruser,
+            take_r: atomic_r, b_valid: writes.returned,
+            b_receipt: writes.receipt, take_b: atomic_b, returned: joined,
+            accepted: selected[1] && ready, receipt: joined_receipt,
+        );
+    } else {
+        assign vacant = 0;
+        assign atomic_r = 0;
+        assign atomic_b = 0;
+        assign joined = 0;
+        assign joined_receipt = '0;
+    }
     // Free the read lane for the next RLAST and forward Copy data on the first
     // tie. A write that actually waited takes the next available grant.
-    assign selected        = common_cell::RoundRobin::<2>::select({writes.returned, reads.returned}, write_deferred);
+    assign selected        = common_cell::RoundRobin::<2>::select({write_return, reads.returned}, write_deferred);
     assign reads.accepted  = selected[0] && ready;
-    assign writes.accepted = selected[1] && ready;
+    assign writes.accepted = atomic_b || (!joined && selected[1] && ready);
     // Register the merged receipt; a newly arriving contender cannot replace a
     // receipt already offered under downstream backpressure.
     inst result: common_cell::ReadyValidSlice #(
@@ -87,7 +122,7 @@ pub module CopyMemoryEndpoint::<
         rst_n                                                    ,
         s_valid : |selected                                      ,
         s_ready : ready                                          ,
-        s_data  : if selected[1] ? writes.receipt : reads.receipt,
+        s_data  : if selected[1] ? (if joined ? joined_receipt : writes.receipt) : reads.receipt,
         m_valid : port.returned                                  ,
         m_ready : port.accepted                                  ,
         m_data  : port.receipt                                   ,
@@ -97,7 +132,7 @@ pub module CopyMemoryEndpoint::<
         if_reset {
             write_deferred = 0;
         } else if ready && |selected {
-            write_deferred = selected[0] && writes.returned;
+            write_deferred = selected[0] && write_return;
         }
     }
 }

@@ -27,7 +27,11 @@ def resolve(overrides=None):
     if set(overrides) - set(values):
         raise ValueError('only independent profile inputs may be configured')
     values.update(overrides)
-    if any(type(v) is not int or v <= 0 for v in values.values()):
+    if type(values['atomic32']) is not int or values['atomic32'] not in (0, 1):
+        raise ValueError('atomic32 must be 0 or 1')
+    if values['atomic32'] and values['memory_axi_version'] != 5:
+        raise ValueError('native atomic32 requires an AXI5 memory port')
+    if any(type(v) is not int or v <= 0 for k, v in values.items() if k != 'atomic32'):
         raise ValueError('profile inputs must be positive integers')
     if not 1 <= values['channels'] <= 8:
         raise ValueError('channels must be in 1..8')
@@ -86,7 +90,7 @@ def project(destination, values):
     shutil.copyfile(ROOT / 'rtl/Veryl.lock', destination / 'Veryl.lock')
     (destination / 'configuration.json').write_text(json.dumps(values, indent=2) + '\n')
     (destination / 'configuration.tcl').write_text(tcl(values))
-    defines = {'CHANNEL_COUNT': 'channels', 'REGISTER_BITS': 'register_bits', 'MEMORY_BITS': 'memory_bits',
+    defines = {'ATOMIC32': 'atomic32', 'CHANNEL_COUNT': 'channels', 'REGISTER_BITS': 'register_bits', 'MEMORY_BITS': 'memory_bits',
                'BURST_BEATS': 'burst_beats', 'COPY_SLOTS': 'slots', 'ID_BITS': 'id_bits', 'SLOT_BITS': 'slot_bits',
                'READ_OUTSTANDING': 'read_outstanding', 'WRITE_OUTSTANDING': 'write_outstanding'}
     (destination / 'configuration.svh').write_text('`ifndef PDMA_CONFIGURATION_SVH\n`define PDMA_CONFIGURATION_SVH\n'
@@ -112,6 +116,7 @@ def project(destination, values):
     knobs = {'CHANNEL_COUNT':'channels', 'PREFETCH_DEPTH':'prefetch_depth', 'READ_OUTSTANDING':'read_outstanding',
              'WRITE_OUTSTANDING':'write_outstanding', 'REQUEST_DEPTH':'request_depth', 'RECEIPT_DEPTH':'receipt_depth'}
     parameters = ',\n        '.join(f'{name}: {values[key]}' for name, key in knobs.items())
+    parameters += ',\n        ATOMIC32: ' + ('true' if values['atomic32'] else 'false')
     native = f'''// Generated static integration binding; no added state or latency.
 pub module DmaConfigured (
     {ports}

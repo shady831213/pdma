@@ -78,6 +78,7 @@ JSON supplies any subset of these independent inputs. None is software writable.
 | `prefetch_depth` | Descriptor reservations per channel, including queued and partially returned descriptors | 2 |
 | `register_bits` | AXI4-Lite data width, 32 or 64 | 32 |
 | `memory_axi_version` | 4 selects the AXI4 port; 5 also exposes the six-bit AWATOP output, tied low for ordinary transfers | 5 |
+| `atomic32` | 1 enables native 32-bit Atomic and Semaphore. Requires AXI5 and platform support for the atomic operations; 0 disables them. Atomic64 remains disabled. | 0 |
 | `memory_bits` | Ordinary AXI data width, 32/64/128/256/512/1024 | 64 |
 | `burst_beats` | Maximum beats in one retained memory request, 1..256 | 8 |
 | `slots` | Burst rows reserved for each channel | 8 |

@@ -1,0 +1,79 @@
+// Exercise the tagged Window contract in isolation. The second write finishes
+// before the head; the DUT must retain that completion until the head retires.
+#[test(completed_row_reallocated_for_copy_and_fill)]
+module WindowStoredCompletionTest {
+    alias package M = CopyMemory::<8, 8, 2>;
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst memory: CopyMemoryPort::<8, 8, 2>;
+    var start: logic;
+    var fill: logic;
+    var done: logic;
+    var drained: logic;
+    var protocol_error: logic;
+    var tags: M::Tag [2];
+    inst window: CopyWindow::<8, 8, 2> (
+        clk, rst_n: rst, selected: 0, selected_valid: 1, start, cancel: 0, clear: 0,
+        resume: 0, fill, fill_pattern: 1, source: 64'h1000, destination: 64'h2000,
+        length: 256, source_context: 0, destination_context: 0, done, drained,
+        parked: _, error_code: _, error_prefix: _, error_ready: _, protocol_error, memory,
+    );
+    initial {
+        for mode in 0..2 {
+            start = 0;
+            fill = mode as 1;
+            memory.ready = 1;
+            memory.returned = 0;
+            memory.receipt = '0;
+            rst.assert();
+            clk.next(3);
+            start = 1;
+            clk.next();
+            start = 0;
+            for window_index in 0..2 {
+                for slot in 0..2 {
+                    for timeout in 0..12 {
+                        if memory.valid { break; }
+                        clk.next();
+                    }
+                    $assert(memory.valid && memory.request.write == fill, "REUSE_OFFER");
+                    $assert(memory.request.address == (if fill ? 64'h2000 : 64'h1000)
+                        + (2 * window_index + slot) * 64, "REUSE_ADDRESS");
+                    if window_index == 0 { tags[slot] = memory.request.tag; }
+                    $assert(tags[slot] == memory.request.tag && (slot == 0 || tags[0] != tags[1]), "REUSE_ROW_ID");
+                    clk.next();
+                    if window_index == 1 && slot == 0 {
+                        $assert(memory.valid && memory.request.tag == tags[1], "STORED_REUSE_NEXT_CYCLE");
+                    }
+                }
+                if !fill {
+                    for slot in 0..2 {
+                        memory.returned = 1;
+                        memory.receipt.tag = tags[slot];
+                        memory.receipt.data = 32'h12345678 + slot;
+                        $assert(memory.accepted && memory.valid && memory.request.write
+                            && memory.request.tag == tags[slot]
+                            && memory.request.address == 64'h2000 + (2 * window_index + slot) * 64
+                            && memory.request.data == 32'h12345678 + slot, "REUSE_FORWARD_DATA");
+                        clk.next();
+                    }
+                }
+                memory.returned = 1;
+                memory.receipt.tag = tags[1];
+                clk.next();
+                $assert(!memory.valid && !done && !drained, "NONHEAD_B_DOES_NOT_RELEASE_CAPACITY");
+                memory.receipt.tag = tags[0];
+                clk.next();
+                memory.returned = 0;
+                if window_index == 0 {
+                    $assert(memory.valid && memory.request.tag == tags[0], "BYPASS_HEAD_B");
+                    // On this edge row one retires from Done and is reassigned.
+                    // Both new offers must be contiguous under ready.
+                }
+            }
+            clk.next();
+            $assert(done && drained && !protocol_error, "REUSE_COMPLETE");
+        }
+        $finish();
+    }
+}

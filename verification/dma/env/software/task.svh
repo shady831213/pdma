@@ -63,8 +63,11 @@ class pdma_task extends uvm_object;
         LinearEndpoint_t source='0, destination='0;
         CommandHeader_set_opcode(header,opcode);
         if(opcode==COMMANDHEADER_OPCODE_ATOMIC) begin
-            // A valid Add32 descriptor on a profile advertising no atomic capability.
+            // Probe an unavailable width on either platform.
             AtomicCommand_t atomic_value='0;
+            WordTarget_t target='0;
+            WordTarget_set_width(target,`PDMA_ATOMIC32 ? WORDTARGET_WIDTH_BITS64 : WORDTARGET_WIDTH_BITS32);
+            AtomicCommand_set_target(atomic_value,target);
             AtomicCommand_set_header(atomic_value,header); AtomicCommand_set_id(atomic_value,id);
             return Command_t'(atomic_value);
         end

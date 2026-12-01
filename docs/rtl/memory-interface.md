@@ -149,7 +149,7 @@ episode token。软件仍须处理完旧报告后才能安全 release/rebind。
 
 ## Atomic、Wait、Fence 的落实
 
-建议 Add/Subtract/And/Or/Xor 用 AtomicStore，无软件 old-value 目的地；Subtract 的
+在启用 `atomic32` 的 profile，32 位 Add/Subtract/And/Or/Xor 用 AtomicStore，无软件 old-value 目的地；Subtract 的
 操作数取选定位宽内的负数，And 用 CLR 配合位宽内按位取反。Exchange 用 AtomicSwap，
 CompareExchange 用 AtomicCompare。CAS 不匹配是成功且不修改，不生成 error event。
 
@@ -168,6 +168,18 @@ Release 操作须等待同 channel 前驱访问达到平台可见性边界后再
 首版候选采用 Non-bufferable 请求，并要求平台在返回完成时满足同步域可见性；不把
 某个 USER order 位当作已实现缓存一致性，也不默认普通 AXI 就提供 CPU cache snoop。
 具体 AxCACHE/AxPROT 组合由端口 profile 表和平台映射冻结，不能由软件任意放宽权限。
+
+**32 位实现的事务寿命。** `AtomicWordReturn` 在请求进入写端点时为需要旧值的
+Swap/Compare 预留一个位置。AW 和 W 继续走原有写队列；AW 握手后，即使 W 受阻，
+端点也能按发起 channel 的 engine ID 接收 R。独立保存旧值、R 状态和 B 状态后，再
+交付一份带原 owner 的回执。两侧对成功、错误或 PageFault 的分类矛盾时报告协议错误。
+只有这一份终结回执可以解除已发出的命令或 reset 的等待。普通 AtomicStore 只需 B。
+同 channel 前序任务完成后才发起 atomic，后继须等它退休；预取使用独立 ID。
+这一实现不增加 AXI ID 位宽。Atomic32 的默认值为关闭，Atomic64 尚未实现。
+
+SEM 的旧计数只在一次已获 grant 的读/CAS 尝试中有效。竞争失败或缺页释放 grant
+后，从一次新读开始；不能使用上一次尝试保存的计数。成功的 CAS 无后续可能缺页的
+写回，允许直接退休。Signal 溢出走现有错误事件路径。
 
 Timestamp 的采样及保留在 core，bus 只写给定值；写故障或 bus reset 清理不重新采样。
 Trap 在本地 channel 请求通知，不伪造一次 memory transaction，也不是 Fence。

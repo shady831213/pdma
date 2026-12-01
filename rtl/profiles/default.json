@@ -3,6 +3,7 @@
   "prefetch_depth": 2,
   "register_bits": 32,
   "memory_axi_version": 5,
+  "atomic32": 0,
   "memory_bits": 64,
   "burst_beats": 8,
   "slots": 8,

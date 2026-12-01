@@ -1,0 +1,91 @@
+// One old-value return reservation, independent of the writer's AW/W/B queues.
+// Engine IDs are {channel,1}; a channel cannot issue a later command until
+// this receipt retires. Its fetch ID and every peer ID remain available.
+module AtomicWordReturn::<B: $std::axi4_prototype, BURST_BEATS: u32, SLOTS: u32> (
+    clk: input clock,
+    rst_n: input reset_async_low,
+    reserve: input logic,
+    tag: input CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Tag,
+    address: input u64,
+    vacant: output logic,
+    old_value_aw: input logic,
+    r_valid: input logic,
+    r_id: input B::id_t,
+    r_data: input B::data_t,
+    r_last: input logic,
+    r_resp: input B::resp_t,
+    r_user: input B::ruser_t,
+    take_r: output logic,
+    b_valid: input logic,
+    b_receipt: input CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
+    take_b: output logic,
+    returned: output logic,
+    accepted: input logic,
+    receipt: output CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
+) {
+    alias package M = CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    var owner: M::Tag;
+    var lane: logic<M::DATA_SIZE>;
+    var live: logic;
+    var addressed: logic;
+    var got_r: logic;
+    var got_b: logic;
+    var old_value: u32;
+    var r_failed: logic;
+    var r_fault: logic;
+    var bad_r: logic;
+    var b_failed: logic;
+    var b_fault: logic;
+    var bad_b: logic;
+    assign vacant = !live;
+    assign take_r = live && addressed && !got_r && r_id == ({owner.channel, 1'b1} as B::id_t);
+    assign take_b = live && !got_b && b_valid && !b_receipt.orphan && b_receipt.tag == owner;
+    assign returned = live && got_r && got_b;
+    assign receipt = M::Receipt'{
+        tag: owner, data: old_value as M::BURST_BITS,
+        orphan: 0, failed: r_failed || b_failed, page_fault: r_fault && b_fault,
+        protocol_error: bad_r || bad_b || r_failed != b_failed || r_fault != b_fault,
+    };
+    always_ff (clk, rst_n) {
+        if_reset {
+            live = 0;
+            addressed = 0;
+            got_r = 0;
+            got_b = 0;
+            bad_r = 0;
+        } else if reserve {
+            live = 1;
+            addressed = 0;
+            got_r = 0;
+            got_b = 0;
+            bad_r = 0;
+        } else {
+            if old_value_aw { addressed = 1; }
+            if take_r && r_valid {
+                got_r = r_last;
+                // A 32-bit operand returns one R beat; drain through RLAST even
+                // when a malformed extra beat makes the result unusable.
+                bad_r |= !r_last || (r_resp as 2) == 1
+                    || (r_user != 0 && (r_user != 1 || (r_resp as 2) <: 2));
+            }
+            if take_b { got_b = 1; }
+            if returned && accepted { live = 0; }
+        }
+    }
+    always_ff (clk) {
+        if reserve {
+            owner = tag;
+            lane = address as M::DATA_SIZE;
+        }
+        if take_r && r_valid {
+            old_value = (r_data >> (lane * 8)) as 32;
+            r_failed = (r_resp as 2) != 0;
+            r_fault = (r_resp as 2) >= 2 && r_user == 1;
+        }
+        if take_b {
+            b_failed = b_receipt.failed;
+            b_fault = b_receipt.page_fault;
+            bad_b = b_receipt.protocol_error;
+        }
+    }
+}

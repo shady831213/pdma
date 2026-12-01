@@ -1,0 +1,160 @@
+// Cross the descriptor/AXI boundary on two channels. The independent target
+// applies only the bytes and operands it observes on AW/W.
+#[test(atomic_compare32_channel_lifetime)]
+module AtomicCompareChannelTest {
+    alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst channels: DmaChannels #(CHANNEL_COUNT: 2);
+    inst port: CopyMemoryPort;
+    inst axi: $std::axi4_if::<B>;
+    var rings: RegisterState::Ring [2];
+    var configs: RegisterState::ChannelConfig [2];
+    var actions: RegisterState::ChannelActions [2];
+    assign channels.command = rings;
+    assign channels.events = '{default: RegisterState::Ring'{base: 64'h8000, capacity: 2, producer: 0, consumer: 0}};
+    assign channels.actions = actions;
+    assign channels.configuration = configs;
+    assign channels.global_blocked = 0;
+    assign channels.global_clear = 0;
+    assign channels.reset_all = 0;
+    assign channels.fatal_in = channels.internal_fatal;
+    assign channels.event_geometry = '1;
+    assign channels.event_ready = '1;
+    inst commands: DmaCommandPath #(CHANNEL_COUNT: 2, ATOMIC32: true) (clk, rst_n: rst, channels, memory: port);
+    var atop: logic<6>;
+    inst endpoint: CopyMemoryEndpoint::<B> #(ATOMIC32: true) (
+        clk, rst_n: rst, port, axi, awatop: atop, fetch_valid: 0, fetch_ready: _, fetch: '0,
+    );
+    var desc: logic<768>;
+    var target: logic<64>;
+    const EXPECTED: u32 = 32'hbadc0ffe;
+    const REPLACE: u32 = 32'h76543210;
+    initial {
+        rings = '{default: '0};
+        configs = '{default: '0};
+        actions = '{default: '0};
+        axi.rvalid = 0;
+        axi.bvalid = 0;
+        axi.ruser = 0;
+        axi.buser = 0;
+        axi.rresp = 0 as B::resp_t;
+        axi.bresp = 0 as B::resp_t;
+        axi.arready = 0;
+        axi.awready = 0;
+        axi.wready = 0;
+        rst.assert();
+        clk.next(3);
+        for trial in 0..8 {
+            let channel: u32 = trial % 2;
+            let upper: logic = (trial & 2) != 0;
+            let match_value: logic = (trial & 4) != 0;
+            let reset_during: logic = trial >= 2 && trial <: 6;
+            let target_address: u64 = 64'h5000 + (if upper ? 4 : 0);
+            let ring_base: u64 = 64'h1000 + channel * 4096;
+            let old: u32 = if match_value ? EXPECTED : ~EXPECTED;
+            let guard_word: u32 = 32'hdeadcafe;
+            rings[channel] = RegisterState::Ring'{base: ring_base, capacity: 2, producer: 1, consumer: 0};
+            configs[channel].enable = 1;
+            configs[channel].ring_context = 11;
+            target = if upper ? {old, guard_word} : {guard_word, old};
+            desc = 0;
+            desc[7:0] = CommandEncoding::ATOMIC;
+            desc[127:64] = trial + 1;
+            desc[191:128] = target_address;
+            desc[223:192] = 19;
+            desc[319:288] = 6;
+            desc[383:320] = {32'h12345678, EXPECTED};
+            desc[447:384] = {32'habcd1234, REPLACE};
+            for part in 0..2 {
+                for timeout in 0..32 {
+                    if axi.arvalid { break; }
+                    clk.next();
+                }
+                $assert(axi.arvalid && axi.araddr == ring_base + part * 64
+                    && axi.arid == channel * 2 && axi.arlen == (if part == 0 ? 7 : 3), "CAS_DESCRIPTOR_FETCH");
+                axi.arready = 1;
+                clk.next();
+                axi.arready = 0;
+                axi.rid = (channel * 2) as B::id_t;
+                for beat in 0..(if part == 0 ? 8 : 4) {
+                    axi.rvalid = 1;
+                    axi.rdata = (desc >> ((part * 8 + beat) * 64)) as 64;
+                    axi.rlast = beat == (if part == 0 ? 7 : 3);
+                    $assert(axi.rready, "CAS_DESCRIPTOR_BEAT");
+                    clk.next();
+                }
+                axi.rvalid = 0;
+            }
+            for timeout in 0..48 {
+                if axi.awvalid { break; }
+                clk.next();
+            }
+            $assert(axi.awvalid && axi.wvalid && axi.awaddr == target_address,
+                "CAS_MUST_ISSUE_TARGET_NOT_ERROR_EVENT");
+            $assert(atop == 6'b110001 && axi.awid == channel * 2 + 1 && axi.awuser == ((channel as 35) << 32 | 19)
+                && axi.awsize as 3 == 3 && axi.awlen == 0 && axi.wlast && axi.wstrb == 8'hff,
+                "CAS_AW_W_SHAPE");
+            $assert(axi.awburst as 2 == (if upper ? 2 : 1), "CAS_TARGET_HALF_BURST");
+            $assert(axi.wdata == (if upper ? {EXPECTED, REPLACE} : {REPLACE, EXPECTED}), "CAS_WIRE_OPERANDS");
+            if upper {
+                if target[63:32] == axi.wdata[63:32] { target[63:32] = axi.wdata[31:0]; }
+            } else {
+                if target[31:0] == axi.wdata[31:0] { target[31:0] = axi.wdata[63:32]; }
+            }
+            let expected_word: u32 = if match_value ? REPLACE : old;
+            $assert(target == (if upper ? {expected_word, guard_word} : {guard_word, expected_word}),
+                "CAS_EFFECT_AND_NEIGHBOR");
+            axi.awready = 1;
+            clk.next();
+            axi.awready = 0;
+            axi.wready = 1;
+            clk.next();
+            axi.wready = 0;
+            axi.rdata = if upper ? {old, guard_word} : {guard_word, old};
+            axi.rid = (channel * 2 + 1) as B::id_t;
+            axi.bid = axi.rid;
+            axi.rlast = 1;
+            for half in 0..2 {
+                axi.rvalid = (half == channel);
+                axi.bvalid = !axi.rvalid;
+                $assert((axi.rvalid && axi.rready) || (axi.bvalid && axi.bready), "CAS_INDEPENDENT_RETURN");
+                clk.next();
+                axi.rvalid = 0;
+                axi.bvalid = 0;
+                if half == 0 {
+                    if reset_during { actions[channel].reset_request = 1; }
+                    clk.next();
+                    actions[channel].reset_request = 0;
+                    for delay in 0..8 {
+                        $assert(!port.returned && !channels.clear[channel] && !channels.internal_fatal
+                            && !axi.awvalid && !channels.status[channel].error, "CAS_NO_EARLY_RETIRE_OR_RESET");
+                        clk.next();
+                    }
+                }
+            }
+            if !reset_during {
+                for timeout in 0..16 {
+                    if port.returned { break; }
+                    clk.next();
+                }
+                $assert(port.returned && port.accepted && !port.receipt.failed && !port.receipt.protocol_error
+                    && port.receipt.tag.channel == channel && (port.receipt.data as 32) == old, "CAS_JOINED_RECEIPT");
+                clk.next(3);
+                actions[channel].reset_request = 1;
+                clk.next();
+                actions[channel].reset_request = 0;
+            }
+            for timeout in 0..24 {
+                if channels.clear[channel] { break; }
+                clk.next();
+            }
+            $assert(channels.clear[channel] && !channels.internal_fatal && !channels.event_advance
+                && !channels.status[channel].error, "CAS_RESET_DRAIN_AND_REUSE");
+            configs[channel].enable = 0;
+            rings[channel] = '0;
+            clk.next(3);
+        }
+        $finish();
+    }
+}

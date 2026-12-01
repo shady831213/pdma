@@ -1,0 +1,22 @@
+// Translate descriptor operations into one memory-side effect. Subtract and
+// AND use the native add and bit-clear operators with transformed operands.
+package AtomicWord {
+    function operation(op: input logic<3>) -> MemoryOperation::Rmw {
+        return case op {
+            0, 1: MemoryOperation::Rmw::Add,
+            2: MemoryOperation::Rmw::Clear,
+            3: MemoryOperation::Rmw::Set,
+            4: MemoryOperation::Rmw::Xor,
+            5: MemoryOperation::Rmw::Exchange,
+            default: MemoryOperation::Rmw::Compare,
+        };
+    }
+    function operands(op: input logic<3>, first: input u32, replacement: input u32) -> u64 {
+        return case op {
+            1: {32'd0, (32'd0 - first)},
+            2: {32'd0, ~first},
+            6: {replacement, first},
+            default: first as 64,
+        };
+    }
+}

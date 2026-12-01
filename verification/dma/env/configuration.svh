@@ -46,6 +46,10 @@ class pdma_configuration extends uvm_object;
         if(software_port) begin
             p.default_bready=0; p.default_rready=0;
         end else begin
+`ifdef SVT_ACE5_ENABLE
+            p.ace_version=svt_axi_port_configuration::ACE_VERSION_2_0;
+            p.atomic_transactions_enable=1;
+`endif
             p.addr_user_width=35; p.data_user_width=2; p.resp_user_width=2;
             p.awuser_enable=1; p.aruser_enable=1; p.ruser_enable=1; p.buser_enable=1;
             p.default_awready=memory_default_ready;

@@ -1,6 +1,9 @@
 // Ordinary memory transactions with configured bus and retained-burst geometry.
-// AXI5 AWATOP is zero; atomic capabilities remain disabled.
+// Compare32 carries two packed operands, compare in the low word and replacement in the high word.
 // Address USER is {channel, ContextId}; neither field is a platform identity.
+pub package MemoryOperation {
+    enum Rmw: logic<3> { Ordinary, Add, Clear, Xor, Set, Exchange, Compare }
+}
 pub package CopyMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
     const MAX_CHANNELS: u32                 = 8;
     const CHANNEL_BITS: u32                 = $clog2(MAX_CHANNELS);
@@ -25,6 +28,7 @@ pub package CopyMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 =
     struct Request {
         tag     : Tag               ,
         write   : logic             ,
+        rmw     : MemoryOperation::Rmw,
         address : logic<64>         ,
         selector: logic<32>         ,
         size    : logic<3>          ,

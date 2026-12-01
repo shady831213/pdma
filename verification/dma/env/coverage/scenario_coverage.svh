@@ -11,7 +11,8 @@ class pdma_scenario_coverage extends uvm_subscriber#(pdma_observation);
         }
         opcode: coverpoint item.opcode {
             bins copy_cmd={COMMANDHEADER_OPCODE_COPY}; bins write_cmd={COMMANDHEADER_OPCODE_WRITE};
-            bins fill_cmd={COMMANDHEADER_OPCODE_FILL}; bins unsupported={COMMANDHEADER_OPCODE_ATOMIC};
+            bins fill_cmd={COMMANDHEADER_OPCODE_FILL}; bins atomic_cmd={COMMANDHEADER_OPCODE_ATOMIC};
+            bins semaphore_cmd={COMMANDHEADER_OPCODE_SEMAPHORE};
             bins wait_cmd={COMMANDHEADER_OPCODE_WAIT};
             bins fence_cmd={COMMANDHEADER_OPCODE_FENCE}; bins timestamp_cmd={COMMANDHEADER_OPCODE_TIMESTAMP};
         }
@@ -30,6 +31,9 @@ class pdma_scenario_coverage extends uvm_subscriber#(pdma_observation);
         reason: coverpoint code {
             bins supported_codes[]={EVENT_CODE_INVALIDLENGTH,EVENT_CODE_READERROR,EVENT_CODE_WRITEERROR,
                 EVENT_CODE_LENGTHMISMATCH,EVENT_CODE_LISTREADERROR,EVENT_CODE_UNSUPPORTED,EVENT_CODE_INVALIDOPERATION};
+`ifdef SVT_ACE5_ENABLE
+            bins semaphore_overflow={EVENT_CODE_ARITHMETICOVERFLOW};
+`endif
         }
         checked_errors: cross channel,reason;
     endgroup

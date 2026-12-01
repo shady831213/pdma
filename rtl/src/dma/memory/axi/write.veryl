@@ -8,6 +8,7 @@ module CopyWriteEndpoint::<
 ) (
     clk  : input   clock                                                           ,
     rst_n: input   reset_async_low                                                 ,
+    awatop: output logic<6>,
     port : modport CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
     axi  : modport $std::axi4_if::<B>::write_master                                ,
 ) {
@@ -19,6 +20,7 @@ module CopyWriteEndpoint::<
         length: logic<M::LENGTH_BITS>,
     }
     struct Address {
+        rmw: MemoryOperation::Rmw,
         channel : M::Channel                ,
         address : logic     <64>            ,
         selector: logic     <32>            ,
@@ -64,7 +66,16 @@ module CopyWriteEndpoint::<
     assign axi.awaddr   = address.address;
     assign axi.awlen    = address.length as 8;
     assign axi.awsize   = address.size as B::size_t;
-    assign axi.awburst  = 2'b01 as B::burst_t;
+    assign awatop       = if address_empty ? 0 : case address.rmw {
+        MemoryOperation::Rmw::Add:      6'h10,
+        MemoryOperation::Rmw::Clear:    6'h11,
+        MemoryOperation::Rmw::Xor:      6'h12,
+        MemoryOperation::Rmw::Set:      6'h13,
+        MemoryOperation::Rmw::Exchange: 6'h30,
+        MemoryOperation::Rmw::Compare:  6'h31,
+        default: 0,
+    };
+    assign axi.awburst  = (if address.rmw == MemoryOperation::Rmw::Compare && address.address[2] ? 2'b10 : 2'b01) as B::burst_t;
     assign axi.awuser   = (address.selector as M::USER_BITS) | ((address.channel as M::USER_BITS) << M::CONTEXT_BITS);
     assign axi.awcache  = 0;
     assign axi.awprot   = 0;
@@ -98,6 +109,7 @@ module CopyWriteEndpoint::<
         i_data       : AddressEntry'{
             row     : allocation                                ,
             value   : Address'{
+                rmw: port.request.rmw,
                 channel : port.request.tag.channel,
                 address : port.request.address                      ,
                 selector: port.request.selector                     ,
@@ -124,8 +136,10 @@ module CopyWriteEndpoint::<
         i_data       : WritePayloadEntry'{
             row   : allocation                           ,
             value : WritePayload'{
-                data  : port.request.data,
-                lane  : port.request.address as M::DATA_SIZE ,
+                data  : if port.request.rmw == MemoryOperation::Rmw::Compare && port.request.address[2] ?
+                    {port.request.data[31:0], port.request.data[63:32]} as M::BURST_BITS : port.request.data,
+                lane  : (if port.request.rmw == MemoryOperation::Rmw::Compare ? port.request.address & ~64'd7 :
+                    port.request.address) as M::DATA_SIZE,
                 size  : port.request.size                    ,
                 length: port.request.length
             }

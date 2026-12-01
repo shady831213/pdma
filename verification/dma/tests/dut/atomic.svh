@@ -1,0 +1,119 @@
+// The memory responder is independent of these descriptor-level expectations.
+class pdma_atomic_task extends pdma_task;
+    int unsigned operation, value, compare_value, initial_word, expected_word;
+    function new(string name="atomic_task");
+        super.new(name);
+        opcode=COMMANDHEADER_OPCODE_ATOMIC; length=4; payload_alignment=8;
+    endfunction
+    virtual task allocate(jvs_memory_allocator allocator,pdma_memory memory);
+        allocate_destination(allocator,memory);
+        if(opcode==COMMANDHEADER_OPCODE_SEMAPHORE)
+            memory.permit(dest_buffer.allocation.get_s_addr(),dest_address,length,dest_context,0,channel_id);
+        foreach(expected[i]) begin
+            expected[i]=expected_word[i*8+:8];
+            initial_data[i]=initial_word[i*8+:8];
+            memory.write_byte(dest_address+i,initial_data[i]);
+        end
+    endtask
+    virtual function Command_t command_record();
+        CommandHeader_t header='0;
+        WordTarget_t target='0;
+        CommandHeader_set_opcode(header,opcode);
+        WordTarget_set_width(target,WORDTARGET_WIDTH_BITS32);
+        WordTarget_set_address(target,dest_address); WordTarget_set_context(target,dest_context);
+        if(opcode==COMMANDHEADER_OPCODE_SEMAPHORE) begin
+            SemaphoreCommand_t s='0;
+            SemaphoreCommand_set_header(s,header); SemaphoreCommand_set_id(s,id);
+            SemaphoreCommand_set_target(s,target); SemaphoreCommand_set_operation(s,operation);
+            return Command_t'(s);
+        end else begin
+            AtomicCommand_t a='0;
+            bit [127:0] operands=operation==ATOMICCOMMAND_OPERATION_COMPAREEXCHANGE ?
+                {32'hdeadbeef,value,32'h76543210,compare_value} : {96'd0,value};
+            AtomicCommand_set_header(a,header); AtomicCommand_set_id(a,id);
+            AtomicCommand_set_target(a,target); AtomicCommand_set_order(a,id%4);
+            AtomicCommand_set_operation(a,operation); AtomicCommand_set_operands(a,operands);
+            return Command_t'(a);
+        end
+    endfunction
+endclass
+
+class pdma_semaphore_fault_resume_test extends pdma_base_test;
+    `uvm_component_utils(pdma_semaphore_fault_resume_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        expected_cases=platform.channel_count;
+        foreach(env.device.channels[i]) begin
+            pdma_task_flow flow_=env.device.task_flow(i);
+            pdma_atomic_task job=new;
+            bit [31:0] repaired=$urandom_range('h7fff_ffff);
+            job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE;
+            job.operation=SEMAPHORECOMMAND_OPERATION_SIGNAL;
+            job.dest_context=$urandom;
+            job.dest_lane=(i%2)*4;
+            job.initial_word=repaired+2;
+            job.expected_word=repaired+1;
+            job.expect_payload_unchanged=!`PDMA_ATOMIC32;
+            flow_.open(job);
+            inject(1,1,job.dest_address);
+            flow_.submit();
+            if(`PDMA_ATOMIC32) begin
+                flow_.expect_fault();
+                foreach(job.initial_data[j]) begin
+                    if(env.memory.read_byte(job.dest_address+j)!==job.initial_data[j])
+                        `uvm_fatal("ATOMIC_FAULT_EFFECT","Faulting Semaphore CAS changed memory")
+                    env.memory.write_byte(job.dest_address+j,repaired[8*j+:8]);
+                end
+                platform.fault_enabled=0;
+                flow_.channel.resume_task();
+                flow_.expect_fence();
+            end else begin
+                flow_.expect_error(EVENT_CODE_UNSUPPORTED);
+                platform.fault_enabled=0;
+                flow_.channel.reset();
+            end
+            flow_.close(); cases++;
+        end
+    endtask
+endclass
+
+class pdma_atomic_word_test extends pdma_base_test;
+    `uvm_component_utils(pdma_atomic_word_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        expected_cases=11*platform.channel_count;
+        for(int c=0;c<platform.channel_count;c++) for(int i=0;i<11;i++) begin
+            pdma_task_flow flow_=env.device.task_flow(c);
+            pdma_atomic_task job=new;
+            job.dest_context=$urandom;
+            job.dest_lane=(i%2)*4;
+            job.initial_word=$urandom;
+            job.value=$urandom;
+            if(i<8) begin
+                job.operation=(i==7) ? ATOMICCOMMAND_OPERATION_COMPAREEXCHANGE : i;
+                job.compare_value=i==7 ? ~job.initial_word : job.initial_word;
+                case(job.operation)
+                    ATOMICCOMMAND_OPERATION_ADD: job.expected_word=job.initial_word+job.value;
+                    ATOMICCOMMAND_OPERATION_SUBTRACT: job.expected_word=job.initial_word-job.value;
+                    ATOMICCOMMAND_OPERATION_AND: job.expected_word=job.initial_word&job.value;
+                    ATOMICCOMMAND_OPERATION_OR: job.expected_word=job.initial_word|job.value;
+                    ATOMICCOMMAND_OPERATION_XOR: job.expected_word=job.initial_word^job.value;
+                    ATOMICCOMMAND_OPERATION_EXCHANGE: job.expected_word=job.value;
+                    default: job.expected_word=i==7 ? job.initial_word : job.value;
+                endcase
+            end else begin
+                job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE;
+                job.operation=(i==9) ? SEMAPHORECOMMAND_OPERATION_WAIT : SEMAPHORECOMMAND_OPERATION_SIGNAL;
+                job.initial_word=i==10 ? '1 : 32'd1;
+                job.expected_word=(i==9) ? 0 : 2;
+            end
+            job.expect_payload_unchanged=!`PDMA_ATOMIC32 || i==10;
+            flow_.open(job); flow_.submit();
+            if(!`PDMA_ATOMIC32 || i==10) begin
+                flow_.expect_error(`PDMA_ATOMIC32 ? EVENT_CODE_ARITHMETICOVERFLOW : EVENT_CODE_UNSUPPORTED);
+                flow_.channel.reset();
+            end else flow_.expect_fence();
+            flow_.close(); cases++;
+        end
+    endtask
+endclass

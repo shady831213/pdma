@@ -68,6 +68,10 @@ linear/scatter-gather Copy, Write, Fill, Wait, Timestamp, Fence32/64 and Trap en
 reserved burst rows per channel, independent read/write outstanding capacities,
 core/bus asynchronous queues, a reg/core mailbox and reset drain. Software
 can submit Copy followed by Fence and poll its memory marker for completion.
+An AXI5 profile may additionally enable native 32-bit Atomic and Semaphore
+with `atomic32=1`. The default is off. The shared engine issues AtomicStore,
+AtomicSwap and AtomicCompare and waits for every required R/B return before
+retirement or reset completion. The 64-bit capability remains off.
 It is not the complete
 DMA execution/atomic/full-bus-profile implementation. The 2026-11-18 configuration
 checkpoint passes functional checks for every count in 1..8 and representative

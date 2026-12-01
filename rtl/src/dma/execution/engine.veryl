@@ -2,6 +2,7 @@
 // Another execution engine can implement the same channel and memory ports.
 pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param CHANNEL_COUNT: u32 = 1,
+    param ATOMIC32: bbool = false,
 ) (
     clk       : input   clock                                                                                  ,
     rst_n     : input   reset_async_low                                                                        ,
@@ -90,10 +91,21 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
     var resumes             : logic<CHANNEL_COUNT>                ;
     let word_page_fault: logic = control_return && memory.receipt.failed
         && memory.receipt.page_fault && !memory.receipt.protocol_error;
+    let atomic_op: logic = opcode == Op::ATOMIC || opcode == Op::SEMAPHORE;
+    let semaphore_op: logic = ATOMIC32 && opcode == Op::SEMAPHORE;
+    let sem_signal: logic = descriptor[287:256] == 0;
+    // A successful SEM load holds the shared grant until the conditional update.
+    // On reset, fault or contention, regrant starts with a fresh load.
+    var sem_update: logic;
+    var sem_old: u32;
+    let old_word: u32 = memory.receipt.data as 32;
+    let sem_overflow: logic = semaphore_op && !sem_update && sem_signal && (&old_word);
     let waiting_on_value: logic = opcode == Op::WAIT;
-    let retry_wait: logic = current.phase == CommandState::Phase::WordReturn && waiting_on_value
-        && control_return && !memory.receipt.failed && !memory.receipt.protocol_error
-        && !WaitCondition::satisfied(descriptor[323:320], descriptor[224], memory.receipt.data as 64, descriptor[319:256]);
+    let retry_wait: logic = current.phase == CommandState::Phase::WordReturn && control_return
+        && !memory.receipt.failed && !memory.receipt.protocol_error
+        && ((waiting_on_value && !WaitCondition::satisfied(descriptor[323:320], descriptor[224],
+                memory.receipt.data as 64, descriptor[319:256]))
+            || (semaphore_op && (if sem_update ? old_word != sem_old : !sem_signal && old_word == 0)));
     let suspending: logic = (current.phase == CommandState::Phase::WordReturn
         && !shutdown[selected] && word_page_fault)
         || retry_wait || (current.phase == CommandState::Phase::Copy && copy_parked[selected]);
@@ -253,6 +265,7 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
             event_amount = (4096 - (current.control_address[11:0] as u32)) as 5;
         }
         memory.request = M::Request'{
+            rmw: MemoryOperation::Rmw::Ordinary,
             tag           : M::Tag'{channel: selected, slot: M::CONTROL_SLOT as M::SLOT_BITS},
             write         : (current.phase == CommandState::Phase::WordIssue && !waiting_on_value) || current.phase
                 == CommandState::Phase::Publish,
@@ -262,6 +275,21 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
             length  : (if word_bytes == 8 && DATA_BYTES == 4 ? 1 : 0)                                                 ,
             data    : word_data                                                                                       ,
         };
+        if ATOMIC32 && atomic_op && (current.phase == CommandState::Phase::WordIssue
+            || current.phase == CommandState::Phase::RetryWait) {
+            let rmw: MemoryOperation::Rmw = if semaphore_op ?
+                (if sem_update ? MemoryOperation::Rmw::Compare : MemoryOperation::Rmw::Ordinary)
+                : AtomicWord::operation(descriptor[290:288]);
+            memory.request.rmw = rmw;
+            memory.request.write = rmw != MemoryOperation::Rmw::Ordinary;
+            memory.request.data = if semaphore_op ?
+                {(if sem_signal ? sem_old + 32'd1 : sem_old - 32'd1), sem_old} as M::BURST_BITS
+                : AtomicWord::operands(descriptor[290:288], descriptor[351:320], descriptor[415:384]) as M::BURST_BITS;
+            if rmw == MemoryOperation::Rmw::Compare {
+                memory.request.size = CONTROL_SIZE as 3;
+                memory.request.length = if DATA_BYTES == 4 ? 1 : 0;
+            }
+        }
         if current.phase == CommandState::Phase::Publish {
             memory.request.selector = channels.configuration[selected].ring_context;
             memory.request.size     = CONTROL_SIZE;
@@ -302,12 +330,12 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
                         next.phase = CommandState::Phase::Stopped;
                     } else if discard_head || opcode == Op::TRAP {
                         next.phase = CommandState::Phase::Idle;
-                    } else if opcode == Op::FENCE || opcode == Op::WRITE || opcode == Op::TIMESTAMP || waiting_on_value {
+                    } else if opcode == Op::FENCE || opcode == Op::WRITE || opcode == Op::TIMESTAMP || waiting_on_value || atomic_op {
                         if descriptor[129:128] != 0 || (word_bytes == 8 && descriptor[130]) || word_end[64] {
                             next.error_code = 7;
                             next.stopped    = 1;
                             next.phase      = CommandState::Phase::PrepareEvent;
-                        } else if opcode == Op::TIMESTAMP && !timer_available {
+                        } else if (opcode == Op::TIMESTAMP && !timer_available) || (atomic_op && (!ATOMIC32 || descriptor[224])) {
                             next.error_code = 6;
                             next.stopped    = 1;
                             next.phase      = CommandState::Phase::PrepareEvent;
@@ -373,8 +401,14 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
                             next.stopped    = 1;
                             next.phase      = CommandState::Phase::PrepareEvent;
                         }
+                    } else if sem_overflow {
+                        next.error_code = 8;
+                        next.stopped = 1;
+                        next.phase = CommandState::Phase::PrepareEvent;
+                    } else if retry_wait {
+                        next.phase = CommandState::Phase::RetryWait;
                     } else {
-                        next.phase = if retry_wait ? CommandState::Phase::RetryWait : CommandState::Phase::Idle;
+                        next.phase = if semaphore_op && !sem_update ? CommandState::Phase::WordIssue : CommandState::Phase::Idle;
                     }
                 }
                 CommandState::Phase::ParkWord  : {}
@@ -418,6 +452,15 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
         }
         release_owner = discard_saved[selected] || shutdown[selected] || globally_stopped || next.phase == CommandState::Phase::Idle || next.phase
             == CommandState::Phase::Stopped || suspending;
+    }
+    always_ff (clk, rst_n) {
+        if_reset { sem_update = 0; }
+        else if !locked || release_owner { sem_update = 0; }
+        else if semaphore_op && current.phase == CommandState::Phase::WordReturn
+            && next.phase == CommandState::Phase::WordIssue { sem_update = 1; }
+    }
+    always_ff (clk) {
+        if semaphore_op && control_return && !sem_update { sem_old = old_word; }
     }
     always_ff (clk) {
         if !locked && (|choice) {

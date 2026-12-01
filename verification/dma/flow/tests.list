@@ -14,6 +14,8 @@ pdma_channel_reset_test
 pdma_dma_reset_test
 pdma_global_reset_mmio_test
 pdma_unsupported_command_test
+pdma_atomic_word_test
+pdma_semaphore_fault_resume_test
 pdma_malformed_command_test
 pdma_zero_length_copy_test
 pdma_overflowing_copy_test

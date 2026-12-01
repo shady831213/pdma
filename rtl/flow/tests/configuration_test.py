@@ -52,6 +52,11 @@ class ConfigurationTest(unittest.TestCase):
                 self.assertEqual("awatop: output" in source, version == 5)
         with self.assertRaises(ValueError):
             configuration.resolve({'memory_axi_version': 3})
+        self.assertEqual(configuration.resolve()['atomic32'], 0)
+        self.assertEqual(configuration.resolve({'atomic32': 1})['atomic32'], 1)
+        for extra in ({'atomic32': 2}, {'atomic32': True}, {'atomic32': 1, 'memory_axi_version': 4}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                configuration.resolve(extra)
 
     def test_manifest_selects_real_sources_and_types(self):
         with tempfile.TemporaryDirectory() as tmp:

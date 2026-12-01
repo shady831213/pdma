@@ -19,10 +19,10 @@ Fence 保证本 channel 的先前任务已退休再发标记；它不是跨 chan
 
 顶层静态配置支持 32/64-bit AXI4-Lite 数据接口及 32..1024-bit 普通内存数据
 接口；内存地址仍为 64-bit。默认 profile 为寄存器 32-bit、内存 64-bit。
-内存口沿用 AXI4 普通事务子集，AWATOP 为零；不是完整 AXI5 atomic 实现。
+默认内存口使用普通读写，AWATOP 为零。AXI5 profile 可独立启用 32 位 Atomic 和 Semaphore。
 数据宽度、burst 上限、每 channel 保留槽、读写 outstanding 和 CDC 深度的依赖
 见 [配置说明](configuration.md)。合法配置与完成物理资格检查是两件事。
-Atomic/Semaphore、外围权限检查、CPU 和
+64 位 Atomic/Semaphore、外围权限检查、CPU 和
 firmware RTL 仍未在这个切片实现。
 
 ### 1.1 目录是职责分组，不全是实例包含关系

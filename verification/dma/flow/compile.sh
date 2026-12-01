@@ -14,6 +14,10 @@ main() {
     if [[ -n ${PDMA_CHANNEL_COUNT:-} && $PDMA_CHANNEL_COUNT != "$channels" ]]; then
         printf 'Channel override disagrees with the immutable RTL snapshot\n' >&2; exit 2
     fi
+    local vip_options=("+incdir+$snapshot")
+    if python3 -c 'import json,sys; sys.exit(not json.load(open(sys.argv[1])).get("atomic32", 0))' "$snapshot/configuration.json"; then
+        vip_options+=(+define+SVT_ACE5_ENABLE)
+    fi
     pdma_environment verification
     : "${SVT_COMMON_HOME:?Configure the VIP common installation}"
     : "${SVT_AMBA_HOME:?Configure the AXI VIP installation}"
@@ -43,7 +47,7 @@ main() {
         "$snapshot/snapshot.sha256" "$build/configuration.txt" "$build/coverage-metrics.txt" > "$build/flow.sha256"
     pdma_execute "${PDMA_COMPILE_TIMEOUT:-1200}" "$build/console.log" "${PDMA_SIM_COMPILER:-vcs}" \
         -full64 -sverilog -ntb_opts uvm-1.2 -timescale=1ns/1ps -j4 \
-        "+incdir+$snapshot" \
+        "${vip_options[@]}" \
         "+define+DESIGNWARE_INCDIR=$DESIGNWARE_HOME" \
         -cm "$metrics" -cm_dir "$build/coverage.vdb" \
         -f "$snapshot/sources.f" "$custody" "$transfer" -f "$PDMA_TB_ROOT/tb/vip.f" -top pdma_vip_top \

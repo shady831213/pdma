@@ -38,9 +38,8 @@ class pdma_global_reset_mmio_test extends pdma_reset_test;
         env.device.driver.read_reg(discovery.channel_num_reg,value);
         if(value!==platform.channel_count)
             `uvm_fatal("DMA_DISCOVERY",$sformatf("Expected %0d channels, read %0h",platform.channel_count,value))
-        // These RTL profiles implement neither width of Atomic/Semaphore.
         env.device.driver.read_reg(caps,value);
-        if({value[caps.atomic64_field.get_lsb_pos()],value[caps.atomic32_field.get_lsb_pos()]}!==2'b00)
+        if({value[caps.atomic64_field.get_lsb_pos()],value[caps.atomic32_field.get_lsb_pos()]}!==`PDMA_ATOMIC32)
             `uvm_fatal("DMA_DISCOVERY","Device advertised unsupported atomic operations")
     endtask
     protected virtual task check_pending(pdma_channel channel,Reset reset_reg);

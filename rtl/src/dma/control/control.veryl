@@ -2,6 +2,7 @@
 // completion of reset is acknowledged only by the execution resource owner.
 pub module DmaControl #(
     param CHANNEL_COUNT: u32 = 1,
+    param ATOMIC32: bbool = false,
 ) (
     reg_clk        : input   'registers clock                                       ,
     reg_rst_n      : input   'registers reset_async_low                             ,
@@ -33,7 +34,7 @@ pub module DmaControl #(
         }
     }
     inst csr: DmaRegisterInterface #(
-        CHANNEL_COUNT  ,
+        CHANNEL_COUNT, ATOMIC32,
     ) (
         reg_clk                                        ,
         reg_rst_n                                      ,

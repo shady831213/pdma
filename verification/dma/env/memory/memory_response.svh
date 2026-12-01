@@ -32,6 +32,9 @@ class pdma_memory_response extends svt_axi_slave_base_sequence;
                     local::behavior.memory_outstanding>1 && local::behavior.delay_max>0);
                 resp_user==0;
                 foreach(data_user[i]) data_user[i]==0;
+`ifdef SVT_ACE5_ENABLE
+                foreach(atomic_read_data_user[i]) atomic_read_data_user[i]==0;
+`endif
             }) `uvm_fatal("MEMORY_RANDOMIZE","Cannot generate a legal memory response")
             response.suspend_response=0;
             if(response.xact_type==svt_axi_transaction::WRITE) begin
@@ -40,6 +43,12 @@ class pdma_memory_response extends svt_axi_slave_base_sequence;
                     behavior.held.push_back(response);
                 end
                 put_write_transaction_data_to_mem(response);
+`ifdef SVT_ACE5_ENABLE
+            end else if(response.xact_type==svt_axi_transaction::ATOMIC) begin
+                get_read_data_from_mem_to_transaction(response);
+                response.perform_atomic_xact_operation(response);
+                put_write_transaction_data_to_mem(response);
+`endif
             end else begin
                 policy.apply_access(response);
                 get_read_data_from_mem_to_transaction(response);

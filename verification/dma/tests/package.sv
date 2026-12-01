@@ -19,6 +19,7 @@ package pdma_tests_pkg;
     `include "tests/dut/mixed_copy.svh"
     `include "tests/dut/throughput.svh"
     `include "tests/dut/write_ops.svh"
+    `include "tests/dut/atomic.svh"
     `include "tests/dut/write_validation.svh"
     `include "tests/dut/maintenance.svh"
     `include "tests/dut/maintenance_scope.svh"

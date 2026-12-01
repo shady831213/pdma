@@ -1,5 +1,84 @@
 # Scenario-level verification checkpoints
 
+## Optional two-channel AXI5 Atomic32 and Semaphore
+
+The enabled two-channel design manifest is
+`61b0bfe4d6bf042b299428908c421845fb87299cd86213f25e714b0d09ebb876`.
+The disabled control is
+`5c4c36613f8031f7cd93b97521c4fb566d0cfa3bc184e0a1bdff99be82d745e7`.
+Both use the 64-bit memory bus. The public entry point for the enabled profile
+is a configuration override of `{"atomic32": 1}`.
+
+Both Veryl simulator backends passed all 44 tests. Directed transaction tests
+check CompareExchange hit and miss, reset after either first response, no
+channel clear before the second response and reuse after reset. The endpoint
+test also exercises 32-, 64- and 128-bit buses, an old-value R before W,
+a peer read, contradictory R/B status and a missing RLAST. The word-engine
+test checks the arithmetic and logical results, Semaphore CAS loss and retry,
+zero Wait yielding and Signal overflow.
+
+The three-clock UVM test submits descriptors on both channels, then checks
+target memory after a Fence or consumes the stopping error event and resets
+the channel before releasing its buffers. Seeds 19 and 41 passed on both
+profiles. On the enabled profile, the zero-delay 16 KiB Copy at seed 19
+transferred 2,048 read beats and 2,048 write beats in 2,048 bus cycles per
+direction, with zero bubbles.
+
+Seed 19 passed all 80 scenarios in the first enabled-profile suite and rejected
+all nine checker mutations. The whole-DMA counts were 2,080/2,126 lines,
+1,829/2,148 conditions, 802/848 branches, 213/470 FSM transitions and
+86,026/132,826 internal toggles. External-port toggles were 932/1,336.
+Both channels hit the checked Semaphore overflow event bin. The [row-by-row
+comparison](fsm-holes.md#two-channel-atomic32-comparison) separates
+single-seed misses from architectural restrictions. Adding 48 targeted runs
+to that same executable gave 2,080/2,126 lines, 1,831/2,148 conditions,
+802/848 branches, 241/470 FSM transitions, 86,428/132,826 internal toggles
+and 932/1,336 external-port toggles. The merged inputs were 128 distinct
+test/seed pairs. No coverage exclusions were added.
+
+A subsequent independent test injects a write-side PageFault into the
+Semaphore CAS. It checks the old word while parked, changes the word during
+repair, resumes the channel and checks the new count after its Fence. Both
+seeds passed with Atomic32 enabled. The disabled profile returned Unsupported
+and released software buffers only after channel reset. These additional
+runs use a new testbench build and are separate from the coverage merge.
+
+On the eight-channel Atomic32 snapshot
+`1bdbae6cdfd818d7d0be4e24f592533f80da2d3cdf2cceac3c986cad2e37a541`,
+seeds 19 and 41 passed each of the word-operation, Semaphore repair, peer
+reset and peer parking scenarios. Its [eight-channel static
+review](../../impl/dma/reviews/copy-atomic32-8.tcl) resolved all 37 CDC and
+4,144 RDC findings. The latter includes 4,116 paths to disconnected endpoints
+with zero sequential fanout on all 692 referenced bits. The throughput
+measurement above applies to the two-channel profile.
+
+The [two-channel Atomic32 review](../../impl/dma/reviews/copy-atomic32-2.tcl)
+matches 37 CDC and 2,205 RDC findings on the enabled snapshot. The RDC result
+includes 2,177 paths terminating at disconnected endpoints. A flattened
+connectivity query checked all 692 referenced endpoint bits. Both reviewed
+unresolved counts are zero. Physical SRAM and routed timing remain separate
+qualification steps.
+
+### Matched two-channel synthesis
+
+Both snapshots used the same 12 nm library contents, clock and CDC constraints,
+memory model and optimization settings. Final synthesized setup met 1 GHz on
+core and bus (0 ps WNS, zero violating endpoints on each) and 500 MHz on the
+register clock (+307 ps). Both runs passed the ten mapped crossing budgets,
+the memory inventory and the mapped-cell library checks.
+
+| Atomic32 | Logic cell area | Vectorless power (mW) |
+| --- | ---: | ---: |
+| Disabled | 41,923.400 | 78.3106 |
+| Enabled | 42,510.828 | 80.0459 |
+
+Enabling the feature added 1.40% logic cell area and 2.22% estimated power
+over the same source with it disabled. Compared with the [previous two-channel
+design](#register-and-copy-timing), the disabled configuration changed by
+−0.09% in area and −0.34% in estimated power. The control-budget comparison
+excludes physical payload SRAM, wiring and post-route timing. Eight-channel
+PPA has not been measured for this feature.
+
 ## Register admission and Copy address progression
 
 The two- and eight-channel design manifests are
@@ -59,7 +138,7 @@ produce that overflow. The command geometry scenario checks the rejection
 at the software boundary.
 Every channel hit all 22 checked command transitions. The maintenance
 operation/result cross remained 6/6. Each burst row hit 14 of 28 extracted
-transitions; all 28 remain in the denominator.
+transitions; all 28 remain in the denominator. The [FSM hole analysis](fsm-holes.md) accounts for all missing row and maintenance transitions.
 
 The source-bound reviews resolved 37 CDC findings on each profile and 1,966
 and 3,737 RDC findings at two and eight channels respectively. Registering

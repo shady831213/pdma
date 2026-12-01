@@ -106,6 +106,7 @@ module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
     assign memory.accepted = (reply as u32) <: CHANNEL_COUNT && waiting[reply];
     assign memory.valid    = walk && state.phase == Phase::Read && entry_error == 0;
     assign memory.request  = M::Request'{
+        rmw: MemoryOperation::Rmw::Ordinary,
         tag     : M::Tag'{channel: selected, slot: M::CONTROL_SLOT as M::SLOT_BITS},
         address : entry_address + byte_offset,
         selector: descriptor[63:32]              ,

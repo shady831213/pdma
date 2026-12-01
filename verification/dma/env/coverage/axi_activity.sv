@@ -2,7 +2,7 @@
 // accepted addresses with terminal responses; an early final R or B completes
 // the oldest transfer of that ID even when older transfers of other IDs remain.
 module pdma_axi_activity #(parameter int ID_BITS=1) (
-    input logic clk, rst_n, ar, aw, r, rlast, b,
+    input logic clk, rst_n, ar, aw, atomic_read, r, rlast, b,
     input logic [ID_BITS-1:0] arid, awid, rid, bid
 );
     typedef bit [ID_BITS-1:0] id_t;
@@ -31,7 +31,10 @@ module pdma_axi_activity #(parameter int ID_BITS=1) (
             end
             if(b) b_overtakes+=retire(write_ids,bid);
             if(ar) read_ids.push_back(arid);
-            if(aw) write_ids.push_back(awid);
+            if(aw) begin
+                write_ids.push_back(awid);
+                if(atomic_read) read_ids.push_back(awid);
+            end
             if(read_ids.size()>read_peak) read_peak=read_ids.size();
             if(write_ids.size()>write_peak) write_peak=write_ids.size();
         end

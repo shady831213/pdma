@@ -1,0 +1,85 @@
+// A different requester changes only the high half between the load and CAS.
+// The engine must reload the count before it consumes the permit.
+#[test(semaphore64_contended_high_word)]
+module Semaphore64ContentionTest {
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst channels: DmaChannels #(CHANNEL_COUNT: 1);
+    inst port: CopyMemoryPort;
+    var head: CommandState::Entry;
+    var head_valid: logic;
+    var config_value: RegisterState::ChannelConfig;
+    assign channels.command = '{'0};
+    assign channels.events = '{'0};
+    assign channels.actions = '{'0};
+    assign channels.configuration = '{config_value};
+    assign channels.global_blocked = 0;
+    assign channels.global_clear = 0;
+    assign channels.reset_all = 0;
+    assign channels.fatal_in = channels.internal_fatal;
+    assign channels.event_geometry = 1;
+    assign channels.event_ready = 1;
+    inst engine: CopyEngine #(ATOMIC64: true) (clk, rst_n: rst,
+        heads: '{head}, head_valid, fetching: 0, channels, memory: port);
+
+    const INITIAL: u64 = 64'h100000000;
+    const CHANGED: u64 = 64'h200000000;
+    var count: u64;
+    initial {
+        config_value = '0;
+        config_value.enable = 1;
+        count = INITIAL;
+        head = '0;
+        head.descriptor[7:0] = CommandEncoding::SEMAPHORE;
+        head.descriptor[191:128] = 64'h408;
+        head.descriptor[224] = 1;
+        head.descriptor[287:256] = 1;
+        head_valid = 1;
+        port.ready = 0;
+        port.returned = 0;
+        port.receipt = '0;
+        rst.assert();
+        for cycle in 0..16 {
+            if channels.command_advance { break; }
+            clk.next();
+        }
+        $assert(channels.command_advance, "SEMAPHORE64_ACCEPT");
+        clk.next();
+        head_valid = 0;
+        for attempt in 0..2 {
+            for access in 0..2 {
+                let update: logic = access == 1;
+                for cycle in 0..24 {
+                    if port.valid { break; }
+                    clk.next();
+                }
+                $assert(port.valid && port.request.address == 64'h408 && port.request.write == update
+                    && port.request.size == 3 && port.request.length == (update as CopyMemory::LENGTH_BITS),
+                    "SEMAPHORE64_LOAD_OR_CAS");
+                port.receipt = '0;
+                port.receipt.tag = port.request.tag;
+                port.receipt.data = count as CopyMemory::BURST_BITS;
+                if update {
+                    let expected: u64 = if attempt == 0 ? INITIAL : CHANGED;
+                    $assert(port.request.rmw == MemoryOperation::Rmw::Compare
+                        && port.request.data == {expected - 64'd1, expected}, "SEMAPHORE64_CAS_OPERANDS");
+                    if count == port.request.data[63:0] { count = port.request.data[127:64]; }
+                } else {
+                    $assert(port.request.rmw == MemoryOperation::Rmw::Ordinary, "SEMAPHORE64_LOAD");
+                }
+                port.ready = 1;
+                clk.next();
+                port.ready = 0;
+                port.returned = 1;
+                $assert(port.accepted, "SEMAPHORE64_RECEIPT");
+                clk.next();
+                port.returned = 0;
+                if attempt == 0 && !update { count = CHANGED; }
+            }
+        }
+        clk.next(8);
+        $assert(count == CHANGED - 1 && !port.valid && !channels.internal_fatal
+            && !channels.status[0].error && !channels.event_advance, "SEMAPHORE64_CONSUMED_ONCE");
+        $finish();
+    }
+}

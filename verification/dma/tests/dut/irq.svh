@@ -5,12 +5,11 @@ class pdma_irq_enable_level_test extends pdma_base_test;
     endfunction
     virtual task run_scenario();
         pdma_task_flow flow_=env.device.task_flow();
-        pdma_task job=settings(16);
+        pdma_task job=unavailable_command();
         pdma_channel channel=flow_.channel;
         pdma_result wake;
         flow_.open(job);
         channel.write_reg(channel.registers.control_block.irq_block.enable_reg,0);
-        job.opcode=COMMANDHEADER_OPCODE_ATOMIC;
         flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
         channel.write_reg(channel.registers.control_block.irq_block.enable_reg,
             32'b1 << channel.registers.control_block.irq_block.enable_reg.enabled_field.get_lsb_pos());

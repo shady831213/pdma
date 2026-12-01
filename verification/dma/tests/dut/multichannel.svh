@@ -124,7 +124,7 @@ class pdma_multichannel_irq_test extends pdma_base_test;
     virtual task run_scenario();
         pdma_task_flow flows[]=new[platform.channel_count];
         foreach(flows[i]) begin
-            pdma_task job=settings(16); job.opcode=COMMANDHEADER_OPCODE_ATOMIC; job.expect_payload_unchanged=1;
+            pdma_task job=unavailable_command();
             flows[i]=env.device.task_flow(i); flows[i].open(job);
         end
         // Channel notification enables must not depend on the global-fatal mask.

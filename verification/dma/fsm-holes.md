@@ -74,3 +74,15 @@ passing runs. Merging those runs with seed 19 on the **same executable**
 restored all 28 arcs. The resulting 241/470 agrees with the baseline for
 each individual FSM and each named missing edge, including all 16 rows.
 The two component-level reallocation witnesses remain outside that total.
+
+## Dual-width native atomics
+
+On the two-channel Atomic32/Atomic64 executable, seed 19 covered 213/470
+transitions across 81 scenarios. All 19 extracted FSMs had the same named
+missing edges as the Atomic32 seed-19 run. Merging the 48 targeted row runs
+from the same executable raised this to 241/470. Comparing all 19 machines
+against the Atomic32 multi-seed merge again gave identical missing-edge
+sets. The two command widths exercise the existing WordIssue/WordReturn
+path. Multi-beat atomic return behavior is checked directly at the AXI and
+receipt interfaces, including peer R traffic between the two old-value
+beats. No exclusions were applied.

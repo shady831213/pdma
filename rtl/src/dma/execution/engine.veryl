@@ -3,6 +3,7 @@
 pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param CHANNEL_COUNT: u32 = 1,
     param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
     clk       : input   clock                                                                                  ,
     rst_n     : input   reset_async_low                                                                        ,
@@ -92,14 +93,19 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
     let word_page_fault: logic = control_return && memory.receipt.failed
         && memory.receipt.page_fault && !memory.receipt.protocol_error;
     let atomic_op: logic = opcode == Op::ATOMIC || opcode == Op::SEMAPHORE;
-    let semaphore_op: logic = ATOMIC32 && opcode == Op::SEMAPHORE;
+    let wide_atomic: logic = ATOMIC64 && descriptor[224];
+    let atomic_enabled: logic = if descriptor[224] ? ATOMIC64 : ATOMIC32;
+    let semaphore_op: logic = atomic_enabled && opcode == Op::SEMAPHORE;
     let sem_signal: logic = descriptor[287:256] == 0;
     // A successful SEM load holds the shared grant until the conditional update.
     // On reset, fault or contention, regrant starts with a fresh load.
     var sem_update: logic;
-    var sem_old: u32;
-    let old_word: u32 = memory.receipt.data as 32;
-    let sem_overflow: logic = semaphore_op && !sem_update && sem_signal && (&old_word);
+    const COUNT_BITS: u32 = if ATOMIC64 ? 64 : 32;
+    var sem_old: logic<COUNT_BITS>;
+    let old_word: logic<COUNT_BITS> = if wide_atomic ? memory.receipt.data as COUNT_BITS
+        : (memory.receipt.data as 32) as COUNT_BITS;
+    let sem_overflow: logic = semaphore_op && !sem_update && sem_signal
+        && (if wide_atomic ? (&old_word) : (&old_word[31:0]));
     let waiting_on_value: logic = opcode == Op::WAIT;
     let retry_wait: logic = current.phase == CommandState::Phase::WordReturn && control_return
         && !memory.receipt.failed && !memory.receipt.protocol_error
@@ -275,19 +281,23 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
             length  : (if word_bytes == 8 && DATA_BYTES == 4 ? 1 : 0)                                                 ,
             data    : word_data                                                                                       ,
         };
-        if ATOMIC32 && atomic_op && (current.phase == CommandState::Phase::WordIssue
+        if atomic_enabled && atomic_op && (current.phase == CommandState::Phase::WordIssue
             || current.phase == CommandState::Phase::RetryWait) {
             let rmw: MemoryOperation::Rmw = if semaphore_op ?
                 (if sem_update ? MemoryOperation::Rmw::Compare : MemoryOperation::Rmw::Ordinary)
                 : AtomicWord::operation(descriptor[290:288]);
             memory.request.rmw = rmw;
             memory.request.write = rmw != MemoryOperation::Rmw::Ordinary;
-            memory.request.data = if semaphore_op ?
-                {(if sem_signal ? sem_old + 32'd1 : sem_old - 32'd1), sem_old} as M::BURST_BITS
-                : AtomicWord::operands(descriptor[290:288], descriptor[351:320], descriptor[415:384]) as M::BURST_BITS;
+            let op: logic<3> = if semaphore_op ? 6 : descriptor[290:288];
+            let first: u64 = if semaphore_op ? sem_old as 64 : descriptor[383:320];
+            let replacement: u64 = if semaphore_op ? (if sem_signal ? sem_old + 1 : sem_old - 1) as 64
+                : descriptor[447:384];
+            memory.request.data = AtomicWord::operands(op, wide_atomic, first, replacement) as M::BURST_BITS;
             if rmw == MemoryOperation::Rmw::Compare {
-                memory.request.size = CONTROL_SIZE as 3;
-                memory.request.length = if DATA_BYTES == 4 ? 1 : 0;
+                let pair_size: logic<3> = if wide_atomic ? 4 : 3;
+                memory.request.size = if M::DATA_SIZE <: pair_size ? M::DATA_SIZE as 3 : pair_size;
+                memory.request.length = if wide_atomic ? ((16 - 1) / DATA_BYTES) as M::LENGTH_BITS
+                    : ((8 - 1) / DATA_BYTES) as M::LENGTH_BITS;
             }
         }
         if current.phase == CommandState::Phase::Publish {
@@ -335,7 +345,7 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
                             next.error_code = 7;
                             next.stopped    = 1;
                             next.phase      = CommandState::Phase::PrepareEvent;
-                        } else if (opcode == Op::TIMESTAMP && !timer_available) || (atomic_op && (!ATOMIC32 || descriptor[224])) {
+                        } else if (opcode == Op::TIMESTAMP && !timer_available) || (atomic_op && !atomic_enabled) {
                             next.error_code = 6;
                             next.stopped    = 1;
                             next.phase      = CommandState::Phase::PrepareEvent;

@@ -8,6 +8,7 @@ pub module CopyMemoryEndpoint::<
     param READ_OUTSTANDING : u32 = 8,
     param WRITE_OUTSTANDING: u32 = 8,
     param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
     clk        : input   clock                                                              ,
     rst_n      : input   reset_async_low                                                    ,
@@ -44,7 +45,14 @@ pub module CopyMemoryEndpoint::<
     var atomic_b: logic;
     var joined: logic;
     var joined_receipt: M::Receipt;
-    let old_value: logic = ATOMIC32 && (port.request.rmw == MemoryOperation::Rmw::Compare
+    // A Compare carries two operands on W. All multi-beat atomics use
+    // full-width transfers, so the operand width follows from the AW shape.
+    let compare: logic = port.request.rmw == MemoryOperation::Rmw::Compare;
+    let word64: logic = ATOMIC64 && (if compare ?
+        (if B::DATA_WIDTH_BYTES == 4 ? port.request.length == 3 :
+         if B::DATA_WIDTH_BYTES == 8 ? port.request.length == 1 : port.request.size == 4)
+        : (if B::DATA_WIDTH_BYTES == 4 ? port.request.length == 1 : port.request.size == 3));
+    let old_value: logic = (ATOMIC32 || ATOMIC64) && (port.request.rmw == MemoryOperation::Rmw::Compare
         || port.request.rmw == MemoryOperation::Rmw::Exchange);
     let write_allowed: logic = !old_value || vacant;
     assign writes.valid   = port.valid && port.request.write && write_allowed;
@@ -64,7 +72,7 @@ pub module CopyMemoryEndpoint::<
     ;
     always_comb {
         writes.request = port.request;
-        writes.request.rmw = if ATOMIC32 ? port.request.rmw : MemoryOperation::Rmw::Ordinary;
+        writes.request.rmw = if ATOMIC32 || ATOMIC64 ? port.request.rmw : MemoryOperation::Rmw::Ordinary;
     }
     assign port.ready     = if port.request.write ? writes.ready && write_allowed : reads.ready && !choose_fetch;
     inst reader: CopyReadEndpoint::<B, BURST_BEATS, SLOTS> #(
@@ -81,7 +89,7 @@ pub module CopyMemoryEndpoint::<
     ) (
         clk          ,
         rst_n        ,
-        awatop,
+        awatop, word64,
         port : writes,
         axi  : lanes ,
     );
@@ -89,10 +97,10 @@ pub module CopyMemoryEndpoint::<
     var selected      : logic<2>;
     var ready         : logic   ;
     let write_return: logic = joined || (writes.returned && !atomic_b);
-    if ATOMIC32 :native_atomic {
+    if ATOMIC32 || ATOMIC64 :native_atomic {
         inst collect: AtomicWordReturn::<B, BURST_BEATS, SLOTS> (
             clk, rst_n, reserve: writes.valid && writes.ready && old_value,
-            tag: port.request.tag, address: port.request.address, vacant,
+            tag: port.request.tag, address: port.request.address, word64, vacant,
             old_value_aw: lanes.awvalid && lanes.awready && awatop[5],
             r_valid: lanes.rvalid, r_id: lanes.rid, r_data: lanes.rdata,
             r_last: lanes.rlast, r_resp: lanes.rresp, r_user: lanes.ruser,

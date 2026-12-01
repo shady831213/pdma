@@ -1,6 +1,6 @@
 // Cross the descriptor/AXI boundary on two channels. The independent target
 // applies only the bytes and operands it observes on AW/W.
-#[test(atomic_compare32_channel_lifetime)]
+#[test(atomic_compare_channel_lifetime)]
 module AtomicCompareChannelTest {
     alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
     inst clk: $tb::clock_gen #(period: 10);
@@ -21,13 +21,14 @@ module AtomicCompareChannelTest {
     assign channels.fatal_in = channels.internal_fatal;
     assign channels.event_geometry = '1;
     assign channels.event_ready = '1;
-    inst commands: DmaCommandPath #(CHANNEL_COUNT: 2, ATOMIC32: true) (clk, rst_n: rst, channels, memory: port);
+    inst commands: DmaCommandPath #(CHANNEL_COUNT: 2, ATOMIC32: true, ATOMIC64: true) (clk, rst_n: rst, channels, memory: port);
     var atop: logic<6>;
-    inst endpoint: CopyMemoryEndpoint::<B> #(ATOMIC32: true) (
+    inst endpoint: CopyMemoryEndpoint::<B> #(ATOMIC32: true, ATOMIC64: true) (
         clk, rst_n: rst, port, axi, awatop: atop, fetch_valid: 0, fetch_ready: _, fetch: '0,
     );
     var desc: logic<768>;
-    var target: logic<64>;
+    var target: u64;
+    var wire_pair: logic<128>;
     const EXPECTED: u32 = 32'hbadc0ffe;
     const REPLACE: u32 = 32'h76543210;
     initial {
@@ -45,24 +46,28 @@ module AtomicCompareChannelTest {
         axi.wready = 0;
         rst.assert();
         clk.next(3);
-        for trial in 0..8 {
+        for trial in 0..16 {
+            let wide: logic = (trial & 8) != 0;
             let channel: u32 = trial % 2;
             let upper: logic = (trial & 2) != 0;
             let match_value: logic = (trial & 4) != 0;
-            let reset_during: logic = trial >= 2 && trial <: 6;
-            let target_address: u64 = 64'h5000 + (if upper ? 4 : 0);
+            let reset_during: logic = (trial % 8) >= 2 && (trial % 8) <: 6;
+            let target_address: u64 = 64'h5000 + (if upper ? (if wide ? 8 : 4) : 0);
             let ring_base: u64 = 64'h1000 + channel * 4096;
-            let old: u32 = if match_value ? EXPECTED : ~EXPECTED;
+            let compare: u64 = {32'h12345678, EXPECTED};
+            let replacement: u64 = {32'habcd1234, REPLACE};
+            let old: u64 = if match_value ? compare : ~compare;
             let guard_word: u32 = 32'hdeadcafe;
             rings[channel] = RegisterState::Ring'{base: ring_base, capacity: 2, producer: 1, consumer: 0};
             configs[channel].enable = 1;
             configs[channel].ring_context = 11;
-            target = if upper ? {old, guard_word} : {guard_word, old};
+            target = if wide ? old : if upper ? {old[31:0], guard_word} : {guard_word, old[31:0]};
             desc = 0;
             desc[7:0] = CommandEncoding::ATOMIC;
             desc[127:64] = trial + 1;
             desc[191:128] = target_address;
             desc[223:192] = 19;
+            desc[224] = wide;
             desc[319:288] = 6;
             desc[383:320] = {32'h12345678, EXPECTED};
             desc[447:384] = {32'habcd1234, REPLACE};
@@ -93,25 +98,37 @@ module AtomicCompareChannelTest {
             $assert(axi.awvalid && axi.wvalid && axi.awaddr == target_address,
                 "CAS_MUST_ISSUE_TARGET_NOT_ERROR_EVENT");
             $assert(atop == 6'b110001 && axi.awid == channel * 2 + 1 && axi.awuser == ((channel as 35) << 32 | 19)
-                && axi.awsize as 3 == 3 && axi.awlen == 0 && axi.wlast && axi.wstrb == 8'hff,
+                && axi.awsize as 3 == 3 && axi.awlen == (wide as 8),
                 "CAS_AW_W_SHAPE");
             $assert(axi.awburst as 2 == (if upper ? 2 : 1), "CAS_TARGET_HALF_BURST");
-            $assert(axi.wdata == (if upper ? {EXPECTED, REPLACE} : {REPLACE, EXPECTED}), "CAS_WIRE_OPERANDS");
-            if upper {
-                if target[63:32] == axi.wdata[63:32] { target[63:32] = axi.wdata[31:0]; }
-            } else {
-                if target[31:0] == axi.wdata[31:0] { target[31:0] = axi.wdata[63:32]; }
-            }
-            let expected_word: u32 = if match_value ? REPLACE : old;
-            $assert(target == (if upper ? {expected_word, guard_word} : {guard_word, expected_word}),
-                "CAS_EFFECT_AND_NEIGHBOR");
             axi.awready = 1;
             clk.next();
             axi.awready = 0;
             axi.wready = 1;
-            clk.next();
+            for beat in 0..(if wide ? 2 : 1) {
+                $assert(axi.wvalid && axi.wstrb == 8'hff && axi.wlast == (!wide || beat == 1), "CAS_W_SHAPE");
+                if beat == 0 { wire_pair[63:0] = axi.wdata; } else { wire_pair[127:64] = axi.wdata; }
+                clk.next();
+            }
             axi.wready = 0;
-            axi.rdata = if upper ? {old, guard_word} : {guard_word, old};
+            axi.rdata = target;
+            if wide {
+                $assert(wire_pair == (if upper ? {compare, replacement} : {replacement, compare}), "CAS64_OPERANDS");
+                if target == (if upper ? wire_pair[127:64] : wire_pair[63:0]) {
+                    target = if upper ? wire_pair[63:0] : wire_pair[127:64];
+                }
+                $assert(target == (if match_value ? replacement : old), "CAS64_EFFECT");
+            } else {
+                $assert(wire_pair[63:0] == (if upper ? {EXPECTED, REPLACE} : {REPLACE, EXPECTED}), "CAS32_OPERANDS");
+                if upper {
+                    if target[63:32] == wire_pair[63:32] { target[63:32] = wire_pair[31:0]; }
+                } else {
+                    if target[31:0] == wire_pair[31:0] { target[31:0] = wire_pair[63:32]; }
+                }
+                let expected_word: u32 = if match_value ? REPLACE : old[31:0];
+                $assert(target == (if upper ? {expected_word, guard_word} : {guard_word, expected_word}),
+                    "CAS_EFFECT_AND_NEIGHBOR");
+            }
             axi.rid = (channel * 2 + 1) as B::id_t;
             axi.bid = axi.rid;
             axi.rlast = 1;
@@ -139,7 +156,7 @@ module AtomicCompareChannelTest {
                     clk.next();
                 }
                 $assert(port.returned && port.accepted && !port.receipt.failed && !port.receipt.protocol_error
-                    && port.receipt.tag.channel == channel && (port.receipt.data as 32) == old, "CAS_JOINED_RECEIPT");
+                    && port.receipt.tag.channel == channel && port.receipt.data == (if wide ? old : old[31:0] as 64), "CAS_JOINED_RECEIPT");
                 clk.next(3);
                 actions[channel].reset_request = 1;
                 clk.next();

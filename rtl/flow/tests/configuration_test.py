@@ -58,6 +58,24 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 configuration.resolve(extra)
 
+    def test_native_atomic64_selects_width_independently(self):
+        for a32 in (0, 1):
+            for a64 in (0, 1):
+                c = configuration.resolve({'atomic32': a32, 'atomic64': a64})
+                with self.subTest(a32=a32, a64=a64), tempfile.TemporaryDirectory() as tmp:
+                    dst = Path(tmp) / 'project'
+                    configuration.project(dst, c)
+                    for bits, enabled in ((32, a32), (64, a64)):
+                        self.assertIn(f'ATOMIC{bits}: {str(bool(enabled)).lower()}',
+                                      (dst / 'src/profile.veryl').read_text())
+                        self.assertIn(f'`define PDMA_ATOMIC{bits} {enabled}',
+                                      (dst / 'configuration.svh').read_text())
+        for profile in ({'atomic64': 2}, {'atomic64': True}, {'atomic64': 1, 'memory_axi_version': 4},
+                        {'atomic64': 1, 'memory_bits': 32, 'burst_beats': 3}):
+            with self.subTest(profile=profile), self.assertRaises(ValueError):
+                configuration.resolve(profile)
+        self.assertEqual(configuration.resolve({'atomic64': 1, 'memory_bits': 32, 'burst_beats': 4})['burst_bytes'], 16)
+
     def test_manifest_selects_real_sources_and_types(self):
         with tempfile.TemporaryDirectory() as tmp:
             dst = Path(tmp) / 'project'

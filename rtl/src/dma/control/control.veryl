@@ -3,6 +3,7 @@
 pub module DmaControl #(
     param CHANNEL_COUNT: u32 = 1,
     param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
     reg_clk        : input   'registers clock                                       ,
     reg_rst_n      : input   'registers reset_async_low                             ,
@@ -34,7 +35,7 @@ pub module DmaControl #(
         }
     }
     inst csr: DmaRegisterInterface #(
-        CHANNEL_COUNT, ATOMIC32,
+        CHANNEL_COUNT, ATOMIC32, ATOMIC64,
     ) (
         reg_clk                                        ,
         reg_rst_n                                      ,

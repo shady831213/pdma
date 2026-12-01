@@ -85,15 +85,6 @@ class pdma_fill_error_test extends pdma_base_test;
     endtask
 endclass
 
-function automatic Command_t timestamp_record(longint unsigned id,addr,bit [31:0] selector);
-    CommandHeader_t header='0;
-    TimestampCommand_t cmd='0;
-    CommandHeader_set_opcode(header,COMMANDHEADER_OPCODE_TIMESTAMP);
-    TimestampCommand_set_header(cmd,header); TimestampCommand_set_id(cmd,id);
-    TimestampCommand_set_address(cmd,addr); TimestampCommand_set_context(cmd,selector);
-    return Command_t'(cmd);
-endfunction
-
 class pdma_timestamp_fill_test extends pdma_base_test;
     `uvm_component_utils(pdma_timestamp_fill_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction

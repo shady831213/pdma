@@ -8,6 +8,7 @@ module CopyWriteEndpoint::<
 ) (
     clk  : input   clock                                                           ,
     rst_n: input   reset_async_low                                                 ,
+    word64: input logic = 0,
     awatop: output logic<6>,
     port : modport CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
     axi  : modport $std::axi4_if::<B>::write_master                                ,
@@ -20,6 +21,7 @@ module CopyWriteEndpoint::<
         length: logic<M::LENGTH_BITS>,
     }
     struct Address {
+        wrap: logic,
         rmw: MemoryOperation::Rmw,
         channel : M::Channel                ,
         address : logic     <64>            ,
@@ -75,7 +77,7 @@ module CopyWriteEndpoint::<
         MemoryOperation::Rmw::Compare:  6'h31,
         default: 0,
     };
-    assign axi.awburst  = (if address.rmw == MemoryOperation::Rmw::Compare && address.address[2] ? 2'b10 : 2'b01) as B::burst_t;
+    assign axi.awburst  = (if address.wrap ? 2'b10 : 2'b01) as B::burst_t;
     assign axi.awuser   = (address.selector as M::USER_BITS) | ((address.channel as M::USER_BITS) << M::CONTEXT_BITS);
     assign axi.awcache  = 0;
     assign axi.awprot   = 0;
@@ -91,6 +93,9 @@ module CopyWriteEndpoint::<
     assign axi.wdata  = ((payload.data >> (((beat as u32) << payload.size) << 3)) as M::DATA_BITS) << (lane * 8);
     assign axi.wstrb  = (all_lanes >> (B::DATA_WIDTH_BYTES - (1 << payload.size))) << lane;
     assign axi.bready = receipt_ready && (!found || (addressed[oldest] && written[oldest]));
+    let compare: logic = port.request.rmw == MemoryOperation::Rmw::Compare;
+    let upper: logic = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
+    let pair: logic<128> = port.request.data as 128;
     inst addresses: $std::fifo #(
         TYPE         : AddressEntry,
         DEPTH        : OUTSTANDING ,
@@ -109,7 +114,7 @@ module CopyWriteEndpoint::<
         i_data       : AddressEntry'{
             row     : allocation                                ,
             value   : Address'{
-                rmw: port.request.rmw,
+                wrap: upper, rmw: port.request.rmw,
                 channel : port.request.tag.channel,
                 address : port.request.address                      ,
                 selector: port.request.selector                     ,
@@ -136,10 +141,10 @@ module CopyWriteEndpoint::<
         i_data       : WritePayloadEntry'{
             row   : allocation                           ,
             value : WritePayload'{
-                data  : if port.request.rmw == MemoryOperation::Rmw::Compare && port.request.address[2] ?
-                    {port.request.data[31:0], port.request.data[63:32]} as M::BURST_BITS : port.request.data,
-                lane  : (if port.request.rmw == MemoryOperation::Rmw::Compare ? port.request.address & ~64'd7 :
-                    port.request.address) as M::DATA_SIZE,
+                data  : if !upper ? port.request.data : if word64 ?
+                    {pair[63:0], pair[127:64]} as M::BURST_BITS : {pair[31:0], pair[63:32]} as M::BURST_BITS,
+                lane  : (if compare ? port.request.address & (if word64 ? ~64'd15 : ~64'd7)
+                    : port.request.address) as M::DATA_SIZE,
                 size  : port.request.size                    ,
                 length: port.request.length
             }

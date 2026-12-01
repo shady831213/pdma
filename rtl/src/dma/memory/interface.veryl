@@ -1,5 +1,5 @@
 // Ordinary memory transactions with configured bus and retained-burst geometry.
-// Compare32 carries two packed operands, compare in the low word and replacement in the high word.
+// Compare carries two adjacent operands of the selected width, compare first and replacement second.
 // Address USER is {channel, ContextId}; neither field is a platform identity.
 pub package MemoryOperation {
     enum Rmw: logic<3> { Ordinary, Add, Clear, Xor, Set, Exchange, Compare }

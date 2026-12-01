@@ -11,10 +11,12 @@ outside the first RTL phase; see the [project overview](../README.md).
 The first implemented slice is the DMA register-access path: AXI4-Lite 32/64,
 reg/core CDC and channel/ring register owners. DMA integration tests cover it alongside the standalone frontend test in `common_cell/tests`.
 The [DMA execution slice](../docs/rtl/minimal-copy.md) now connects
-this path to one execution owner and an ordinary AXI memory endpoint. Fence32/64
-writes a software-observable memory marker after prior channel work. It is not a
-complete DMA or a physically qualified design; the remaining command families,
-unaligned/full-profile throughput and physical closure remain open. Configuration-specific
+this path to one shared execution engine. All nine command families in the
+[command contract](../model/modeling/docs/copy-engine.md) have RTL implementations.
+The AXI5 profile can enable 32- and 64-bit Atomic and Semaphore independently.
+Fence32/64 writes a software-observable marker after prior channel work.
+Unaligned throughput, the wider configuration matrix and physical closure
+remain qualification work. Configuration-specific
 functional and implementation results are recorded in the
 [verification checkpoints](../verification/dma/results.md). The retained burst window and asynchronous
 queues are described in the slice document; measured results are in the

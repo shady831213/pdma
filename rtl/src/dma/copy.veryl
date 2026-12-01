@@ -13,6 +13,7 @@ pub module DmaCopy::<
     param REQUEST_DEPTH    : u32 = 8,
     param RECEIPT_DEPTH    : u32 = 8,
     param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
     reg_clk        : input   'registers clock                                        ,
     reg_rst_n      : input   'registers reset_async_low                              ,
@@ -58,7 +59,7 @@ pub module DmaCopy::<
         core : register_port,
     );
     inst control: DmaControl #(
-        CHANNEL_COUNT, ATOMIC32,
+        CHANNEL_COUNT, ATOMIC32, ATOMIC64,
     ) (
         reg_clk                       ,
         reg_rst_n                     ,
@@ -72,7 +73,7 @@ pub module DmaCopy::<
     );
     inst commands: DmaCommandPath::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
         CHANNEL_COUNT   ,
-        PREFETCH_DEPTH, ATOMIC32,
+        PREFETCH_DEPTH, ATOMIC32, ATOMIC64,
     ) (
         clk     : core_clk  ,
         rst_n   : core_rst_n,
@@ -96,7 +97,7 @@ pub module DmaCopy::<
     );
     inst endpoint: CopyMemoryEndpoint::<B, BURST_BEATS, SLOTS> #(
         READ_OUTSTANDING   ,
-        WRITE_OUTSTANDING, ATOMIC32,
+        WRITE_OUTSTANDING, ATOMIC32, ATOMIC64,
     ) (
         clk        : bus_clk     ,
         rst_n      : bus_rst_n   ,

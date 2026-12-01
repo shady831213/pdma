@@ -62,15 +62,6 @@ class pdma_task extends uvm_object;
         CommandHeader_t header='0;
         LinearEndpoint_t source='0, destination='0;
         CommandHeader_set_opcode(header,opcode);
-        if(opcode==COMMANDHEADER_OPCODE_ATOMIC) begin
-            // Probe an unavailable width on either platform.
-            AtomicCommand_t atomic_value='0;
-            WordTarget_t target='0;
-            WordTarget_set_width(target,`PDMA_ATOMIC32 ? WORDTARGET_WIDTH_BITS64 : WORDTARGET_WIDTH_BITS32);
-            AtomicCommand_set_target(atomic_value,target);
-            AtomicCommand_set_header(atomic_value,header); AtomicCommand_set_id(atomic_value,id);
-            return Command_t'(atomic_value);
-        end
         LinearEndpoint_set_address(source,source_base); LinearEndpoint_set_offset(source,source_offset);
         LinearEndpoint_set_address(destination,dest_address-dest_offset); LinearEndpoint_set_offset(destination,dest_offset);
         CopyCommand_set_header(record_value,header); CopyCommand_set_id(record_value,id);

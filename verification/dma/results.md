@@ -1,5 +1,70 @@
 # Scenario-level verification checkpoints
 
+## Native AXI5 Atomic64 and Semaphore
+
+The 64-bit capability uses the same physical channel and execution owner as
+Atomic32. Two-channel UVM scenarios at seeds 19 and 41 checked 32- and
+64-bit descriptors on 32-, 64- and 128-bit memory ports. The 32-bit port
+enabled only Atomic64, so the same test also checked a stopping Unsupported
+event for its disabled width. Successful cases required both the Fence and
+the expected target bytes. The Semaphore repair test checked the unchanged
+word while parked and replaced it before resume.
+
+The native endpoint test checks both halves of a Compare address, W lanes
+and byte enables, response backpressure, early and late RLAST, conflicting
+R/B status and an unrelated read ID between two old-value beats. The
+command-level test requests channel reset between R and B in both orders.
+A contended 64-bit Semaphore test changes only the upper 32 bits after the
+initial load and checks the fresh load and a single successful decrement.
+
+Both native simulator backends passed 45/45 tests. MMIO discovery matched
+each of the four combinations of the two capability bits. With both widths
+enabled, the final two-channel and eight-channel designs passed their
+directed suites at seeds 19 and 41. The two-channel 16 KiB aligned Copy
+transferred 2,048 beats in 2,048 bus cycles in each direction at zero delay.
+
+| Channels | Final design manifest SHA-256 | Reviewed CDC | Reviewed RDC |
+| --- | --- | ---: | ---: |
+| 2 | `d25cd1e0cd8159398772990f37d8849d0c235761596dcb4fa140952ffbd1c362` | 37 | 2,386 |
+| 8 | `c2fabad20b1a458ed623141b1a719996958404016c63716bd35e94f2f6a30565` | 37 | 4,498 |
+
+The whole-DMA coverage run used the two-channel dual-width build with design
+manifest `596c3a607576d33a6b2afdae159e5c9bd8886c6f53db6f7b99863193ed1577d4`.
+Seed 19 passed all 81 scenarios and rejected all nine checker mutations.
+It covered 2,101/2,149 lines, 1,891/2,225 conditions, 816/864 branches,
+213/470 FSM transitions and 86,961/133,386 internal toggles. The external
+port total was 932/1,336. The checked Semaphore overflow bin was hit for
+both channels. Adding 48 disjoint row-stress runs from the same executable
+gave 2,101/2,149 lines, 1,893/2,225 conditions, 816/864 branches, 241/470
+FSM transitions and 87,361/133,386 internal toggles. The
+[per-machine comparison](fsm-holes.md#dual-width-native-atomics) accounts for
+the remaining FSM holes. The final manifests above also include the additional
+component-level high-word contention test.
+
+Both reviews finished with zero unresolved findings. For the RDC
+unconnected-sink group, each of the 695 referenced bits had zero downstream
+sequential fanout in the respective flattened design. The exact
+[two-channel](../../impl/dma/reviews/copy-atomic64-2.tcl) and
+[eight-channel](../../impl/dma/reviews/copy-atomic64-8.tcl) policies bind to
+those designs.
+
+### Mapped synthesis with both atomic widths enabled
+
+The same two manifests met final synthesized setup at 1 GHz on core and
+bus and 500 MHz on the register interface. Each clock had zero TNS and zero
+violating endpoints. The mapped-cell library checks and all ten mapped CDC
+path budgets passed on both designs.
+
+| Channels | Core WNS (ps) | Bus WNS (ps) | Register WNS (ps) | Logic cell area | Vectorless power (mW) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 0 | 0 | +307 | 42,219.639 | 78.0095 |
+| 8 | 0 | 0 | +307 | 97,792.967 | 161.063 |
+
+The clock constraints, memory boundary loads, mapped library contents and
+optimization settings matched the Atomic32-only baseline at each channel
+count. The control-budget flow excludes physical payload SRAM area, power
+and intrinsic timing. Post-route timing remains open.
+
 ## Optional two-channel AXI5 Atomic32 and Semaphore
 
 The enabled two-channel design manifest is
@@ -76,8 +141,13 @@ Enabling the feature added 1.40% logic cell area and 2.22% estimated power
 over the same source with it disabled. Compared with the [previous two-channel
 design](#register-and-copy-timing), the disabled configuration changed by
 −0.09% in area and −0.34% in estimated power. The control-budget comparison
-excludes physical payload SRAM, wiring and post-route timing. Eight-channel
-PPA has not been measured for this feature.
+excludes physical payload SRAM, wiring and post-route timing.
+
+The eight-channel Atomic32 snapshot identified above also met setup. Core
+and bus WNS were 0 ps and register WNS was +307 ps, with zero TNS and zero
+violating endpoints in each domain. All ten mapped CDC budgets passed. Logic
+cell area was 99,569.111 and vectorless power was 166.309 mW under the same
+control-budget assumptions. This run qualifies the Atomic32-only design.
 
 ## Register admission and Copy address progression
 

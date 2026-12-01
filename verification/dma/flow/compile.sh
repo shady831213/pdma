@@ -15,7 +15,7 @@ main() {
         printf 'Channel override disagrees with the immutable RTL snapshot\n' >&2; exit 2
     fi
     local vip_options=("+incdir+$snapshot")
-    if python3 -c 'import json,sys; sys.exit(not json.load(open(sys.argv[1])).get("atomic32", 0))' "$snapshot/configuration.json"; then
+    if python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(not any(c.get(k,0) for k in ("atomic32","atomic64")))' "$snapshot/configuration.json"; then
         vip_options+=(+define+SVT_ACE5_ENABLE)
     fi
     pdma_environment verification

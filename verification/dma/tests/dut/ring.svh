@@ -26,8 +26,8 @@ class pdma_same_channel_lifetime_test extends pdma_base_test;
     endfunction
     virtual task run_scenario();
         pdma_task_flow first=env.device.task_flow(), second=env.device.task_flow();
-        pdma_task rejected=settings(16);
-        rejected.opcode=COMMANDHEADER_OPCODE_ATOMIC; rejected.expect_payload_unchanged=1;
+        pdma_task rejected=unavailable_command();
+
         first.open(settings(32)); second.open(rejected);
         first.submit(); second.submit();
         second.expect_error(EVENT_CODE_UNSUPPORTED);

@@ -39,7 +39,7 @@ class pdma_global_reset_mmio_test extends pdma_reset_test;
         if(value!==platform.channel_count)
             `uvm_fatal("DMA_DISCOVERY",$sformatf("Expected %0d channels, read %0h",platform.channel_count,value))
         env.device.driver.read_reg(caps,value);
-        if({value[caps.atomic64_field.get_lsb_pos()],value[caps.atomic32_field.get_lsb_pos()]}!==`PDMA_ATOMIC32)
+        if({value[caps.atomic64_field.get_lsb_pos()],value[caps.atomic32_field.get_lsb_pos()]}!=={1'(`PDMA_ATOMIC64),1'(`PDMA_ATOMIC32)})
             `uvm_fatal("DMA_DISCOVERY","Device advertised unsupported atomic operations")
     endtask
     protected virtual task check_pending(pdma_channel channel,Reset reset_reg);

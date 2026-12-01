@@ -78,7 +78,8 @@ JSON supplies any subset of these independent inputs. None is software writable.
 | `prefetch_depth` | Descriptor reservations per channel, including queued and partially returned descriptors | 2 |
 | `register_bits` | AXI4-Lite data width, 32 or 64 | 32 |
 | `memory_axi_version` | 4 selects the AXI4 port; 5 also exposes the six-bit AWATOP output, tied low for ordinary transfers | 5 |
-| `atomic32` | 1 enables native 32-bit Atomic and Semaphore. Requires AXI5 and platform support for the atomic operations; 0 disables them. Atomic64 remains disabled. | 0 |
+| `atomic32` | 1 enables native 32-bit Atomic and Semaphore. Requires an AXI5 platform that implements those operations. | 0 |
+| `atomic64` | 1 enables native 64-bit Atomic and Semaphore independently of Atomic32. Requires AXI5 and at least 16 retained burst bytes for the two CompareExchange operands. | 0 |
 | `memory_bits` | Ordinary AXI data width, 32/64/128/256/512/1024 | 64 |
 | `burst_beats` | Maximum beats in one retained memory request, 1..256 | 8 |
 | `slots` | Burst rows reserved for each channel | 8 |
@@ -92,6 +93,14 @@ Async FIFO depths are powers of two and at least four, matching the pinned
 tracking capacities need not be powers of two. The maximum retained request must
 hold at least eight bytes, including on a 32-bit memory port. Burst splitting
 still enforces the AXI 4KiB boundary and actual transfer alignment.
+
+An enabled atomic width is an end-to-end integration promise for the address
+spaces on which the capability is advertised. With the width disabled, DMA
+reports `Unsupported` before issuing a request. The Rust memory backend can
+also return an explicit `Unsupported` for an advertised width. The current AXI
+response encoding has no corresponding reason: a plain SLVERR or DECERR on
+an issued atomic produces `WriteError`. Such a response also covers ordinary
+access failures, so the endpoint cannot infer lack of atomic support from it.
 
 The profile resolver derives bus byte counts, retained-burst bytes, RAM width,
 RAM row count and slot-tag width. RTL derives pointer/counter widths and uses an
@@ -180,6 +189,10 @@ profiles meet synthesized setup at 1 GHz core/bus and 500 MHz register. Changing
 register admission and Copy address progression closed the eight-channel core's
 previous −2.4 ps WNS and 1,109 violating endpoints. All ten mapped crossing
 budgets pass in each profile. See the [timing and PPA comparison](../../verification/dma/results.md#register-and-copy-timing).
+
+The native AXI5 profiles enabling both atomic widths also met final synthesized
+setup at two and eight channels with the default 64-bit memory bus. See the
+[per-clock measurements](../../verification/dma/results.md#mapped-synthesis-with-both-atomic-widths-enabled).
 
 Additional focused functional regressions exercise 256-, 512- and 1024-bit
 memory ports and a 256-beat burst configuration.

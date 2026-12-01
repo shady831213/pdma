@@ -3,10 +3,11 @@
 Detailed implemented [microarchitecture](microarchitecture.md) and current
 [performance measurements](performance.md) supplement this scope summary.
 
-This DMA-core slice implements one shared engine for linear/scatter-gather Copy, Write, Fill, Wait, Timestamp, Fence and Trap with an
-instance-configured channel count in 1..8. Its independent bus widths and resource
-capacities are described in [elaboration configuration](configuration.md), including
-the qualification limits. Other command families remain outside this slice.
+One engine serves 1..8 physical channels. It executes linear/scatter-gather
+Copy, Write, Fill, Wait, Timestamp, Fence and Trap. AXI5 configurations can also
+execute Atomic and Semaphore for each enabled operand width. See
+[elaboration configuration](configuration.md) for resource capacities and the
+profiles used in qualification.
 The default profile connects a 32-bit AXI4-Lite slave, a 64-bit ordinary memory
 master and three asynchronous clock domains. In the default profile atomic capability is disabled and AWATOP is zero. The optional AXI5 profile is described in [configuration](configuration.md).
 ARUSER/AWUSER are 35 bits: channel in bits 34:32 and the full context selector in

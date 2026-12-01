@@ -27,11 +27,13 @@ def resolve(overrides=None):
     if set(overrides) - set(values):
         raise ValueError('only independent profile inputs may be configured')
     values.update(overrides)
-    if type(values['atomic32']) is not int or values['atomic32'] not in (0, 1):
-        raise ValueError('atomic32 must be 0 or 1')
-    if values['atomic32'] and values['memory_axi_version'] != 5:
-        raise ValueError('native atomic32 requires an AXI5 memory port')
-    if any(type(v) is not int or v <= 0 for k, v in values.items() if k != 'atomic32'):
+    atomic_features = ('atomic32', 'atomic64')
+    for key in atomic_features:
+        if type(values[key]) is not int or values[key] not in (0, 1):
+            raise ValueError(f'{key} must be 0 or 1')
+        if values[key] and values['memory_axi_version'] != 5:
+            raise ValueError(f'native {key} requires an AXI5 memory port')
+    if any(type(v) is not int or v <= 0 for k, v in values.items() if k not in atomic_features):
         raise ValueError('profile inputs must be positive integers')
     if not 1 <= values['channels'] <= 8:
         raise ValueError('channels must be in 1..8')
@@ -54,6 +56,8 @@ def resolve(overrides=None):
     values['burst_bytes'] = values['memory_bytes'] * values['burst_beats']
     if values['burst_bytes'] < 8:
         raise ValueError('a retained burst must hold one Fence64 value')
+    if values['atomic64'] and values['burst_bytes'] < 16:
+        raise ValueError('an Atomic64 request must hold both CompareExchange operands')
     values['rows'] = values['channels'] * values['slots']
     values['row_bits'] = values['burst_bytes'] * 8
     values['slot_bits'] = (values['slots'] + 1).bit_length()
@@ -90,7 +94,7 @@ def project(destination, values):
     shutil.copyfile(ROOT / 'rtl/Veryl.lock', destination / 'Veryl.lock')
     (destination / 'configuration.json').write_text(json.dumps(values, indent=2) + '\n')
     (destination / 'configuration.tcl').write_text(tcl(values))
-    defines = {'ATOMIC32': 'atomic32', 'CHANNEL_COUNT': 'channels', 'REGISTER_BITS': 'register_bits', 'MEMORY_BITS': 'memory_bits',
+    defines = {'ATOMIC32': 'atomic32', 'ATOMIC64': 'atomic64', 'CHANNEL_COUNT': 'channels', 'REGISTER_BITS': 'register_bits', 'MEMORY_BITS': 'memory_bits',
                'BURST_BEATS': 'burst_beats', 'COPY_SLOTS': 'slots', 'ID_BITS': 'id_bits', 'SLOT_BITS': 'slot_bits',
                'READ_OUTSTANDING': 'read_outstanding', 'WRITE_OUTSTANDING': 'write_outstanding'}
     (destination / 'configuration.svh').write_text('`ifndef PDMA_CONFIGURATION_SVH\n`define PDMA_CONFIGURATION_SVH\n'
@@ -116,7 +120,8 @@ def project(destination, values):
     knobs = {'CHANNEL_COUNT':'channels', 'PREFETCH_DEPTH':'prefetch_depth', 'READ_OUTSTANDING':'read_outstanding',
              'WRITE_OUTSTANDING':'write_outstanding', 'REQUEST_DEPTH':'request_depth', 'RECEIPT_DEPTH':'receipt_depth'}
     parameters = ',\n        '.join(f'{name}: {values[key]}' for name, key in knobs.items())
-    parameters += ',\n        ATOMIC32: ' + ('true' if values['atomic32'] else 'false')
+    for key in ('atomic32', 'atomic64'):
+        parameters += f',\n        {key.upper()}: {str(bool(values[key])).lower()}'
     native = f'''// Generated static integration binding; no added state or latency.
 pub module DmaConfigured (
     {ports}

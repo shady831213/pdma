@@ -19,10 +19,10 @@ Fence 保证本 channel 的先前任务已退休再发标记；它不是跨 chan
 
 顶层静态配置支持 32/64-bit AXI4-Lite 数据接口及 32..1024-bit 普通内存数据
 接口；内存地址仍为 64-bit。默认 profile 为寄存器 32-bit、内存 64-bit。
-默认内存口使用普通读写，AWATOP 为零。AXI5 profile 可独立启用 32 位 Atomic 和 Semaphore。
+默认内存口使用普通读写，AWATOP 为零。AXI5 profile 可按 32 位和 64 位分别启用 Atomic 和 Semaphore，两种宽度共享执行单元及 R/B 回执槽。
 数据宽度、burst 上限、每 channel 保留槽、读写 outstanding 和 CDC 深度的依赖
 见 [配置说明](configuration.md)。合法配置与完成物理资格检查是两件事。
-64 位 Atomic/Semaphore、外围权限检查、CPU 和
+外围权限检查、CPU 和
 firmware RTL 仍未在这个切片实现。
 
 ### 1.1 目录是职责分组，不全是实例包含关系
@@ -656,8 +656,8 @@ formal signoff。既有 setup 收敛是控制预算下的实现证据，不替�
 * 共享 request FIFO 有方向 head-of-line；prepared cache 是全机一份。
 * 不同 src/dst alignment 的 byte path，短任务 descriptor/CDC/Fence 固定成本尚未优化。
 * 内部债务和 reserved rows 提供正确性/恢复能力，不自动保证任意平台延迟下满带宽。
-* 完整命令集、更多总线 profile 与管理子系统继续按路线图推进，不能用它们的计划
-  补全当前代码尚不存在的电路。
+* 当前 DMA 合同的九类命令均有执行路径。Atomic 和 Semaphore 依赖所启用位宽的
+  AXI5 原生原子操作。AXI4 exclusive 仍是可选的后续实现。管理子系统的 RTL 独立规划。
 
 [top]: ../../rtl/src/dma/copy.veryl
 [engine]: ../../rtl/src/dma/execution/engine.veryl

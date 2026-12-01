@@ -8,9 +8,8 @@ virtual class pdma_fatal_test extends pdma_base_test;
     virtual task run_scenario();
         foreach(env.device.channels[i]) begin
             pdma_task_flow failed=env.device.task_flow(i);
-            pdma_task job=settings(16);
+            pdma_task job=event_failure ? unavailable_command() : settings(16);
             job.expect_payload_unchanged=1;
-            if(event_failure) job.opcode=COMMANDHEADER_OPCODE_ATOMIC;
             failed.open(job);
             inject(event_failure,0,event_failure ? failed.channel.event_address : failed.channel.next_command_address());
             failed.submit();
@@ -75,8 +74,7 @@ class pdma_invalid_event_geometry_test extends pdma_base_test;
     virtual task run_scenario();
         foreach(env.device.channels[i]) begin
             pdma_task_flow flow_=env.device.task_flow(i);
-            pdma_task job=settings(16);
-            job.opcode=COMMANDHEADER_OPCODE_ATOMIC; job.expect_payload_unchanged=1;
+            pdma_task job=unavailable_command();
             flow_.open(job);
             for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
                 env.memory.write_byte(flow_.channel.event_address+b,8'ha5);

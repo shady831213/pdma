@@ -3,7 +3,7 @@
 The testbench uses a user-supplied Synopsys AXI VIP installation and UVM 1.2.
 Proprietary sources are neither vendored nor redistributed. Configure
 `SVT_COMMON_HOME`, `SVT_AMBA_HOME` and `DESIGNWARE_HOME` in the deployment environment.
-Profiles with atomic32 disabled use ordinary AXI memory protocol checks and require AWATOP to remain zero. The native atomic32 profile enables the AXI5 atomic protocol checker and connects AWATOP to the memory agent.
+Profiles with both atomic widths disabled use ordinary AXI memory protocol checks and require AWATOP to remain zero. Enabling either native atomic width enables the AXI5 atomic protocol checker and connects AWATOP to the memory agent.
 The register port uses the VIP's supplied `svt_axi_reg_adapter` with the same
 master configuration and sequencer as the bus agent. PDMA generates its RAL
 hierarchy from contract; it does not duplicate the vendor's protocol adapter.

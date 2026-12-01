@@ -1,3 +1,22 @@
+function automatic Command_t timestamp_record(longint unsigned id,addr,bit [31:0] selector);
+    CommandHeader_t header='0;
+    TimestampCommand_t cmd='0;
+    CommandHeader_set_opcode(header,COMMANDHEADER_OPCODE_TIMESTAMP);
+    TimestampCommand_set_header(cmd,header); TimestampCommand_set_id(cmd,id);
+    TimestampCommand_set_address(cmd,addr); TimestampCommand_set_context(cmd,selector);
+    return Command_t'(cmd);
+endfunction
+
+class pdma_timestamp_task extends pdma_task;
+    function new();
+        super.new("timestamp_task");
+        opcode=COMMANDHEADER_OPCODE_TIMESTAMP; payload_alignment=8; length=8;
+    endfunction
+    virtual function Command_t command_record();
+        return timestamp_record(id,dest_address,dest_context);
+    endfunction
+endclass
+
 virtual class pdma_base_test extends uvm_test;
     protected int cases;
     protected bit interrupt_driven;
@@ -23,6 +42,12 @@ virtual class pdma_base_test extends uvm_test;
         uvm_config_db#(pdma_configuration)::set(this,"env","cfg",platform);
         uvm_config_db#(pdma_clocks_config)::set(this,"env.clocks","cfg",clocks);
         env=pdma_env::type_id::create("env",this);
+    endfunction
+    function pdma_task unavailable_command();
+        pdma_timestamp_task job=new;
+        env.control.timer_available=0;
+        job.expect_payload_unchanged=1;
+        return job;
     endfunction
     function pdma_task settings(int requested_length=64,bit varied=0);
         pdma_task job=new;

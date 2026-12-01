@@ -5,10 +5,9 @@ class pdma_unsupported_command_test extends pdma_base_test;
     endfunction
     virtual task run_scenario();
         pdma_task_flow flow_=env.device.task_flow();
-        pdma_task job=settings(16);
+        pdma_task job=unavailable_command();
         job.expect_payload_unchanged=1;
         flow_.open(job);
-        job.opcode=COMMANDHEADER_OPCODE_ATOMIC;
         flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
         flow_.channel.reset(); flow_.close(); cases++;
     endtask

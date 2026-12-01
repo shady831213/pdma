@@ -4,6 +4,7 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     param CHANNEL_COUNT : u32 = 1,
     param PREFETCH_DEPTH: u32 = 2,
     param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
     clk     : input   clock                                                   ,
     rst_n   : input   reset_async_low                                         ,
@@ -32,7 +33,7 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     >::encode_onehot(grant);
     inst execution_port: CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
     inst execution: CopyEngine::<DATA_BYTES, BURST_BEATS, SLOTS> #(
-        CHANNEL_COUNT, ATOMIC32,
+        CHANNEL_COUNT, ATOMIC32, ATOMIC64,
     ) (
         clk                       ,
         rst_n                     ,

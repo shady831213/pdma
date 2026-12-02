@@ -33,6 +33,7 @@ class pdma_register_overlap_test extends pdma_base_test;
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         platform.register_outstanding=2;
+        platform.register_default_ready=1;
         clocks.period_ns[1]=8*clocks.period_ns[0];
     endfunction
     virtual task run_scenario();

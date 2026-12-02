@@ -70,10 +70,13 @@ class pdma_trap_mask_test extends pdma_base_test;
     `uvm_component_utils(pdma_trap_mask_test)
     function new(string name,uvm_component parent); super.new(name,parent); interrupt_driven=1; endfunction
     virtual function void build_phase(uvm_phase phase);
-        super.build_phase(phase); expected_cases=2;
+        super.build_phase(phase); expected_cases=2*platform.channel_count;
     endfunction
     virtual task run_scenario();
-        pdma_task_flow flow_=env.device.task_flow();
+        foreach(env.device.channels[owner]) check_channel(owner);
+    endtask
+    local task check_channel(int owner);
+        pdma_task_flow flow_=env.device.task_flow(owner);
         pdma_channel ch=flow_.channel;
         ChannelInterrupts irq=ch.registers.control_block.irq_block;
         // Hold software service while observing the physical line.
@@ -85,11 +88,11 @@ class pdma_trap_mask_test extends pdma_base_test;
             if(masked) ch.write_reg(irq.mask_reg,1<<irq.mask_reg.trap_field.get_lsb_pos());
             else ch.write_reg(irq.enable_reg,0);
             flow_.submit(); ch.await_consumed();
-            if(env.control.irq[0]!==0) `uvm_fatal("TRAP_MASK","Masked Trap asserted IRQ")
+            if(env.control.irq[owner]!==0) `uvm_fatal("TRAP_MASK","Masked Trap asserted IRQ")
             if(masked) ch.write_reg(irq.mask_reg,0);
             else ch.write_reg(irq.enable_reg,1<<irq.enable_reg.enabled_field.get_lsb_pos());
             ch.write_reg(irq.trap_ack_reg,0);
-            if(env.control.irq[0]!==1) `uvm_fatal("TRAP_UNMASK","Enabled sticky Trap must assert until W1C")
+            if(env.control.irq[owner]!==1) `uvm_fatal("TRAP_UNMASK","Enabled sticky Trap must assert until W1C")
             ch.isr_service.put();
             flow_.expect_interrupt(TASK_SUCCESS); flow_.close(); cases++;
         end

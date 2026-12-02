@@ -108,12 +108,10 @@ class pdma_wait_fault_test extends pdma_maintenance_test;
     `uvm_component_utils(pdma_wait_fault_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual task run_scenario();
-        int last=platform.channel_count-1;
-        bit [`PDMA_CHANNEL_COUNT-1:0] scope=(1<<last)|1, failed='0;
+        bit [`PDMA_CHANNEL_COUNT-1:0] scope='1, failed='0;
         bit [31:0] target=~platform.ring_context;
         pdma_task_flow parked[$];
-        for(int i=0;i<(last==0 ? 1 : 2);i++) begin
-            int owner=i==0 ? last : 0;
+        for(int owner=platform.channel_count-1;owner>=0;owner--) begin
             pdma_task_flow flow_=env.device.task_flow(owner);
             pdma_wait_task job=dependency();
             job.fence_context=job.source_context;

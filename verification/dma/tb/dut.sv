@@ -4,9 +4,31 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
     register_request: assert property (held_until_accepted(control.reg_clk, control.reg_rst_n,
         integration.dma.register_port.request_valid, integration.dma.register_port.request_ready,
         integration.dma.register_port.request)) else $fatal(1, "register_request changed while stalled");
+`ifndef PDMA_CDC_LATENCY_STRESS
+    // In the fixed-depth digital synchronizers the bank acknowledges the
+    // request before launching its response. Dispatch waits for that response.
+    nominal_register_credit: assert property (@(posedge control.reg_clk) disable iff(!control.reg_rst_n)
+        integration.dma.register_port.request_valid |-> integration.dma.register_port.request_ready)
+        else $fatal(1,"DMA_LATE_REGISTER_CREDIT");
+`endif
     register_response: assert property (held_until_accepted(control.reg_clk, control.reg_rst_n,
         integration.dma.register_port.response_valid, integration.dma.register_port.response_ready,
         integration.dma.register_port.response)) else $fatal(1, "register_response changed while stalled");
+    // The frontend reserves its AXI response slot when it dispatches. A
+    // pending B/R on the external bus cannot backpressure this internal return.
+    reserved_register_response: assert property (@(posedge control.reg_clk) disable iff(!control.reg_rst_n)
+        integration.dma.register_port.response_valid |-> integration.dma.register_port.response_ready)
+        else $fatal(1,"DMA_UNRESERVED_REGISTER_RESPONSE");
+    // Only one internal MMIO operation can be live. Its request arrives
+    // after synchronized reset release and after the previous response left.
+    available_register_bank: assert property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
+        integration.dma.control.csr.target_port.request_valid |-> integration.dma.control.csr.target_port.request_ready)
+        else $fatal(1,"DMA_BUSY_REGISTER_BANK");
+    // Fetch, metadata, word and burst owners retain debt until the tagged
+    // receipt. An orphan takes the fatal path and also leaves the FIFO.
+    owned_core_receipt: assert property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
+        integration.dma.requests.returned |-> integration.dma.requests.accepted)
+        else $fatal(1,"DMA_UNCLAIMED_CORE_RECEIPT");
     burst_request: assert property (held_until_accepted(control.bus_clk, control.bus_rst_n,
         integration.dma.transactions.valid, integration.dma.transactions.ready,
         integration.dma.transactions.request)) else $fatal(1, "burst_request changed while stalled");
@@ -105,6 +127,11 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
         control.fatal_irq == (integration.dma.control.global_irq_enable && control.fatal))
         else $fatal(1,"DMA_FATAL_IRQ_LEVEL");
     assign cfg.awaddr=host_bus.master_if[0].awaddr;
+    // AXI4-Lite has no transaction IDs. Tie off the optional ID fields
+    // present on the generic RTL interface so responses carry a known zero.
+    assign cfg.awid='0;
+    lite_write_response_id: assert property (@(posedge control.reg_clk) disable iff(!control.reg_rst_n)
+        cfg.bvalid |-> cfg.bid==='0) else $fatal(1,"DMA_LITE_BID");
     assign cfg.awprot=host_bus.master_if[0].awprot;
     assign cfg.awvalid=host_bus.master_if[0].awvalid;
     assign host_bus.master_if[0].awready=cfg.awready;
@@ -116,6 +143,9 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
     assign host_bus.master_if[0].bvalid=cfg.bvalid;
     assign cfg.bready=host_bus.master_if[0].bready;
     assign cfg.araddr=host_bus.master_if[0].araddr;
+    assign cfg.arid='0;
+    lite_read_response_id: assert property (@(posedge control.reg_clk) disable iff(!control.reg_rst_n)
+        cfg.rvalid |-> cfg.rid==='0) else $fatal(1,"DMA_LITE_RID");
     assign cfg.arprot=host_bus.master_if[0].arprot;
     assign cfg.arvalid=host_bus.master_if[0].arvalid;
     assign host_bus.master_if[0].arready=cfg.arready;

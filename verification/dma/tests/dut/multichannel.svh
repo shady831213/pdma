@@ -18,6 +18,37 @@ class pdma_multichannel_copy_test extends pdma_base_test;
     endtask
 endclass
 
+// Place the first descriptor across a page, prepublish every ring, then
+// enable the owners faster than the memory clock can drain their fetches.
+class pdma_fetch_pressure_test extends pdma_base_test;
+    `uvm_component_utils(pdma_fetch_pressure_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        clocks.select_mode("target"); clocks.jitter='{0,0,0};
+        clocks.period_ns[2]=128*clocks.period_ns[0];
+        platform.fence_poll_interval=clocks.period_ns[2]*1ns;
+        platform.command_ring_address=platform.heap_base+
+            pdma_configuration::AXI_BOUNDARY_BYTES-COMMAND_ALIGNMENT;
+        expected_cases=platform.channel_count;
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flows[]=new[platform.channel_count];
+        foreach(flows[i]) begin
+            pdma_channel ch=env.device.driver.channels[i];
+            pdma_task job=settings(2*pdma_configuration::MEMORY_BEAT_BYTES);
+            job.payload_alignment=pdma_configuration::MEMORY_BEAT_BYTES;
+            ch.write_reg(ch.registers.control_block.config_block.enable_reg,0);
+            flows[i]=env.device.task_flow(i); flows[i].open(job); flows[i].submit();
+        end
+        foreach(flows[i]) begin
+            pdma_channel ch=flows[i].channel;
+            ch.write_reg(ch.registers.control_block.config_block.enable_reg,1);
+        end
+        foreach(flows[i]) begin flows[i].expect_fence(); flows[i].close(); cases++; end
+    endtask
+endclass
+
 class pdma_multichannel_park_test extends pdma_base_test;
     `uvm_component_utils(pdma_multichannel_park_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction

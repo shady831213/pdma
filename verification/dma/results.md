@@ -1,5 +1,32 @@
 # Scenario-level verification checkpoints
 
+## Directed handshake, Fetch and scatter-gather checks
+
+The two- and eight-channel Atomic32/64 profiles each passed ten scenarios at
+seeds 19 and 41. Each build rejected all nine checker mutations with their
+expected diagnostics. Both used testbench manifest
+`f746f80c8cc1d2c1780722eacf5c04243c0c25650b9650a1bfa07c0f47371584`.
+The directed cases check every channel's masked Trap and scoped Abort, rejected
+MMIO writes during global reset, and independent source/destination start/end
+overflow. The Fetch pressure scenario prepublishes a Copy and Fence on each
+channel, crosses a page during descriptor fetch, and checks every destination
+with the memory clock running at 1/128 of the register clock frequency.
+
+At zero responder delay on eight channels, a 16 KiB SG Copy transferred 2,048
+beats in each direction. The 157 idle cycles on each path occurred at the single
+8 KiB span boundary. Both spans sustained one beat per clock. The monitor also
+checked the list bytes read for both walks, the descriptor start count and the
+destination at Fence. Descriptor start to Fence took 2,512 bus cycles at both
+seeds. The 157-cycle observation is specific to this list and clock profile.
+[SG scenario](tests/dut/sg_throughput.svh)
+
+The original stalled-handshake assertions remain enabled. Additional checks
+observe register request credit in the nominal synchronizer configuration,
+reserved register response capacity, acceptance at the register bank and
+retirement of tagged core receipts. The AXI4-Lite wrapper now ties its optional
+request IDs low and checks both response IDs while valid. These directed results
+carry no coverage waivers. [DUT checks](tb/dut.sv)
+
 ## Event publication and Fetch coverage
 
 All 99 DUT scenarios ran on both the two- and eight-channel Atomic32/64

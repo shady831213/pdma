@@ -98,6 +98,20 @@ bash verification/dma/flow/regression.sh "$PDMA_RUN_ROOT/build" "$PDMA_RUN_ROOT/
 bash verification/dma/flow/coverage.sh "$PDMA_RUN_ROOT/build" "$PDMA_RUN_ROOT/regression" "$PDMA_RUN_ROOT/coverage"
 ```
 
+For a full-metric report, export the individual unhit line, condition, branch,
+FSM and external port-toggle points with the matching RTL snapshot:
+
+```sh
+python3 verification/dma/flow/coverage_points.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" > "$PDMA_RUN_ROOT/holes.json"
+```
+
+Each row names its physical instance and outcome. Logic points include the
+generated source location, FSM points the machine and edge, and port points the
+bit and transition direction. The exporter checks the number of rows against
+each native denominator before writing JSON. Internal toggle is summarized.
+Functional bins and assertion attempts remain in the native reports. This
+inventory contains raw misses and applies no waivers.
+
 Run one case with `flow/run.sh BUILD NEW_RUN TEST SEED`. The independently
 selectable tests are listed in `flow/tests.list`. `PDMA_JOBS` bounds parallel runs
 (default 4); `PDMA_TESTS` optionally selects a space-separated subset.

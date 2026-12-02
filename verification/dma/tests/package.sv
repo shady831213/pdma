@@ -21,6 +21,7 @@ package pdma_tests_pkg;
     `include "tests/dut/sg_reset_receipt.svh"
     `include "tests/dut/mixed_copy.svh"
     `include "tests/dut/throughput.svh"
+    `include "tests/dut/sg_throughput.svh"
     `include "tests/dut/write_ops.svh"
     `include "tests/dut/timestamp_wrap.svh"
     `include "tests/dut/fill_late_receipt.svh"

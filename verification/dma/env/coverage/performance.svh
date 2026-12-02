@@ -20,6 +20,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
     longint unsigned command_address;
     realtime period, first[2], last[2], descriptor_at, fence_at;
     int unsigned beats[2], bubbles[2], max_gap[2];
+    int unsigned span_idle[2];
     int unsigned read_beats[longint unsigned], write_beats[longint unsigned];
     realtime read_ended[longint unsigned], minimum_handoff, maximum_handoff;
     // Count only accepted descriptor R beats of other channels between two
@@ -39,6 +40,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         if(enabled || bus_period<=0) `uvm_fatal("PERF_WINDOW","Invalid performance window")
         job=task_; period=bus_period; command_address=descriptor_address; descriptor_at=0; fence_at=0;
         foreach(beats[i]) begin beats[i]=0; bubbles[i]=0; max_gap[i]=0; first[i]=0; last[i]=0; end
+        span_idle='{default:0};
         read_beats.delete(); write_beats.delete(); read_ended.delete();
         minimum_handoff=0; maximum_handoff=0; handoffs=0;
         competing_since_read=0; competing_read_beats=0;
@@ -49,6 +51,9 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         if(interval_<0 || $abs(interval_-result_*period)>0.001)
             `uvm_fatal("PERF_CLOCK",$sformatf("Off-cycle interval=%0.6f period=%0.6f",interval_,period))
         return result_;
+    endfunction
+    protected virtual function bit starts_next_span(bit writing,svt_axi_transaction item);
+        return 0;
     endfunction
     function void beat(bit writing,svt_axi_transaction item);
         longint unsigned start_;
@@ -85,6 +90,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         else begin
             gap=cycles($realtime-last[writing])-1;
             if(gap<0) `uvm_fatal("PERF_BEAT","Duplicate beat observation")
+            if(starts_next_span(writing,item)) span_idle[writing]+=gap;
             if(!writing) begin
                 if(competing_since_read>gap) `uvm_fatal("PERF_BEAT","More competing R beats than bus cycles")
                 competing_read_beats+=competing_since_read;
@@ -98,7 +104,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         end
         last[writing]=$realtime; beats[writing]++;
     endfunction
-    function void read_address(svt_axi_transaction item);
+    virtual function void read_address(svt_axi_transaction item);
         if(enabled && descriptor_at==0 && item.addr==command_address) descriptor_at=$realtime;
     endfunction
     virtual function void write(svt_axi_transaction t);
@@ -124,7 +130,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
             `uvm_info("COPY_HANDOFF",$sformatf("bursts=%0d last_R_to_first_W_min=%0d max=%0d bus_cycles",
                 handoffs,cycles(minimum_handoff),cycles(maximum_handoff)),UVM_NONE)
         `uvm_info((filling ? "FILL_BUBBLE_BUDGET" : "COPY_BUBBLE_BUDGET"),$sformatf("peer_descriptor_beats=%0d permitted_idle_R=0 transport_write_allowance=%0d",competing,write_latency_budget),UVM_NONE)
-        if(bubbles[0]!=competing || bubbles[1]>competing+write_latency_budget)
+        if(bubbles[0]!=competing+span_idle[0] || bubbles[1]>competing+write_latency_budget+span_idle[1])
             `uvm_fatal("PERF_PAYLOAD_BUBBLE","Payload gaps exceed the declared transport-latency budget")
     endfunction
 endclass

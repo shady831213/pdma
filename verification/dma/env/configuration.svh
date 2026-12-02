@@ -15,7 +15,7 @@ class pdma_configuration extends uvm_object;
     bit[31:0] ring_context=0;
     int delay_max=7;
     int write_address_delay=-1, write_data_ready_delay=-1;
-    bit memory_default_ready;
+    bit memory_default_ready, register_default_ready;
     int memory_outstanding=1, register_outstanding=1;
     bit [1:0] fault_enabled; // Independent read and write response injection.
     bit [1:0] match_fault_byte; // Match any transfer containing the selected byte.
@@ -48,7 +48,7 @@ class pdma_configuration extends uvm_object;
         p.transaction_coverage_enable=1;
         p.per_clock_cycle_signal_checks_enable=1;
         if(software_port) begin
-            p.default_bready=0; p.default_rready=0;
+            p.default_bready=register_default_ready; p.default_rready=register_default_ready;
         end else begin
 `ifdef SVT_ACE5_ENABLE
             p.ace_version=svt_axi_port_configuration::ACE_VERSION_2_0;

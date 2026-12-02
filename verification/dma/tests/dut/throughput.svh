@@ -3,12 +3,16 @@ virtual class pdma_throughput_test extends pdma_base_test;
     pdma_performance performance;
     int unsigned transfer_bytes=16384;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function pdma_performance make_monitor();
+        pdma_performance result=new("performance",this);
+        return result;
+    endfunction
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         platform.delay_max=0; platform.memory_default_ready=1; platform.memory_outstanding=32;
         clocks.select_mode("target");
         clocks.jitter='{0,0,0};
-        performance=new("performance",this);
+        performance=make_monitor();
     endfunction
     virtual function void connect_phase(uvm_phase phase);
         super.connect_phase(phase);

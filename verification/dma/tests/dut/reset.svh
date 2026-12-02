@@ -42,12 +42,33 @@ class pdma_global_reset_mmio_test extends pdma_reset_test;
         if({value[caps.atomic64_field.get_lsb_pos()],value[caps.atomic32_field.get_lsb_pos()]}!=={1'(`PDMA_ATOMIC64),1'(`PDMA_ATOMIC32)})
             `uvm_fatal("DMA_DISCOVERY","Device advertised unsupported atomic operations")
     endtask
+    local task reject_write(uvm_reg target,uvm_reg_data_t value);
+        uvm_status_e status;
+        target.write(status,value,UVM_FRONTDOOR);
+        if(status!==UVM_NOT_OK)
+            `uvm_fatal("RESET_MMIO",$sformatf("%s accepted a write while reset was draining",target.get_full_name()))
+    endtask
     protected virtual task check_pending(pdma_channel channel,Reset reset_reg);
         Switch irq_enable=env.device.driver.registers.irq_enable_reg;
         uvm_reg_data_t saved,observed;
         uvm_status_e status;
         super.check_pending(channel,reset_reg);
         check_discovery();
+        foreach(env.device.driver.channels[i]) begin
+            pdma_channel ch=env.device.driver.channels[i];
+            uvm_reg stable_regs[$]='{ch.registers.command_block.base_reg,
+                ch.registers.event_block.base_reg,ch.registers.command_block.producer_reg,
+                ch.registers.event_block.consumer_reg};
+            foreach(stable_regs[r]) begin
+                ch.read_reg(stable_regs[r],saved);
+                reject_write(stable_regs[r],saved);
+                ch.read_reg(stable_regs[r],observed);
+                if(saved!==observed) `uvm_fatal("RESET_MMIO","Blocked channel register changed")
+            end
+            reject_write(ch.registers.control_block.recovery_block.resume_reg,1);
+            reject_write(ch.registers.control_block.irq_block.trap_ack_reg,1);
+            ch.write_reg(ch.admin.reset_reg,0);
+        end
         env.device.driver.read_reg(irq_enable,saved);
         irq_enable.write(status,saved^(1<<irq_enable.enabled_field.get_lsb_pos()),UVM_FRONTDOOR);
         if(status!==UVM_NOT_OK) `uvm_fatal("RESET_MMIO","IRQ configuration write succeeded during device reset")

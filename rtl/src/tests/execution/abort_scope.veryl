@@ -1,0 +1,133 @@
+#[test(abort_releases_only_the_scoped_parked_owner)]
+module ParkedAbortScopeTest {
+    const COUNT   : u32 = CopyMemory::MAX_CHANNELS;
+    const SELECTOR: u32 = 9;
+    inst clk     : $tb::clock_gen #( period: 10 );
+    inst rst     : $tb::reset_gen ( clk );
+    inst channels: DmaChannels #( CHANNEL_COUNT: COUNT );
+    inst memory  : CopyMemoryPort;
+    var heads  : CommandState::Entry        [COUNT];
+    var rings  : RegisterState::Ring        [COUNT];
+    var valid  : logic              <COUNT>        ;
+    var scope  : logic              <COUNT>        ;
+    var request: logic                             ;
+    assign channels.configuration  = '{
+        default: RegisterState::ChannelConfig'{enable: 1, configured: 1, ring_context: 1, irq_enable: 0, irq_mask: 0}
+    };
+    assign channels.command        = rings;
+    assign channels.events         = '{default: '0};
+    assign channels.actions        = '{default: '0};
+    assign channels.fatal_in       = channels.internal_fatal;
+    assign channels.global_blocked = 0;
+    assign channels.global_clear   = 0;
+    assign channels.reset_all      = 0;
+    assign channels.event_geometry = '1;
+    assign channels.event_ready    = '1;
+    inst engine: CopyEngine #(
+        CHANNEL_COUNT: COUNT,
+    ) (
+        clk                     ,
+        rst_n         : rst     ,
+        heads                   ,
+        head_valid    : valid   ,
+        fetching      : 0       ,
+        channels                ,
+        memory                  ,
+        maint_valid   : request ,
+        maint_abort   : 1       ,
+        maint_context : SELECTOR,
+        maint_channels: scope   ,
+    );
+    initial {
+        var parked         : logic<COUNT>;
+        parked          = 0;
+        valid           = 0;
+        scope           = 0;
+        request         = 0;
+        rings           = '{default: '0};
+        heads           = '{default: '0};
+        memory.ready    = 1;
+        memory.returned = 0;
+        memory.receipt  = '0;
+        rst.assert();
+        // All commands use the same selector. Only the channel mask can
+        // distinguish retained owners during Abort.
+        for c in 0..COUNT {
+            heads[c].descriptor[7:0]     = CommandEncoding::WAIT;
+            heads[c].descriptor[191:128] = 'h2000;
+            heads[c].descriptor[223:192] = SELECTOR;
+            rings[c].producer            = 1;
+            valid[c]                     = 1;
+            for tick in 0..12 {
+                if channels.command_advance[c] {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(channels.command_advance == (1 << c), "WAIT_OWNER_ACCEPTED");
+            clk.next();
+            valid[c]          = 0;
+            rings[c].consumer = 1;
+            for tick in 0..12 {
+                if memory.valid {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(
+                memory.valid && !memory.request.write && memory.request.tag.channel == c && memory.request.selector == SELECTOR,
+                "SCOPED_WAIT_READ",
+            );
+            memory.receipt.tag = memory.request.tag;
+            clk.next();
+            memory.receipt.failed     = 1;
+            memory.receipt.page_fault = 1;
+            memory.returned           = 1;
+            $assert(memory.accepted, "FAULT_RECEIPT_ACCEPTED");
+            clk.next();
+            memory.returned = 0;
+            clk.next();
+            parked[c]       = 1;
+            for i in 0..COUNT {
+                $assert(channels.status[i].faulted == parked[i], "FAULT_IDENTIFIES_ONLY_ISSUING_OWNER");
+            }
+        }
+        for c in 0..COUNT {
+            scope   = 1 << c;
+            request = 1;
+            clk.next();
+            request = 0;
+            $assert(channels.maint_status == MaintenanceState::Status::Busy, "ABORT_ACCEPTED");
+            for tick in 0..12 {
+                $assert(!memory.valid && channels.event_advance == 0, "NO_RETRY_OR_EVENT_DURING_ABORT");
+                if channels.maint_status != MaintenanceState::Status::Busy {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(
+                channels.maint_status == MaintenanceState::Status::Success && channels.maint_failed == 0,
+                "SCOPED_ABORT_COMPLETES",
+            );
+            parked[c] = 0;
+            for i in 0..COUNT {
+                $assert(channels.status[i].faulted == parked[i], "ABORT_PRESERVES_UNSELECTED_OWNERS");
+            }
+            heads[c]                 = '0;
+            heads[c].descriptor[7:0] = CommandEncoding::TRAP;
+            rings[c].producer        = 2;
+            valid[c]                 = 1;
+            for tick in 0..12 {
+                if channels.command_advance[c] {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(channels.command_advance == scope && channels.trap_executed == scope, "OWNER_REUSED_AFTER_ABORT");
+            clk.next();
+            valid[c]          = 0;
+            rings[c].consumer = 2;
+        }
+        $finish();
+    }
+}

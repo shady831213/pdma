@@ -114,24 +114,48 @@ endclass
 
 class pdma_invalid_event_geometry_test extends pdma_base_test;
     `uvm_component_utils(pdma_invalid_event_geometry_test)
+    typedef enum {Empty, NonPowerOfTwo, HighCapacityBit, Misaligned, EndOverflow} invalid_geometry;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual function void build_phase(uvm_phase phase);
+        invalid_geometry geometry;
         super.build_phase(phase);
-        // Backing exists, but three entries cannot form a valid ring.
-        platform.event_capacity=3; expected_cases=platform.channel_count;
+        expected_cases=geometry.num()*platform.channel_count;
     endfunction
     virtual task run_scenario();
         foreach(env.device.channels[i]) begin
-            pdma_task_flow flow_=env.device.task_flow(i);
-            pdma_task job=unavailable_command();
-            flow_.open(job);
-            for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
-                env.memory.write_byte(flow_.channel.event_address+b,8'ha5);
-            flow_.submit(); flow_.expect_fatal(pdma_rtl_ChannelRecoveryLayout::FATAL_CODE_EVENTCONFIGURATION);
-            for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
-                if(env.memory.read_byte(flow_.channel.event_address+b)!==8'ha5)
-                    `uvm_fatal("EVENT_GEOMETRY","DMA wrote an event to an invalid ring")
-            flow_.channel.reset(); flow_.close(); cases++;
+            pdma_channel ch=env.device.driver.channels[i];
+            invalid_geometry geometry=geometry.first();
+            ch.reset();
+            do begin
+                pdma_task_flow flow_=env.device.task_flow(i);
+                pdma_task job=unavailable_command();
+                longint unsigned base=ch.event_address;
+                int unsigned capacity=platform.event_capacity;
+                uvm_reg_data_t observed;
+                case(geometry)
+                    Empty: capacity=0;
+                    NonPowerOfTwo: capacity=3;
+                    HighCapacityBit: capacity=32'h8000_0000;
+                    Misaligned: base++;
+                    EndOverflow: base=64'd0-EVENT_ALIGNMENT;
+                endcase
+                ch.configure(base,capacity); flow_.open(job);
+                ch.read_reg(ch.registers.event_block.base_reg,observed);
+                if(observed!==base) `uvm_fatal("EVENT_GEOMETRY",geometry.name())
+                ch.read_reg(ch.registers.event_block.capacity_reg,observed);
+                if(observed!==capacity) `uvm_fatal("EVENT_GEOMETRY",geometry.name())
+                for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
+                    env.memory.write_byte(ch.event_address+b,8'ha5);
+                flow_.submit(); flow_.expect_fatal(pdma_rtl_ChannelRecoveryLayout::FATAL_CODE_EVENTCONFIGURATION);
+                ch.read_reg(ch.registers.event_block.producer_reg,observed);
+                if(observed!==0 || job.read_fence(env.memory)!==0)
+                    `uvm_fatal("EVENT_GEOMETRY","Invalid event ring advanced or allowed a successor Fence")
+                for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
+                    if(env.memory.read_byte(ch.event_address+b)!==8'ha5)
+                        `uvm_fatal("EVENT_GEOMETRY","DMA overwrote the event backing")
+                ch.reset(); flow_.close(); cases++;
+                geometry=geometry.next();
+            end while(geometry!=geometry.first());
         end
     endtask
 endclass

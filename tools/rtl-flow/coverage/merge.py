@@ -13,10 +13,18 @@ import xml.etree.ElementTree as ET
 
 
 def fingerprint(directory):
+    directory = directory.resolve(strict=True)
     digest = hashlib.sha256()
     for path in sorted(directory.rglob('*')):
         if path.is_symlink():
-            raise ValueError(f'Coverage input contains a symbolic link: {path}')
+            # Assertion VDBs share a shape file across per-test directories.
+            # Hash its relative link here and its contents at the regular file.
+            link = os.readlink(path)
+            target = path.resolve(strict=True)
+            if os.path.isabs(link) or directory not in target.parents or not target.is_file():
+                raise ValueError(f'Coverage link must name a file within the database: {path}')
+            digest.update(os.fsencode(path.relative_to(directory)) + b'\0link\0' + os.fsencode(link) + b'\0')
+            continue
         if path.is_file():
             digest.update(str(path.relative_to(directory)).encode() + b'\0')
             file_hash = hashlib.sha256()

@@ -1,0 +1,123 @@
+#[test(event_write_admission_and_cancellation)]
+module EventPublicationTest {
+    enum Intervention: logic<2> {
+        Reset,
+        FatalReceipt,
+        RingFull,
+        InvalidGeometry,
+    }
+    inst clk     : $tb::clock_gen #( period: 10 );
+    inst rst     : $tb::reset_gen ( clk );
+    inst mem     : CopyMemoryPort;
+    inst channels: DmaChannels #( CHANNEL_COUNT: 1 );
+    var head  : CommandState::Entry          ;
+    var valid : logic                        ;
+    var action: RegisterState::ChannelActions;
+    var ring  : RegisterState::Ring          ;
+    assign channels.actions        = '{action};
+    assign channels.configuration  = '{
+        RegisterState::ChannelConfig'{enable: 1, configured: 1, ring_context: 0, irq_enable: 0, irq_mask: 0}
+    };
+    assign channels.command        = '{'0};
+    assign channels.events         = '{ring};
+    assign channels.global_blocked = 0;
+    assign channels.global_clear   = 0;
+    assign channels.reset_all      = 0;
+    assign channels.fatal_in       = channels.internal_fatal;
+    assign channels.event_geometry = ring.capacity != 0;
+    assign channels.event_ready    = (ring.producer - ring.consumer) <: ring.capacity && !channels.fatal_in
+        && !channels.status[0].resetting && !channels.clear[0];
+    let take         : logic = channels.command_advance[0];
+    let clear        : logic = channels.clear[0];
+    let stopped      : logic = channels.status[0].error;
+    let device_fatal : logic = channels.internal_fatal;
+    let channel_fatal: u32   = channels.status[0].fatal;
+    let published    : logic = channels.event_advance[0];
+    inst dut: CopyEngine (
+        clk                ,
+        rst_n     : rst    ,
+        heads     : '{head},
+        head_valid: valid  ,
+        fetching  : 0      ,
+        channels           ,
+        memory    : mem    ,
+    );
+    initial {
+        for wait_for_offer in 0..2 {
+            for trial in 0..4 {
+                let stimulus      : Intervention = trial as Intervention;
+                let expected_fatal: u32          = case stimulus {
+                    Intervention::RingFull       : ChannelRecoveryLayout::FATAL_CODE_EVENTFULL as u32,
+                    Intervention::InvalidGeometry: ChannelRecoveryLayout::FATAL_CODE_EVENTCONFIGURATION as u32,
+                    default                      : 0,
+                };
+                ring                 = RegisterState::Ring'{base: 'h1000, capacity: 1, producer: 0, consumer: 0};
+                action               = '0;
+                head                 = '0;
+                head.descriptor[7:0] = CommandEncoding::TIMESTAMP;
+                valid                = 0;
+                mem.ready            = 0;
+                mem.returned         = 0;
+                mem.receipt          = '0;
+                rst.assert();
+                clk.next(3);
+                valid = 1;
+                for i in 0..12 {
+                    if take {
+                        break;
+                    }
+                    clk.next();
+                }
+                $assert(take, "EVENT_TEST_COMMAND_ACCEPTED");
+                clk.next();
+                valid = 0;
+                // The missing timer causes a stopping error. The event is still unissued.
+                $assert(stopped && !mem.valid && !published, "ERROR_BEFORE_EVENT_OFFER");
+                if wait_for_offer != 0 {
+                    for i in 0..12 {
+                        if mem.valid {
+                            break;
+                        }
+                        clk.next();
+                    }
+                    $assert(mem.valid && mem.request.write && mem.request.address == 'h1000, "EVENT_OFFERED");
+                    clk.next(3);
+                    $assert(mem.valid && !published, "EVENT_STILL_BACKPRESSURED");
+                }
+                // Ring inputs are driven at the engine boundary. Changing geometry
+                // after admission is intentionally impossible through locked MMIO.
+                case stimulus {
+                    Intervention::Reset: {
+                        action.reset_request = 1;
+                    }
+                    Intervention::FatalReceipt: {
+                        mem.receipt.orphan         = 1;
+                        mem.receipt.protocol_error = 1;
+                        mem.returned               = 1;
+                        $assert(mem.accepted, "ORPHAN_RECEIPT_OBSERVED");
+                    }
+                    Intervention::RingFull: {
+                        ring.producer = 1;
+                    }
+                    Intervention::InvalidGeometry: {
+                        ring.capacity = 0;
+                    }
+                }
+                mem.ready = 1;
+                $assert(!mem.valid && !published, "EVENT_WRITE_INHIBITED");
+                clk.next();
+                action.reset_request = 0;
+                mem.returned         = 0;
+                if stimulus == Intervention::Reset {
+                    $assert(clear, "UNISSUED_EVENT_HAS_NO_RESET_DEBT");
+                }
+                for i in 0..6 {
+                    $assert(device_fatal == (stimulus == Intervention::FatalReceipt), "DEVICE_FATAL_SCOPE");
+                    $assert(!mem.valid && !published && channel_fatal == expected_fatal, "EVENT_REPORT_OUTCOME");
+                    clk.next();
+                }
+            }
+        }
+        $finish();
+    }
+}

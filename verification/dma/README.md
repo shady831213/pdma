@@ -187,6 +187,7 @@ Each configuration has a separate merged database and report.
 | `dma/rtl/hierarchy.txt` | Line, condition, branch, toggle and compiler-extracted FSM coverage for `pdma_vip_top.dut.integration.dma` and its descendants. Includes the AXI-Lite frontend, control/registers, command fetch and execution, transport, AXI endpoint, and their instantiated shared cells. The two verification-only bound checker types are excluded. |
 | `dma/logic-holes/modinfo.txt` | Uncovered lines, conditions, branches and extracted FSM bins with emitted source locations. Each module page also identifies its instances. |
 | `dma/fsm/modinfo.txt` | All automatically extracted machines and their individual states and transitions, including hits. Available for FSM-instrumented builds. |
+| `dma/assertions/asserts.txt` | Assertions and cover properties under the DUT wrapper for assertion-instrumented builds. For the Fetch range invariant, inspect both assertion failures and the per-channel `fetch_reserved` witness. Assertion hits are reported separately from the DUT's code metrics. |
 | `dma/module-ports/hierarchy.txt` | Port-only toggle across that same hierarchy, including the ports between modules. |
 | `dma/top-ports/hierarchy.txt` | Direct HDL ports of the top DMA instance, including clocks, reset, interrupts, fatal and ATOP. |
 | `dma/bus-ports/hierarchy.txt` | Toggle directions for each AXI-Lite and memory interface instance. The simulator attributes the modport signals to `dut.cfg` and `dut.memory` in the wrapper. |
@@ -309,8 +310,12 @@ Keep generated fixtures and native run artifacts untracked.
 The configuration separates the immutable RTL profile's bus widths and the AXI
 burst boundary from platform heap placement, ring capacities, optional explicit ring addresses
 and software polling limits. The event-boundary test places one entry across a
-4 KiB boundary and checks its decoded identity/code/progress and the neighboring
-slot. Coverage uses allocated addresses, rather than requested placement flags,
+4 KiB boundary. It holds each AXI write response and checks that software sees
+an empty ring until the complete entry is acknowledged. It then checks the
+decoded identity/code/progress and the neighboring slot. The event channel
+and global reset scenarios hold the last response during recovery. On multiple
+channels the global test injects a peer fetch protocol error and delivers the
+held response on either side of the reset request. Coverage uses allocated addresses
 to classify alignment and boundary crossings.
 
 The first decoder's bit slices are checked against the independently generated C

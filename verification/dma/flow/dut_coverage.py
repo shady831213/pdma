@@ -70,14 +70,22 @@ def main():
     base = args.merged_report.resolve()
     output = base / 'dma'
     output.mkdir()
-    report(tool, output, 'rtl', RTL, ['-metric', args.metrics],
+    metrics = args.metrics.split('+')
+    rtl_metrics = [metric for metric in metrics if metric != 'assert']
+    report(tool, output, 'rtl', RTL, ['-metric', '+'.join(rtl_metrics)],
            ['dma', 'control', 'frontend', 'commands', 'transport', 'endpoint'])
-    logic = '+'.join(metric for metric in args.metrics.split('+') if metric != 'tgl')
+    logic = '+'.join(metric for metric in rtl_metrics if metric != 'tgl')
     generate(tool, output, 'logic-holes',
              ['-hier', 'rtl.hier', '-metric', logic, '-show', 'brief', logic])
     if not (output / 'logic-holes/modinfo.txt').is_file():
         raise ValueError('Missing DMA logic coverage detail')
-    if 'fsm' in args.metrics.split('+'):
+    if 'assert' in metrics:
+        scope = output / 'assertions.hier'
+        scope.write_text('+tree pdma_vip_top.dut\n')
+        generate(tool, output, 'assertions', ['-hier', scope.name, '-metric', 'assert'])
+        if 'fetch_reserved' not in (output / 'assertions/asserts.txt').read_text():
+            raise ValueError('Missing per-channel Fetch witness in the assertion report')
+    if 'fsm' in rtl_metrics:
         generate(tool, output, 'fsm', ['-hier', 'rtl.hier', '-metric', 'fsm'])
         if 'Summary for FSM ::' not in (output / 'fsm/modinfo.txt').read_text():
             raise ValueError('Missing extracted DMA state machines')

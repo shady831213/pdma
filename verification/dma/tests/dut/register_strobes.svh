@@ -26,6 +26,54 @@ class pdma_register_beat extends svt_axi_master_base_sequence;
     endtask
 endclass
 
+// A read can be accepted while an earlier write is crossing to the core.
+class pdma_register_overlap_test extends pdma_base_test;
+    `uvm_component_utils(pdma_register_overlap_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        platform.register_outstanding=2;
+        clocks.period_ns[1]=8*clocks.period_ns[0];
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        pdma_channel ch=flow_.channel;
+        svt_axi_vif bus;
+        uvm_reg mask=ch.registers.control_block.irq_block.mask_reg;
+        uvm_reg_data_t capacity, observed;
+        bit responded=0;
+        if(!uvm_config_db#(svt_axi_vif)::get(this,"env.host_bus","vif",bus))
+            `uvm_fatal("MMIO_OVERLAP","Missing host bus")
+        fork
+            ch.write_reg(mask,1);
+            begin
+                // AW and W may arrive in either order. Waiting for AW alone
+                // would let the read dispatch first when W is late.
+                fork
+                    @(posedge bus.common_aclk iff (bus.master_if[0].awvalid && bus.master_if[0].awready));
+                    @(posedge bus.common_aclk iff (bus.master_if[0].wvalid && bus.master_if[0].wready));
+                join
+                ch.read_reg(ch.registers.command_block.capacity_reg,capacity);
+            end
+            begin
+                @(posedge bus.common_aclk iff (bus.master_if[0].bvalid));
+                responded=1;
+            end
+            begin
+                @(posedge bus.common_aclk iff (bus.master_if[0].arvalid && bus.master_if[0].arready));
+                @(posedge bus.common_aclk);
+                if(responded || bus.master_if[0].bvalid)
+                    `uvm_fatal("MMIO_OVERLAP","Read address did not remain pending across the write")
+            end
+        join
+        ch.read_reg(mask,observed);
+        if(capacity!==platform.command_capacity || observed!==1)
+            `uvm_fatal("MMIO_OVERLAP","Concurrent read or write returned the wrong register value")
+        ch.write_reg(mask,0);
+        flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+endclass
+
 virtual class pdma_register_bus_test extends pdma_base_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     protected task access(bit writing,uvm_reg_addr_t address,bit [63:0] data,bit [7:0] strobes,

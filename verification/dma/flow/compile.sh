@@ -26,7 +26,7 @@ main() {
     export JVSUK_HOME SVT_COMMON_HOME SVT_AMBA_HOME
     pdma_new_run "$build"
     cp "$snapshot/configuration.json" "$build/configuration.txt"
-    metrics=line+cond+tgl+branch+fsm
+    metrics=line+cond+tgl+branch+fsm+assert
     printf '%s\n' "$metrics" > "$build/coverage-metrics.txt"
     bash "$root/verification/dma/flow/prepare-jarvisuk.sh" "$JVSUK_HOME" "$build/jarvisuk"
     export JVSUK_HOME="$build/jarvisuk"

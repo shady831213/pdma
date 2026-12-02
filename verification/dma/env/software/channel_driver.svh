@@ -30,12 +30,12 @@ class pdma_channel extends pdma_register_access;
         memory.permit(event_address,event_address,cfg.event_capacity*EVENT_SIZE,cfg.ring_context,1,channel_id);
         configure();
     endtask
-    task configure();
+    task configure(longint unsigned event_base=event_address, int unsigned event_entries=cfg.event_capacity);
         producer=0; event_consumer=0;
         write_reg(registers.command_block.base_reg,command_address);
         write_reg(registers.command_block.capacity_reg,cfg.command_capacity);
-        write_reg(registers.event_block.base_reg,event_address);
-        write_reg(registers.event_block.capacity_reg,cfg.event_capacity);
+        write_reg(registers.event_block.base_reg,event_base);
+        write_reg(registers.event_block.capacity_reg,event_entries);
         write_reg(registers.control_block.config_block.ring_context_reg,cfg.ring_context);
         write_reg(registers.control_block.irq_block.enable_reg,
             int'(interrupt_driven)<<registers.control_block.irq_block.enable_reg.enabled_field.get_lsb_pos());

@@ -79,7 +79,8 @@ virtual class pdma_base_test extends uvm_test;
         job.payload_alignment=1<<$clog2(job.length);
         return job;
     endfunction
-    task inject(bit wr,bit [1:0] reason,longint unsigned address);
+    task inject(bit wr,bit [1:0] reason,longint unsigned address,bit match_byte=0);
+        platform.match_fault_byte[wr]=match_byte;
         platform.fault_enabled[wr]=1;
         platform.fault_reason[wr]=reason; platform.fault_address[wr]=address;
     endtask

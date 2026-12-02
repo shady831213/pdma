@@ -20,6 +20,15 @@ virtual class pdma_fault_test extends pdma_base_test;
         if(writing && !fence_target)
             foreach(job.expected[i]) env.memory.write_byte(job.source_address+i,~job.expected[i]);
         platform.fault_enabled=0;
+        begin
+            FaultStatus status_reg=flow_.channel.registers.control_block.recovery_block.fault_status_reg;
+            uvm_reg_data_t status;
+            // Repair first, so an accidental resume cannot hide behind a second fault.
+            flow_.channel.write_reg(flow_.channel.registers.control_block.recovery_block.resume_reg,0);
+            flow_.channel.read_reg(status_reg,status);
+            if(status[status_reg.faulted_field.get_lsb_pos()]!==1'b1 || job.read_fence(env.memory)!==0)
+                `uvm_fatal("RESUME_ZERO","Writing zero released a parked command or its Fence")
+        end
         flow_.channel.resume_task();
         flow_.channel.await_reg(flow_.channel.registers.control_block.recovery_block.fault_status_reg,
             32'b1 << flow_.channel.registers.control_block.recovery_block.fault_status_reg.faulted_field.get_lsb_pos(),0);

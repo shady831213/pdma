@@ -16,7 +16,9 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
         end
 `endif
         memory.assert_access(item.addr,size,item.addr_user[31:0],writing,item.addr_user[34:32]);
-        inject=behavior.fault_enabled[writing] && item.addr==behavior.fault_address[writing];
+        inject=behavior.fault_enabled[writing] && (item.addr==behavior.fault_address[writing] ||
+            (behavior.match_fault_byte[writing] && behavior.fault_address[writing]>=item.addr &&
+             behavior.fault_address[writing]-item.addr<size));
         if(inject) behavior.injected++;
         if(inject && writing && item.data_status==svt_sequence_item::ACCEPT) behavior.w_first_faults++;
         if(writing) begin

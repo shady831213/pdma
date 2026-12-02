@@ -1,5 +1,108 @@
 # Scenario-level verification checkpoints
 
+## Event publication and Fetch coverage
+
+All 99 DUT scenarios ran on both the two- and eight-channel Atomic32/64
+profiles. Each profile replayed every scenario/seed pair in the
+[previous whole-DMA regression](#live-reset-response-ownership-and-address-decoding).
+Eight channels also ran the full list at seed 41 and the command-ring geometry
+scenario at every seed from 1 through 64. The latter contributed 62 additional
+pairs. All six configurations used testbench manifest
+`9e8b0cfbfa61ed27a89fd3e6226df30b4281a8d27ed5ad939fb1618ff487c51c`.
+
+| Channels | Distinct passing runs in the merge | Line | Condition | Branch | Extracted FSM | Internal toggle | External port toggle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 190 | 2,107/2,149 | 1,920/2,225 | 820/864 | 261/470 | 91,579/133,386 | 1,220/1,336 |
+| 8 | 356 | 3,487/3,565 | 3,354/3,905 | 1,477/1,554 | 1,005/1,838 | 159,395/273,636 | 1,280/1,388 |
+
+The final native databases retain the original simulation identities for
+all 190 and 356 positive runs. A per-instance comparison against the previous
+175 and 286 inputs matched the shape checksums and found every previously
+hit line, condition, branch, FSM and toggle point still covered in the DMA
+subtree and its two external bus interfaces. On eight channels the added
+stimulus hit 46 more condition points, the AXI-Lite read-address hold branch
+and 3,849 more internal toggle directions. The [Fetch address trace](coverage-holes.md#a-fetch-address-transition-hidden-by-a-changed-allocation)
+explains why comparing only totals would have missed two lost transitions in
+the initial replay.
+
+All seven declared functional groups reached their goals. URG reported
+1,612 actual Fetch reservations on two channels and 8,810 on eight channels.
+For each physical channel the reservation cover count matched the range
+assertion's real successes, with zero failures. The [assertion review](coverage-holes.md#assertion-witnesses)
+identifies which other antecedents were exercised only at a component boundary.
+
+Four additional configurations each passed 25 focused scenarios at seeds 19
+and 41. They cover single-channel 32-bit memory with one burst row, two-channel
+32-bit memory with Atomic64, three channels with 128-bit memory and 64-bit
+registers, and five channels with single-beat bursts. All six configurations
+rejected the nine checker mutations. Ten testbench selftest runs passed
+separately. The [event scenarios](#event-write-ordering-and-recovery) include
+final-write failure after the first fragment was already stored.
+
+At zero delay both main configurations transferred the 16 KiB aligned Copy
+in 2,048 read cycles and 2,048 write cycles, one beat every cycle in each
+direction. Fill took 2,048 write cycles. Descriptor-to-Fence latency was
+2,113 cycles for Copy and 2,094 for Fill. The immutable design manifests
+match the earlier [mapped synthesis](#mapped-synthesis-with-both-atomic-widths-enabled)
+and [CDC/RDC reviews](#native-axi5-atomic64-and-semaphore). Those implementation
+results retain their original qualification date and physical SRAM limits.
+
+## Event write ordering and recovery
+
+The [event scenarios](tests/dut/event.svh) place a 24-byte event across a 4 KiB
+boundary and hold each write response in the memory VIP. While B is pending,
+frontdoor reads check the event producer and the event-non-empty cause; the
+successor Fence must remain untouched. An ordinary stopping error can already
+be visible during that interval.
+
+| Interleaving | Observed outcome |
+| --- | --- |
+| Release the final successful B | Software consumes exactly one event with the original task ID, error code and progress. The adjacent slot retains its sentinel. |
+| Fail the final B after the preceding fragment succeeded | The first page contains the task ID. The channel reports EventWrite, the producer and non-empty cause stay zero, software cannot pop an event and the successor Fence stays untouched. The same channel completes a fresh Copy/Fence after reset. |
+| Request channel or DMA reset with final B held | Reset reads busy while B is held. After B returns, reset completes with an empty event ring. Fresh Copy/Fence succeeds. |
+| A peer descriptor fetch raises device fatal with final B held | Checked both orders. Returning B before requesting reset leaves the old event unpublished. Requesting reset first leaves it busy until B returns. Both orders recover through DMA reset. |
+| Cancel before the write is accepted | At the [engine port](../../rtl/src/tests/execution/event_publication.veryl), channel reset and a fatal protocol receipt were each applied before the offer and during a stalled offer. Reopening ready at that boundary issued no write, advanced no producer and raised no spurious channel fatal. |
+
+Testbench manifest `08147985acfe885850cdc15918a55283f4e91fdb22ea2032f47c37413896e7e8`
+passed seven DUT scenarios at seeds 19 and 41 on each of the 1-, 2- and
+8-channel profiles (42 runs). The single-channel profile used 32-bit memory;
+the other two used 64-bit memory and exercised the independent peer fatal.
+All three profiles rejected the nine existing checker mutations. In a separate
+two-channel experiment, moving producer advancement from successful final
+receipt to final request acceptance caused the event-boundary test to reject
+the early publication while B was held. The engine-port test passed on the CC
+and Cranelift backends.
+
+The subsequent tail-error scenario targets the last byte's AXI transaction,
+allowing each configuration to choose its own burst split. A separate RTL
+mutation removed the successful-response requirement from producer advancement.
+The ordinary two-channel testbench rejected it at seed 19 with `TASK_EVENT`
+when the failed write published an entry. The engine-port suite also drove
+full and invalid geometry inputs at preparation and during a stalled offer.
+It observed the corresponding fatal code and no accepted write in all four
+cases. The full native suite, including the eight-owner scoped Abort check,
+passed all 47 tests on each of CC and Cranelift.
+
+## Directed closure of whole-DMA coverage holes
+
+On the same RTL as the live-reset checkpoint, the focused regression exercised
+five event-ring geometry errors, a zero-valued Resume write after repair, and
+overlapping AXI-Lite read/write transactions. Its testbench manifest is
+`3357e72117a497d0431ebbf38999509784dac5023adf3d33333f95376ad8b148`.
+
+| Channels | Register / memory bits | Positive scenario/seed runs | Geometry trials | Fetch assertion real successes / failures |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 32 / 64 | 12 | 20 | 76 / 0 |
+| 3 | 64 / 128 | 12 | 30 | 112 / 0 |
+| 8 | 32 / 64 | 12 | 80 | 292 / 0 |
+
+The six DUT scenarios ran at seeds 19 and 41. Each configuration rejected all
+nine checker mutations; only positive runs entered its merge. For the
+eight-channel inputs, a single flat merge and a bounded two-level merge produced
+identical dashboard metrics and retained all 12 source runs. The
+[hole analysis](coverage-holes.md) distinguishes reachable cases, integration
+invariants and observation-point differences.
+
 ## Live reset, response ownership and address decoding
 
 The regression used RTL source `4979abb6` and testbench manifest
@@ -24,6 +127,9 @@ address bus. The remaining eight-channel port holes include fixed AXI
 attributes and encodings outside the selected burst and atomic operations.
 The [per-owner analysis](fsm-holes.md#reset-during-live-traffic) accounts for
 all 209 and 833 missing raw FSM transitions.
+The [whole-DMA hole analysis](coverage-holes.md) also accounts for the
+eight-channel line and branch misses and gives an independent MMIO witness
+for 24 previously uncovered event-ring condition bins.
 
 All 95 DUT scenarios ran on two and eight channels. The expanded lists retain
 the earlier reset/replay stress seeds, run the new scenarios at seeds 19 and

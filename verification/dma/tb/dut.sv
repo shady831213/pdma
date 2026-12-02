@@ -37,6 +37,13 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
         .return_channel(integration.dma.transactions.receipt.tag.channel),.return_slot(integration.dma.transactions.receipt.tag.slot)
     );
     for(genvar c=0;c<`PDMA_CHANNEL_COUNT;c++) begin: channels
+        `define PDMA_FETCH integration.dma.commands.producers[c].active.fetch
+        fetch_within_address_space: assert property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
+            `PDMA_FETCH.reserve |-> !`PDMA_FETCH.end_address[64])
+            else $fatal(1,"DMA_FETCH_ADDRESS_OVERFLOW channel=%0d",c);
+        fetch_reserved: cover property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
+            `PDMA_FETCH.reserve);
+        `undef PDMA_FETCH
         // Follow this channel's stored context even while a peer owns the engine.
         `define PDMA_EXEC integration.dma.commands.execution
         pdma_vip_pkg::pdma_execution_coverage phases;

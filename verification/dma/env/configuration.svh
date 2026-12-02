@@ -16,8 +16,9 @@ class pdma_configuration extends uvm_object;
     int delay_max=7;
     int write_address_delay=-1, write_data_ready_delay=-1;
     bit memory_default_ready;
-    int memory_outstanding=1;
+    int memory_outstanding=1, register_outstanding=1;
     bit [1:0] fault_enabled; // Independent read and write response injection.
+    bit [1:0] match_fault_byte; // Match any transfer containing the selected byte.
     bit [1:0] fault_reason[2];
     bit decode_error; // Select DECERR instead of SLVERR for injected failures.
     bit [1:0] read_beat_reasons[$];
@@ -43,7 +44,7 @@ class pdma_configuration extends uvm_object;
         p.data_width=software_port ? REGISTER_DATA_BITS : MEMORY_DATA_BITS;
         p.id_width=software_port ? 1 : `PDMA_ID_BITS;
         p.wysiwyg_enable=1;
-        p.num_outstanding_xact=software_port ? 1 : memory_outstanding;
+        p.num_outstanding_xact=software_port ? register_outstanding : memory_outstanding;
         p.transaction_coverage_enable=1;
         p.per_clock_cycle_signal_checks_enable=1;
         if(software_port) begin

@@ -109,11 +109,12 @@ slot 和 channel 的责任账本，不反向调用 Fetch 或重启整个命令�
 | --- | --- |
 | 00 | 无扩展分类；RESP 决定成功或普通永久失败 |
 | 01 | 明确的可恢复 not-present PageFault |
-| 10/11 | 保留；不得进入 resume 路径 |
+| 10/11 | 当前端点保留，收到时按接口协议错误上报设备级 Internal fatal |
 
 错误响应为 SLVERR/DECERR 时只有 reason=01 才是 PageFault；建议翻译端使用 SLVERR。
-普通成功要求 reason=00。成功搭配非零 reason、atomic R/B 相互矛盾等属于集成协议
-违约，不能猜测“应该重试”。错误搭配未知 reason 按永久失败处理并保留原始诊断信息。
+普通成功要求 reason=00。SLVERR/DECERR 搭配 reason=00 表示普通访问失败。读 burst 的多个失败 beat
+中只要有一个是普通访问失败，整笔访问就按永久失败处理。对于保留 reason、成功搭配非零 reason
+或 atomic R/B 分类相互矛盾，当前端点上报设备级 Internal fatal。
 没有 response USER 的平台仍可支持平凡 copy/普通错误，但不能声称支持此显式缺页返回。
 
 平台对 reason=01 必须保证 **这一完整事务未产生需要撤销的效果**，特别是写和 atomic

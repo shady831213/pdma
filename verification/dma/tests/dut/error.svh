@@ -18,7 +18,7 @@ virtual class pdma_error_irq_test extends pdma_base_test;
         job.cross_page=1;
         flow_.open(job);
         inject(writing,0,(writing ? job.dest_address : job.source_address)+pdma_configuration::MEMORY_BEAT_BYTES);
-        job.expected_error_prefix=platform.fault_address-(writing ? job.dest_address : job.source_address);
+        job.expected_error_prefix=BEAT_BYTES;
         // Prefetched read failure may reach the core before preceding writes do.
         // The preceding page fragment is exactly one bus beat: its prefix is
         // either zero (not yet acknowledged) or that complete fragment, never

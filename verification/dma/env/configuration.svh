@@ -17,11 +17,14 @@ class pdma_configuration extends uvm_object;
     int write_address_delay=-1, write_data_ready_delay=-1;
     bit memory_default_ready;
     int memory_outstanding=1;
-    bit fault_enabled, fault_write;
-    bit [1:0] fault_reason;
-    bit [63:0] fault_address;
+    bit [1:0] fault_enabled; // Independent read and write response injection.
+    bit [1:0] fault_reason[2];
+    bit decode_error; // Select DECERR instead of SLVERR for injected failures.
+    bit [1:0] read_beat_reasons[$];
+    bit [63:0] fault_address[2];
     int injected=0;
     int w_first_faults=0;
+    longint unsigned hold_read_begin, hold_read_end; // Half-open address range for suspended reads.
     bit hold_write;
     svt_axi_transaction held[$];
     function new(string name="configuration");

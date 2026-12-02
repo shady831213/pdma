@@ -17,6 +17,19 @@ class pdma_timestamp_task extends pdma_task;
     endfunction
 endclass
 
+// Attached only by scenarios which must synchronize with an operand read.
+class pdma_read_witness extends svt_axi_port_monitor_callback;
+    longint unsigned address;
+    bit accepted, observed;
+    virtual function void read_address_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);
+        if(item.addr==address) accepted=1;
+    endfunction
+    function new(); super.new("read_witness"); endfunction
+    virtual function void read_data_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);
+        if(item.addr==address) observed=1;
+    endfunction
+endclass
+
 virtual class pdma_base_test extends uvm_test;
     protected int cases;
     protected bit interrupt_driven;
@@ -67,8 +80,8 @@ virtual class pdma_base_test extends uvm_test;
         return job;
     endfunction
     task inject(bit wr,bit [1:0] reason,longint unsigned address);
-        platform.fault_enabled=1; platform.fault_write=wr;
-        platform.fault_reason=reason; platform.fault_address=address;
+        platform.fault_enabled[wr]=1;
+        platform.fault_reason[wr]=reason; platform.fault_address[wr]=address;
     endtask
     pure virtual task run_scenario();
     virtual task main_phase(uvm_phase phase);

@@ -19,10 +19,15 @@ class pdma_irq_env #(type DRIVER) extends jvs_irq_env #(1);
         endfunction
     endclass
     callback handler;
+    local bit handler_registered;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual task configure_phase(uvm_phase phase);
+        // The physical pin can reset repeatedly. Its software binding lives
+        // for the lifetime of this environment.
+        if(handler_registered) return;
         phase.raise_objection(this);
         register_irq(0,handler);
+        handler_registered=1;
         phase.drop_objection(this);
     endtask
 endclass

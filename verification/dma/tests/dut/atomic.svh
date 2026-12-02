@@ -125,3 +125,46 @@ class pdma_atomic_word_test extends pdma_base_test;
         end
     endtask
 endclass
+
+class pdma_semaphore_dependency_test extends pdma_base_test;
+    `uvm_component_utils(pdma_semaphore_dependency_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_read_witness probe=new;
+        svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
+        expected_cases=2*platform.channel_count;
+        uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(monitor_,probe);
+        for(int width=0;width<2;width++) foreach(env.device.channels[owner]) begin
+            pdma_task_flow waiter=env.device.task_flow(owner);
+            pdma_atomic_task job=new;
+            job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE;
+            job.operation=SEMAPHORECOMMAND_OPERATION_WAIT;
+            job.select_width(width!=0,owner%2);
+            job.dest_context=$urandom;
+            job.initial_word=0; job.expected_word=1;
+            job.expect_payload_unchanged=!job.supported();
+            waiter.open(job);
+            probe.address=job.dest_address; probe.observed=0;
+            waiter.submit();
+            if(job.supported()) begin
+                wait(probe.observed);
+                if(platform.channel_count>1) begin
+                    pdma_task_flow peer=env.device.task_flow((owner+1)%platform.channel_count);
+                    peer.open(settings()); peer.submit(); peer.expect_fence(); peer.close();
+                end
+                if(job.read_fence(env.memory)!==0 || env.memory.read_byte(job.dest_address)!==0)
+                    `uvm_fatal("SEMAPHORE_ZERO","Unsatisfied Wait consumed a token or retired its successor")
+                // The other bytes already contain zero. Publish two tokens in
+                // one byte write; the waiter must consume exactly one.
+                env.memory.write_byte(job.dest_address,2);
+                waiter.expect_fence();
+            end else begin
+                waiter.expect_error(EVENT_CODE_UNSUPPORTED);
+                if(probe.observed) `uvm_fatal("SEMAPHORE_ACCESS","Disabled width accessed its operand")
+                waiter.channel.reset();
+            end
+            waiter.close(); cases++;
+        end
+        uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,probe);
+    endtask
+endclass

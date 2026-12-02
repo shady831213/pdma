@@ -5,10 +5,15 @@ module pdma_vip_top;
     import pdma_vip_pkg::*;
     import pdma_tests_pkg::*;
     wire reg_clk,core_clk,bus_clk;
+    wire [2:0] reset_activity;
+    wire cold_reset_start=|reset_activity;
     pdma_control_if control(reg_clk,core_clk,bus_clk);
-    pdma_clock_domain #(.NAME("reg")) reg_domain(.clock(reg_clk),.reset_n(control.reg_rst_n),.rst_process());
-    pdma_clock_domain #(.NAME("core")) core_domain(.clock(core_clk),.reset_n(control.core_rst_n),.rst_process());
-    pdma_clock_domain #(.NAME("bus")) bus_domain(.clock(bus_clk),.reset_n(control.bus_rst_n),.rst_process());
+    pdma_clock_domain #(.NAME("reg")) reg_domain(.cold_reset_start,
+        .clock(reg_clk),.reset_n(control.reg_rst_n),.rst_process(reset_activity[0]));
+    pdma_clock_domain #(.NAME("core")) core_domain(.cold_reset_start,
+        .clock(core_clk),.reset_n(control.core_rst_n),.rst_process(reset_activity[1]));
+    pdma_clock_domain #(.NAME("bus")) bus_domain(.cold_reset_start,
+        .clock(bus_clk),.reset_n(control.bus_rst_n),.rst_process(reset_activity[2]));
     svt_axi_if host_bus(), memory_bus();
     assign host_bus.common_aclk=reg_clk;
     assign memory_bus.common_aclk=bus_clk;

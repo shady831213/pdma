@@ -1,5 +1,99 @@
 # Scenario-level verification checkpoints
 
+## Live reset, response ownership and address decoding
+
+The regression used RTL source `4979abb6` and testbench manifest
+`f7b1e64139b74ae5524bbdacc602ef6c7c4554650d5cb85bc6095c551e056119`.
+The two- and eight-channel RTL manifests match the mapped Atomic32/64
+checkpoint below. For each configuration, the previous scenario/seed list was
+replayed on the **same executable** used for the expanded list. Earlier
+binaries, testbench selftests and expected failures were excluded from both
+coverage merges.
+
+| Channels and sample | Positive runs | Line | Condition | Branch | Extracted FSM | Internal toggle | External port toggle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2, previous list replayed | 133 | 2,101/2,149 | 1,893/2,225 | 816/864 | 244/470 | 87,576/133,386 | 946/1,336 |
+| 2, expanded | 175 | 2,107/2,149 | 1,909/2,225 | 819/864 | 261/470 | 90,336/133,386 | 1,220/1,336 |
+| 8, previous list replayed | 246 | 3,481/3,565 | 3,286/3,905 | 1,473/1,554 | 940/1,838 | 152,502/273,636 | 1,062/1,388 |
+| 8, expanded | 286 | 3,487/3,565 | 3,308/3,905 | 1,476/1,554 | 1,005/1,838 | 155,546/273,636 | 1,280/1,388 |
+
+Every previously covered named FSM transition was retained. The two expanded
+profiles reached the goals of all seven declared functional coverage groups.
+The address scenarios exercise both transition directions on the memory
+address bus. The remaining eight-channel port holes include fixed AXI
+attributes and encodings outside the selected burst and atomic operations.
+The [per-owner analysis](fsm-holes.md#reset-during-live-traffic) accounts for
+all 209 and 833 missing raw FSM transitions.
+
+All 95 DUT scenarios ran on two and eight channels. The expanded lists retain
+the earlier reset/replay stress seeds, run the new scenarios at seeds 19 and
+41, and also run active power cycle, mixed Copy errors, Timestamp wrap and
+late SG receipt at seeds 3, 11, 73 and 127. Four additional configurations
+ran 14 directed scenarios at seeds 19 and 41:
+
+| Channels | Register / memory bits | Burst beats / slots per channel | Read / write outstanding | Native atomic widths |
+| ---: | ---: | ---: | ---: | --- |
+| 1 | 32 / 32 | 8 / 1 | 8 / 1 | Disabled |
+| 2 | 32 / 32 | 8 / 8 | 8 / 8 | 64 |
+| 3 | 64 / 128 | 8 / 8 | 8 / 8 | 32, 64 |
+| 5 | 32 / 64 | 1 / 3 | 3 / 2 | 32 |
+
+The six configurations passed 573 distinct DUT configuration/scenario/seed
+combinations. All nine existing checker mutations were rejected on each
+configuration. Five testbench selftests passed at both seeds. Four separate
+single-change RTL mutants were rejected by the unchanged two-channel
+testbench at seeds 19 and 41:
+
+| Injected change | Software- or platform-visible failure |
+| --- | --- |
+| Stop extending the confirmed prefix after a read PageFault freezes the Copy window | The stopping-error event underreports `bytes_completed`. |
+| Resample the platform timer on Timestamp Resume | The stored timestamp belongs to the post-wrap epoch. |
+| Use the returning SG word as the selected channel’s scratch data | The peer reads address `0x10` outside its permitted payload. |
+| Clear the selected channel’s SG debt on a foreign return | The old owner’s channel reset stays busy. |
+
+The [reset and SG analysis](fsm-holes.md#reset-during-live-traffic) includes
+the cold-reset stimulus correction and the distinction between validation
+and execution walks. The [requirements table](requirements.md) maps the
+scenarios to the hardware/software observations.
+
+## Dual-width AXI5 verification closure
+
+The two- and eight-channel regressions used the final Atomic32/64 RTL
+manifests listed below and testbench manifest
+`949bd9187437cb997f4da7b6198dbbf7d219a16bf3e1ae570210e74cf111d1bf`.
+Each merge contains only distinct passing simulations from its own executable.
+
+| Channels | Positive runs | Line | Condition | Branch | Extracted FSM | Internal toggle | External port toggle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 133 | 2,101/2,149 | 1,893/2,225 | 816/864 | 244/470 | 87,518/133,386 | 936/1,336 |
+| 8 | 246 | 3,481/3,565 | 3,286/3,905 | 1,473/1,554 | 940/1,838 | 152,408/273,636 | 1,056/1,388 |
+
+Both profiles ran all 83 scenarios at seed 19, the two new cases at seed 41,
+and reset, replay, W-first fault and Fill stress at seeds 3, 11, 23, 37, 53,
+67, 79, 103, 127, 157, 193 and 257. Eight channels also ran the rest of the
+suite at seed 41 and window reset at seeds 277 through 308. Both profiles
+rejected all nine checker mutations. Five two-channel testbench selftests
+passed separately. A single-channel, single-row, single-write-outstanding
+32-bit memory profile passed the two new scenarios at seeds 19 and 41.
+
+All seven declared PDMA functional coverage groups reached their goals on
+both profiles. Each physical channel hit all 23 declared command phase
+transitions, including the Semaphore load-to-update edge. These bins are
+sampled separately from compiler-extracted state machines.
+
+The three newly covered maintenance transitions return from terminal results
+to Idle on cold reset. The Fill scenario checks that a successful outstanding
+write survives another burst's PageFault and Resume. Two separate DUT
+mutations at both seeds confirmed the corresponding checkers.
+The [FSM analysis](fsm-holes.md#quiescent-cold-restart-and-retained-fill-writes)
+accounts for every remaining extracted transition.
+
+On the isolated zero-delay 16 KiB scenario, each profile transferred
+2,048 Copy read beats and 2,048 write beats in 2,048 bus cycles per direction.
+Fill likewise took 2,048 write cycles. Descriptor-to-Fence latency was 2,113
+cycles for Copy and 2,094 for Fill. The RTL, mapped timing constraints and
+CDC/RDC review identities match the [mapped synthesis checkpoint](#mapped-synthesis-with-both-atomic-widths-enabled).
+
 ## Native AXI5 Atomic64 and Semaphore
 
 The 64-bit capability uses the same physical channel and execution owner as

@@ -39,8 +39,11 @@ Channels own persistent command/event rings; tasks separately allocate source,
 destination and Fence buffers. Ring storage is released only at channel teardown.
 Passive observations feed coverage and performance
 collection under `env/coverage/`; they do not own task lifetime or decide completion.
-Physical power-on reset belongs only in `reset_phase`; software reset remains a
-scenario operation through the software objects. See
+The platform asserts cold reset together on the three DUT domains and both AXI
+peers in `reset_phase`. Each clock group supplies its own release edge. The
+active-restart scenario keeps the outstanding read's buffers allocated across
+that boundary. Software reset remains a scenario operation through the channel
+or device driver and must drain accepted traffic. See
 [requirements](requirements.md) for scenario traceability and
 [dependencies](dependencies.md) for external inputs and adapter boundaries.
 Measured checkpoints and their coverage gaps are in [results](results.md).
@@ -132,14 +135,18 @@ The native VIP continues to own transaction assembly and memory effects.
 `PDMA_SUITE=dut` is the default. Clock period/jitter selfchecks are not instantiated
 in DUT runs; clock/reset integration lives in `env/clocks.svh`. AXI protocol checks,
 DUT assertions and per-source JarvisUK level monitors remain active. Each IRQ
-environment registers its handler in `configure_phase`. JarvisUK dispatches the
+environment registers its handler on the first `configure_phase`. The binding
+survives subsequent DUT power cycles in the same simulation. JarvisUK dispatches the
 ISR and queues its result. The scenario reads that result with `get_irq_result`
 after the driver services the causes sampled from its channel. A Trap-only
 interrupt acknowledges Trap. A stopping-error interrupt can arrive before
 the diagnostic write finishes, so the ISR waits for the event or fatal status. The device
 fatal scenario also waits for its own handler result and checks the fatal code
 read by that handler.
-Power-on reset stays in `reset_phase`.
+Power-on reset stays in `reset_phase`. All three DUT domains and both AXI peers
+see the same assertion. Each clock domain releases reset on its own clock.
+The active power-cycle test checks the assertion while a payload AR is
+outstanding. Software channel reset uses MMIO and must drain that transaction.
 
 The separate `PDMA_SUITE=tb-selftest` suite contains five independently selectable
 cases: clock/reset-stimulus qualification, IRQ wait success isolation, timeout cleanup,

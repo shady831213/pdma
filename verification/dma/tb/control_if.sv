@@ -10,8 +10,13 @@ interface pdma_control_if #(parameter int CHANNELS=`PDMA_CHANNEL_COUNT)(input lo
     wire [CHANNELS-1:0] irq;
     // Platform timebase, in core cycles, independent of DMA reset.
     bit timer_available=1;
-    bit [63:0] timer_value=0;
-    always @(posedge core_clk) timer_value <= timer_value + 1;
+    bit [63:0] timer_ticks, timer_epoch;
+    wire [63:0] timer_value=timer_ticks+timer_epoch;
+    always @(posedge core_clk) timer_ticks <= timer_ticks + 1;
+    task automatic start_time_at(bit [63:0] value);
+        @(negedge core_clk);
+        timer_epoch=value-timer_ticks;
+    endtask
     bit maint_valid, maint_abort;
     bit accepted_abort;
     bit [31:0] maint_context;

@@ -1,7 +1,6 @@
 // Sample consecutive registered phases of one owner. Using explicit pairs
 // keeps reset/restart from joining two unrelated commands into an edge.
 class pdma_execution_coverage;
-    import pdma_rtl_CommandState::*;
     covergroup commands with function sample(Phase prior, Phase current);
         option.per_instance=1;
         edge_taken: coverpoint {prior,current} {
@@ -16,6 +15,9 @@ class pdma_execution_coverage;
             bins copy_done = {{Phase_Copy,Phase_Idle}};
             bins payload_error = {{Phase_Copy,Phase_PrepareEvent}};
             bins scalar_issued = {{Phase_WordIssue,Phase_WordReturn}};
+`ifdef SVT_ACE5_ENABLE
+            bins semaphore_update = {{Phase_WordReturn,Phase_WordIssue}};
+`endif
             bins scalar_done = {{Phase_WordReturn,Phase_Idle}};
             bins scalar_fault = {{Phase_WordReturn,Phase_ParkWord}};
             bins wait_yields = {{Phase_WordReturn,Phase_RetryWait}};

@@ -50,6 +50,10 @@ class pdma_memory_response extends svt_axi_slave_base_sequence;
                 put_write_transaction_data_to_mem(response);
 `endif
             end else begin
+                if(response.addr>=behavior.hold_read_begin && response.addr<behavior.hold_read_end) begin
+                    response.suspend_response=1;
+                    behavior.held.push_back(response);
+                end
                 policy.apply_access(response);
                 get_read_data_from_mem_to_transaction(response);
             end

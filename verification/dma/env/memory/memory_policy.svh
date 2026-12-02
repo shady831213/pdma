@@ -16,12 +16,13 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
         end
 `endif
         memory.assert_access(item.addr,size,item.addr_user[31:0],writing,item.addr_user[34:32]);
-        inject=behavior.fault_enabled && item.addr==behavior.fault_address && writing==behavior.fault_write;
+        inject=behavior.fault_enabled[writing] && item.addr==behavior.fault_address[writing];
         if(inject) behavior.injected++;
         if(inject && writing && item.data_status==svt_sequence_item::ACCEPT) behavior.w_first_faults++;
         if(writing) begin
-            item.bresp=inject ? svt_axi_transaction::SLVERR : svt_axi_transaction::OKAY;
-            item.resp_user=inject ? behavior.fault_reason : 0;
+            item.bresp=!inject ? svt_axi_transaction::OKAY :
+                behavior.decode_error ? svt_axi_transaction::DECERR : svt_axi_transaction::SLVERR;
+            item.resp_user=inject ? behavior.fault_reason[writing] : 0;
 `ifdef SVT_ACE5_ENABLE
             if(item.xact_type==svt_axi_transaction::ATOMIC) begin
                 foreach(item.rresp[i]) item.rresp[i]=item.bresp;
@@ -29,8 +30,10 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
             end
 `endif
         end else begin
-            foreach(item.rresp[i]) item.rresp[i]=inject ? svt_axi_transaction::SLVERR : svt_axi_transaction::OKAY;
-            foreach(item.data_user[i]) item.data_user[i]=inject ? behavior.fault_reason : 0;
+            foreach(item.rresp[i]) item.rresp[i]=!inject ? svt_axi_transaction::OKAY :
+                behavior.decode_error ? svt_axi_transaction::DECERR : svt_axi_transaction::SLVERR;
+            foreach(item.data_user[i]) item.data_user[i]=!inject ? 0 :
+                i<behavior.read_beat_reasons.size() ? behavior.read_beat_reasons[i] : behavior.fault_reason[writing];
         end
     endfunction
     virtual function void write_address_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);

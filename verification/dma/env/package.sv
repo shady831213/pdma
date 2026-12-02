@@ -8,6 +8,7 @@ package pdma_vip_pkg;
     import jvs_pkg::*;
     import pdma_contract_records::*;
     import pdma_uvm_regs::*;
+    import pdma_rtl_CommandState::*;
     `include "env/configuration.svh"
     `include "env/register_adapter.svh"
     `include "env/clocks.svh"

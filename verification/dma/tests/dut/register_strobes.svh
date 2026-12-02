@@ -26,10 +26,9 @@ class pdma_register_beat extends svt_axi_master_base_sequence;
     endtask
 endclass
 
-class pdma_register_strobes_test extends pdma_base_test;
-    `uvm_component_utils(pdma_register_strobes_test)
+virtual class pdma_register_bus_test extends pdma_base_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
-    local task access(bit writing,uvm_reg_addr_t address,bit [63:0] data,bit [7:0] strobes,
+    protected task access(bit writing,uvm_reg_addr_t address,bit [63:0] data,bit [7:0] strobes,
             bit [1:0] expected);
         pdma_register_beat beat=new;
         bit [1:0] response;
@@ -40,6 +39,11 @@ class pdma_register_strobes_test extends pdma_base_test;
             `uvm_fatal("MMIO_RESPONSE",$sformatf("write=%b address=%h strobe=%h expected=%0d response=%0d data=%h",
                 writing,address,strobes,expected,response,beat.result.data[0]))
     endtask
+endclass
+
+class pdma_register_strobes_test extends pdma_register_bus_test;
+    `uvm_component_utils(pdma_register_strobes_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual task run_scenario();
         localparam int BUS_BYTES=pdma_configuration::REGISTER_WORD_BYTES;
         pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
@@ -53,7 +57,12 @@ class pdma_register_strobes_test extends pdma_base_test;
         // Legal AXI strobes that do not cover one complete PDMA word.
         for(int lane=0;lane<BUS_BYTES;lane++)
             access(1,address,~original,1<<lane,svt_axi_transaction::SLVERR);
-        access(0,address+1,0,0,svt_axi_transaction::SLVERR);
+        for(int offset=1;offset<4;offset++) begin
+            // Only assert AXI lanes at or above the unaligned start address.
+            bit [7:0] strobes=((1<<BUS_BYTES)-1) & ~((1<<offset)-1);
+            access(1,address+offset,~original,strobes,svt_axi_transaction::SLVERR);
+            access(0,address+offset,0,0,svt_axi_transaction::SLVERR);
+        end
         channel.read_reg(base,observed);
         if(observed!==original) `uvm_fatal("MMIO_STROBE","Empty or rejected write changed the command base")
         // Replace each half with the other half still observable through RAL.
@@ -65,6 +74,40 @@ class pdma_register_strobes_test extends pdma_base_test;
             channel.read_reg(base,observed);
             if(observed!==original) `uvm_fatal("MMIO_STROBE","Word write corrupted its neighbor or missed its lane")
         end
+        flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+endclass
+
+// Probe each unmapped single-bit alias of a writable register. Derive occupied
+// bytes from this profile's RAL, including registers of the other channels.
+class pdma_register_decode_test extends pdma_register_bus_test;
+    `uvm_component_utils(pdma_register_decode_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        localparam int BUS_BYTES=pdma_configuration::REGISTER_WORD_BYTES;
+        pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
+        uvm_reg base=flow_.channel.registers.command_block.base_reg;
+        uvm_reg_addr_t address=base.get_address();
+        uvm_reg registers[$];
+        uvm_reg_data_t original=64'h1234_5678_9abc_def0,observed;
+        int rejected=0;
+        env.device.registers.get_registers(registers,UVM_HIER);
+        flow_.channel.reset(); flow_.channel.write_reg(base,original);
+        for(int b=$clog2(BUS_BYTES);b<32;b++) begin
+            uvm_reg_addr_t candidate=address^(64'd1<<b);
+            bit occupied=0;
+            foreach(registers[i]) begin
+                uvm_reg_addr_t first=registers[i].get_address();
+                if(candidate+BUS_BYTES>first && candidate<first+registers[i].get_n_bytes()) occupied=1;
+            end
+            if(occupied) continue;
+            access(1,candidate,~original,(1<<BUS_BYTES)-1,svt_axi_transaction::DECERR);
+            access(0,candidate,0,0,svt_axi_transaction::DECERR);
+            flow_.channel.read_reg(base,observed);
+            if(observed!==original) `uvm_fatal("MMIO_ALIAS","Rejected write modified the addressed register's alias")
+            rejected++;
+        end
+        if(rejected==0) `uvm_fatal("MMIO_ALIAS","No unmapped address tested")
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass

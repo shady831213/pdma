@@ -44,13 +44,19 @@ endclass
 class pdma_device_fatal_irq_test extends pdma_base_test;
     `uvm_component_utils(pdma_device_fatal_irq_test)
     function new(string name,uvm_component parent); super.new(name,parent); expected_cases=1; endfunction
+    virtual task arm(pdma_task_flow failed);
+        pdma_task job=settings(16);
+        job.expect_payload_unchanged=1;
+        failed.open(job);
+        inject(0,2'b10,failed.channel.next_command_address());
+    endtask
     virtual task run_scenario();
         pdma_task_flow failed=env.device.task_flow(platform.channel_count-1);
-        pdma_task job=settings(16);
         jvs_irq_result_trans irq;
         pdma_result observation;
-        job.expect_payload_unchanged=1;
-        failed.open(job); inject(0,2'b10,failed.channel.next_command_address()); failed.submit();
+        uvm_reg_data_t producer;
+        arm(failed);
+        failed.submit();
         env.device.fatal_irq.handler.get_irq_result(irq,platform.irq_timeout_ns);
         if(irq==null) `uvm_fatal("TASK_TIMEOUT","Device fatal IRQ did not arrive")
         if(!$cast(observation,irq.attr) || observation==null)
@@ -59,7 +65,50 @@ class pdma_device_fatal_irq_test extends pdma_base_test;
             `uvm_fatal("DEVICE_IRQ_CAUSE","Unexpected device fatal reason")
         if(env.device.driver.fatal_irqs_serviced!=1 || env.control.fatal_irq!==0)
             `uvm_fatal("DEVICE_IRQ_SERVICE","Fatal handler must observe cause and disable its own IRQ")
-        platform.fault_enabled=0; env.device.driver.request_reset(); failed.cancel(1); cases++;
+        failed.channel.read_reg(failed.channel.registers.event_block.producer_reg,producer);
+        if(platform.injected==0 || producer!==0 || failed.job.read_fence(env.memory)!==0)
+            `uvm_fatal("DEVICE_FATAL_EFFECT","Missing fault injection or an unexpected event/Fence publication")
+        platform.fault_enabled=0; env.device.driver.request_reset(); failed.cancel(1);
+        failed.open(settings()); failed.submit(); failed.expect_fence(); failed.close(); cases++;
+    endtask
+endclass
+
+class pdma_copy_read_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_copy_read_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        failed.open(settings(16));
+        inject(0,2'b10,failed.job.source_address);
+    endtask
+endclass
+
+class pdma_copy_write_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_copy_write_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        failed.open(settings(16));
+        inject(1,2'b10,failed.job.dest_address);
+    endtask
+endclass
+
+class pdma_word_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_word_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        pdma_pattern_task job=new;
+        job.opcode=COMMANDHEADER_OPCODE_WRITE;
+        job.width=4; job.length=4; job.payload_alignment=4;
+        failed.open(job);
+        inject(1,2'b10,job.dest_address);
+    endtask
+endclass
+
+class pdma_event_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_event_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        failed.open(unavailable_command());
+        inject(1,2'b10,failed.channel.event_address);
     endtask
 endclass
 

@@ -1,0 +1,160 @@
+"""Prove command admission, SG ownership and span retirement on an RTL snapshot."""
+import argparse
+from pathlib import Path
+
+from induction import TOP, check_queries, open_snapshot, transition
+
+
+ENGINE = 'dma.commands.execution.'
+
+
+def admission_state(snapshot, output, channels):
+    state = [ENGINE + name for name in ('locked', 'owner', 'contexts', 'closing', 'bug',
+                                        'segments.waiting', 'segments.states', 'descriptor',
+                                        'copy_start', 'copy.active', 'copy.frozen', 'copy.protocol_error',
+                                        'copy.recovering', 'copy.states', 'copy.debt', 'copy.error_code')]
+    state.append('dma.control.global_pending')
+    for channel in range(channels):
+        state.append(ENGINE + f'parked_descriptor[{channel}]')
+        state.extend(f'dma.commands.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
+
+    observed = [ENGINE + name for name in ('current', 'head_valid', 'span_last', 'segmented',
+                                               'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error')]
+    return transition(snapshot, output, 'core_clk', state, observed, memory='*parked_descriptor')
+
+
+def claims(state, channels, widths):
+    def net(name):
+        return f'(|{TOP}_n {name}| {state})'
+
+    def engine(name):
+        return net(ENGINE + name)
+
+    def bit(vector, index):
+        return f'(= ((_ extract {index} {index}) {vector}) #b1)'
+
+    # Both packed structs declare phase first, and the unpacked channel arrays
+    # descend from the most significant record (channel zero) in slang's model.
+    context_bits = widths[ENGINE + 'current']
+    walk_bits, remainder = divmod(widths[ENGINE + 'segments.states'], channels)
+    if remainder or walk_bits != 454 or widths[ENGINE + 'contexts'] != channels * context_bits:
+        raise ValueError('Inconsistent per-channel state widths')
+    owner, locked = engine('owner'), engine('locked')
+    pending = net('dma.control.global_pending')
+    busy = f'(distinct {pending} (_ bv0 {channels}))'
+    result = {'owner-range': f'(bvule {owner} (_ bv{channels-1} {widths[ENGINE+"owner"]}))'}
+    for index in range(channels):
+        named = f'(= {owner} (_ bv{index} {widths[ENGINE+"owner"]}))'
+        chosen = f'(and {locked} {named})'
+        top = (channels-index)*context_bits-1
+        phase = f'((_ extract {top} {top-3}) {engine("contexts")})'
+        idle, walking = f'(= {phase} #b0000)', f'(= {phase} #b0001)'
+        top = (channels-index)*walk_bits-1
+        receiving = f'(= ((_ extract {top} {top-2}) {engine("segments.states")}) #b011)'
+        waiting = bit(engine('segments.waiting'), index)
+        closing, fatal = bit(engine('closing'), index), engine('bug')
+        current_reset = bit(pending, index)
+        result[f'head-{index}'] = f'(=> (and {chosen} {idle}) {bit(engine("head_valid"), index)})'
+        result[f'walk-{index}'] = f'(=> {walking} (or {chosen} {closing} {fatal}))'
+        result[f'list-read-{index}'] = f'(=> {waiting} (or (and {chosen} {walking} {receiving}) {closing} {fatal}))'
+        result[f'reset-{index}'] = f'(=> {current_reset} {closing})'
+        collected = f'(and {busy} (not {current_reset}))'
+        result[f'cleared-{index}'] = f'(=> {collected} (and {idle} (not {waiting}) (not {chosen})))'
+
+        # WalkState holds two packed 192-bit cursors. Each available count is
+        # the low 64 bits of its cursor. Check the interpretation against the
+        # actual span_last port for every possible selected owner.
+        base = (channels-index-1)*walk_bits
+
+        def field(high, low):
+            return f'((_ extract {base+high} {base+low}) {engine("segments.states")})'
+
+        length = f'(ite (= {field(384, 384)} #b1) {field(255, 192)} {field(63, 0)})'
+        last = f'(= {field(448, 385)} {length})'
+        result[f'walker-layout-{index}'] = f'(=> {named} (= {engine("span_last")} {last}))'
+        live = f'(not (or {closing} {fatal}))'
+        copying = f'(= {phase} #b0010)'
+        # A suspended channel keeps its own descriptor until its next grant.
+        desc = f'(ite {chosen} {engine("descriptor")} {engine(f"parked_descriptor[{index}]")})'
+        sg = f'(and (= ((_ extract 7 0) {desc}) #x00) (distinct ((_ extract 9 8) {desc}) #b00))'
+        scalar = f'(or {idle} ' + ' '.join(f'(= {phase} (_ bv{value} 4))' for value in (3, 4, 5, 10)) + ')'
+        returning = f'(or (= {phase} #b0100) (= {phase} #b1000))'
+        result[f'cleared-span-{index}'] = f'(=> {collected} {last})'
+        result[f'scalar-span-{index}'] = f'(=> (and {live} {scalar}) {last})'
+        result[f'return-owner-{index}'] = f'(=> (and {live} {returning}) {chosen})'
+        result[f'linear-span-{index}'] = f'(=> (and {live} {copying} (not {sg})) {last})'
+        result[f'walk-descriptor-{index}'] = f'(=> (and {live} {walking}) {sg})'
+        result[f'terminal-span-{index}'] = (
+            f'(=> (and {named} {copying} (not {closing}) (not {engine("segmented")})) {last})')
+
+        # Start, fault, suspend, resume and terminal retirement must retain the
+        # same channel. An ungranted, resumable owner still has a reserved row.
+        active = bit(engine('copy.active'), index)
+        frozen = bit(engine('copy.frozen'), index)
+        recovering = bit(engine('copy.recovering'), index)
+        protocol = bit(engine('copy.protocol_error'), index)
+        high = (channels-index)*32-1
+        error = f'((_ extract {high} {high-31}) {engine("copy_error")})'
+        healthy = f'(and {live} (not {protocol}) (= {error} #x00000000))'
+        free = bit(engine('copy.all_free'), index)
+        start = bit(engine('copy_start'), index)
+        done = bit(engine('copy_done'), index)
+        cancel = bit(engine('copy_cancel'), index)
+        reporting = ' '.join(f'(= {phase} (_ bv{op} 4))' for op in (6, 7, 8, 9))
+        result[f'collected-window-{index}'] = f'(=> {collected} (not (or {start} {active})))'
+        result[f'start-owner-{index}'] = f'(=> {start} (and {copying} {chosen}))'
+        result[f'active-or-stopping-{index}'] = f'(=> (and {active} {live}) (or {copying} {reporting}))'
+        result[f'start-empty-{index}'] = f'(=> (and {start} {live}) (not {active}))'
+        result[f'inactive-clean-{index}'] = f'(=> (not {active}) (and (not {frozen}) (not {protocol}) (= {error} #x00000000)))'
+        result[f'active-copy-{index}'] = f'(=> (and {active} {healthy}) {copying})'
+        result[f'parked-row-{index}'] = f'(=> (and {active} {healthy} {frozen}) (not {free}))'
+        result[f'unowned-window-{index}'] = (
+            f'(=> (and {active} {healthy} (not {chosen})) (and (or {frozen} {recovering}) (not {free})))')
+        result[f'done-owner-{index}'] = f'(=> (and {done} (not {cancel})) {chosen})'
+        result[f'completed-copy-{index}'] = f'(=> (and {named} {done} (not {cancel})) {engine("copying")})'
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('snapshot', type=Path)
+    parser.add_argument('output', type=Path, help='New proof directory')
+    parser.add_argument('--jobs', type=int, default=1, help='Concurrent independent solver queries')
+    args = parser.parse_args()
+    snapshot, output, config = open_snapshot(args)
+    channels = config['channels']
+    widths = admission_state(snapshot, output, channels)
+    prior = claims('a', channels, widths)
+    queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]
+    derived = ('walker-layout-', 'done-owner-', 'completed-copy-')
+    for name, claim in claims('b', channels, widths).items():
+        # Each copy of the property must hold independently. Only assume the
+        # inductive facts about this channel and the shared owner's range.
+        suffix = '-' + name.rsplit('-', 1)[-1]
+        local = [value for key, value in prior.items() if (key == 'owner-range' or key.endswith(suffix))
+                 and not key.startswith(derived)]
+        if name.startswith('walker-layout-'):
+            assumptions = [f'(not {prior[name]})']
+        elif name.startswith(derived):
+            assumptions = [*local, f'(not {prior[name]})']
+        else:
+            assumptions = [f'(|{TOP}_t| a b)', *local, f'(not {claim})']
+        queries.append((name, assumptions, 'unsat'))
+    high = widths[ENGINE + 'current']-1
+    queries.append(('admitted-head-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}locked| a)',
+          f'(= ((_ extract {high} {high-3}) (|{TOP}_n {ENGINE}current| a)) #b0000)'], 'sat'))
+    for name, sg in [('linear', False), ('intermediate-sg', True)]:
+        queries.append((name + '-copy-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}locked| a)',
+              f'(= ((_ extract {high} {high-3}) (|{TOP}_n {ENGINE}current| a)) #b0010)',
+              f'(= (|{TOP}_n {ENGINE}closing| a) (_ bv0 {channels}))',
+              f'(= (|{TOP}_n {ENGINE}segmented| a) {str(sg).lower()})',
+              f'(= (|{TOP}_n {ENGINE}span_last| a) {str(not sg).lower()})'], 'sat'))
+    queries.append(('completed-span-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}segmented| a)',
+                    f'(|{TOP}_n {ENGINE}copying| a)', f'(= (|{TOP}_n {ENGINE}owner| a) (_ bv0 {widths[ENGINE+"owner"]}))',
+                    f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_done| a)) #b1)',
+                    f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_cancel| a)) #b0)'], 'sat'))
+    check_queries(snapshot, output, queries, args.jobs)
+
+
+if __name__ == '__main__':
+    main()

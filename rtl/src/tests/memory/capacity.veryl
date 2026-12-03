@@ -27,7 +27,8 @@ module MemoryCapacityTest {
     var responses: u32;
     var receipts : u32;
     initial {
-        for direction in 0..2 {
+        // Read, write, write with AW blocked, write with W blocked.
+        for direction in 0..4 {
             capacity      = if direction == 0 ? READ_CAPACITY : WRITE_CAPACITY;
             requests      = capacity + 1;
             port.valid    = 0;
@@ -55,16 +56,24 @@ module MemoryCapacityTest {
             clk.next(3);
             for cycle in 0..60 {
                 port.valid            = issued <: requests;
-                port.request.write    = direction == 1;
+                port.request.write    = direction != 0;
                 port.request.address  = 64'h1000 + issued * 8;
                 port.request.size     = 3;
                 port.request.tag.slot = (issued + 1) as 4;
                 // Hold terminal responses after all configured credits fill.
                 axi.rvalid = direction == 0 && cycle >= 12 && responses <: addresses;
-                axi.bvalid = direction == 1 && cycle >= 12 && responses <: addresses && responses <: data;
+                axi.awready = direction != 2 || cycle >= 12;
+                axi.wready  = direction != 3 || cycle >= 12;
+                axi.bvalid = direction != 0 && cycle >= 12 && responses <: addresses && responses <: data;
                 if cycle == 12 {
                     $assert(issued == capacity, "CONFIGURED_ADMISSION_BOUND");
                     $assert(!port.ready, "NO_CREDIT_BEFORE_TERMINAL_RESPONSE");
+                    if direction == 2 {
+                        $assert(addresses == 0 && data == capacity, "W_BEATS_FILL_WITHOUT_AW");
+                    }
+                    if direction == 3 {
+                        $assert(data == 0 && addresses == capacity, "AW_BEATS_FILL_WITHOUT_W");
+                    }
                 }
                 if port.valid && port.ready {
                     issued += 1;

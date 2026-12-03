@@ -1,0 +1,60 @@
+// The collector may wait for downstream credit after both physical returns.
+// A matching B after reset still belongs to the ordinary write return path.
+#[test(atomic_join_credit_and_reset)]
+module AtomicReceiptCreditTest {
+    alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    var reserve: logic;
+    var issued: logic;
+    var read: logic;
+    var write: logic;
+    var credit: logic;
+    var take_r: logic;
+    var take_b: logic;
+    var complete: logic;
+    var vacant: logic;
+    var old_data: B::data_t;
+    var tag: CopyMemory::Tag;
+    var b: CopyMemory::Receipt;
+    var result: CopyMemory::Receipt;
+    inst collector: AtomicWordReturn::<B, 8, 8> (
+        clk, rst_n: rst, reserve, tag, address: 0, word64: 0, vacant, old_value_aw: issued,
+        r_valid: read, r_id: 3, r_data: old_data, r_last: 1, r_resp: 0 as B::resp_t,
+        r_user: 0, take_r, b_valid: write, b_receipt: b, take_b, returned: complete,
+        accepted: credit, receipt: result,
+    );
+    initial {
+        reserve = 0; issued = 0; read = 0; write = 0; credit = 0;
+        tag = CopyMemory::Tag'{channel: 1, slot: CopyMemory::CONTROL_SLOT as CopyMemory::SLOT_BITS};
+        b = '0;
+        b.tag = tag;
+        old_data = 32'h56789abc;
+        rst.assert();
+        clk.next(3);
+        reserve = 1;
+        clk.next();
+        reserve = 0; issued = 1;
+        clk.next();
+        issued = 0; read = 1; write = 1;
+        $assert(take_r && take_b, "MATCHED_ATOMIC_RETURNS");
+        clk.next();
+        read = 0; write = 0; old_data = 0;
+        for cycle in 0..4 {
+            $assert(complete && !vacant && result.tag == tag && result.data == 32'h56789abc
+                && !result.failed && !result.protocol_error, "JOIN_RETAINS_RESULT_WITHOUT_CREDIT");
+            clk.next();
+        }
+        credit = 1;
+        clk.next();
+        credit = 0;
+        $assert(vacant && !complete, "JOIN_RELEASE_AFTER_CREDIT");
+        rst.assert();
+        clk.next(3);
+        write = 1;
+        $assert(vacant && !take_b && !complete, "VACANT_COLLECTOR_DOES_NOT_STEAL_MATCHING_B");
+        clk.next();
+        $assert(!complete && vacant, "NO_COMPLETION_WITHOUT_RESERVATION");
+        $finish();
+    }
+}

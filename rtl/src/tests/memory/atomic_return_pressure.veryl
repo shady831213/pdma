@@ -1,0 +1,75 @@
+// A stalled ordinary R result must not obstruct a peer Atomic's old-value R.
+// The collector and both ordinary result lanes retain independent obligations.
+#[test(memory_atomic_return_with_ordinary_result_pressure)]
+module AtomicReturnPressureTest {
+    alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
+    alias package M = CopyMemory::<8>;
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst p: CopyMemoryPort::<8>;
+    inst axi: $std::axi4_if::<B>;
+    inst dut: CopyMemoryEndpoint::<B> #(ATOMIC32: true) (
+        clk, rst_n: rst, port: p, axi, awatop: _, fetch_valid: 0, fetch_ready: _, fetch: '0,
+    );
+    var received: logic<4>;
+    initial {
+        p.valid = 0; p.accepted = 0; p.request = '0;
+        axi.arready = 1; axi.awready = 1; axi.wready = 1;
+        axi.rvalid = 0; axi.rid = 1; axi.rdata = 0; axi.rlast = 1;
+        axi.rresp = 0 as B::resp_t; axi.ruser = 0;
+        axi.bvalid = 0; axi.bid = 1; axi.bresp = 0 as B::resp_t; axi.buser = 0;
+        received = 0;
+        rst.assert(); clk.next(3);
+        p.valid = 1;
+        for slot in 1..5 {
+            p.request.tag.slot = slot as M::SLOT_BITS;
+            p.request.address = (slot * 8) as 64;
+            p.request.size = 2;
+            p.request.tag.channel = if slot == 3 ? 1 : 0;
+            p.request.write = slot >= 3;
+            p.request.rmw = if slot == 3 ? MemoryOperation::Rmw::Exchange : MemoryOperation::Rmw::Ordinary;
+            $assert(p.ready, "PRESSURE_ADMISSION");
+            clk.next();
+        }
+        p.valid = 0; clk.next(3);
+        axi.rvalid = 1; axi.rdata = 'h11;
+        $assert(axi.rready, "FIRST_R_ACCEPTED");
+        clk.next();
+        axi.rdata = 'h22;
+        $assert(axi.rready, "SECOND_R_BUFFERED");
+        clk.next();
+        axi.rvalid = 0;
+        $assert(p.returned && p.receipt.tag.slot == 1 && !axi.rready, "ORDINARY_R_LANE_FULL");
+        axi.rvalid = 1; axi.rid = 3; axi.rdata = 'h33;
+        axi.bvalid = 1; axi.bid = 3;
+        $assert(axi.rready && axi.bready, "PEER_ATOMIC_BOTH_HALVES_ACCEPTED");
+        clk.next();
+        axi.rvalid = 0; axi.bvalid = 0;
+        clk.next(3);
+        axi.bvalid = 1; axi.bid = 1;
+        $assert(axi.bready, "INDEPENDENT_ORDINARY_B_ACCEPTED");
+        clk.next();
+        axi.bvalid = 0;
+        for cycle in 0..4 {
+            $assert(p.returned && p.receipt.tag.slot == 1 && p.receipt.data == 'h11, "HELD_ORDINARY_R");
+            clk.next();
+        }
+        p.accepted = 1;
+        for cycle in 0..12 {
+            if p.returned {
+                let tag: u32 = p.receipt.tag.slot as u32;
+                $assert(tag >= 1 && tag <= 4 && !received[tag-1], "EACH_RESULT_ONCE");
+                $assert(!p.receipt.orphan && !p.receipt.failed && !p.receipt.protocol_error, "NO_RETURN_CORRUPTION");
+                $assert(p.receipt.tag.channel == (if tag == 3 ? 1 : 0), "RETURN_CHANNEL");
+                if tag != 4 {
+                    $assert(p.receipt.data == tag * 'h11, "READ_OR_ATOMIC_OLD_VALUE");
+                }
+                if tag == 2 { $assert(received[0], "ORDINARY_R_ORDER"); }
+                received[tag-1] = 1;
+            }
+            clk.next();
+        }
+        $assert(&received && !p.returned, "ALL_OBLIGATIONS_RETIRED");
+        $finish();
+    }
+}

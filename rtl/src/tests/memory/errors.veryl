@@ -27,7 +27,7 @@ module MemoryErrorsTest {
         axi.bresp     = 0 as B::resp_t;
         rst.assert();
         clk.next(3);
-        for trial in 0..4 {
+        for trial in 0..5 {
             port.request.tag.slot = (1 + trial) as CopyMemory::SLOT_BITS;
             port.request.size     = 3;
             port.request.length   = 1;
@@ -60,7 +60,7 @@ module MemoryErrorsTest {
                 axi.rid    = 1;
                 axi.rlast  = beat == 1;
                 axi.rvalid = 1;
-                axi.rresp  = (if trial == 3 ? 0 : 2) as B::resp_t;
+                axi.rresp  = (if trial == 3 ? 0 : if trial == 4 ? 1 : 2) as B::resp_t;
                 axi.ruser  = if trial == 0 || trial == 3 || (trial == 1 && beat == 1) || (trial == 2 && beat == 0) ?
                     1
                 :
@@ -73,14 +73,14 @@ module MemoryErrorsTest {
             clk.next(2);
             $assert(port.returned && !port.receipt.orphan && port.receipt.tag.slot == trial + 1, "ORIGINAL_OWNER");
             $assert(port.receipt.failed == (trial != 3) && port.receipt.page_fault == (trial == 0), "MIXED_ERRORS");
-            $assert(port.receipt.protocol_error == (trial == 3), "RESERVED_REASON");
+            $assert(port.receipt.protocol_error == (trial >= 3), "READ_RESPONSE_CLASSIFICATION");
             port.accepted = 1;
             clk.next();
             port.accepted = 0;
         }
         // An overdue RLAST may cross the finite beat counter's modulus. The
         // original length violation remains visible when that reply finally ends.
-        port.request.tag.slot = 1;
+        port.request.tag.slot = CopyMemory::CONTROL_SLOT as CopyMemory::SLOT_BITS;
         port.request.length   = 0;
         port.valid            = 1;
         clk.next();
@@ -91,11 +91,36 @@ module MemoryErrorsTest {
         axi.rresp             = 0 as B::resp_t;
         for beat in 0..9 {
             axi.rlast = beat == 8;
+            // A fault on the last beat cannot erase the earlier length violation.
+            axi.ruser = if axi.rlast ? 1 : 0;
+            axi.rresp = (if axi.rlast ? 2 : 0) as B::resp_t;
             $assert(axi.rready, "EXCESS_BEATS_DRAIN");
             clk.next();
         }
         axi.rvalid = 0;
         clk.next(2);
-        $assert(port.returned && port.receipt.protocol_error && !port.receipt.orphan, "OVERRUN_STAYS_WITH_OWNER");
+        $assert(port.returned && port.receipt.protocol_error && port.receipt.failed && port.receipt.page_fault
+            && !port.receipt.orphan && port.receipt.tag.slot == CopyMemory::CONTROL_SLOT, "OVERRUN_STAYS_WITH_OWNER");
+        port.accepted = 1;
+        clk.next();
+        port.accepted = 0;
+        // A nonexclusive store must reject EXOKAY even when the BID is owned.
+        port.request.tag.slot = 1;
+        port.request.write = 1;
+        port.valid = 1;
+        $assert(port.ready, "STORE_ACCEPTED");
+        clk.next();
+        port.valid = 0;
+        $assert(axi.awvalid && axi.wvalid && axi.wlast, "STORE_ISSUED");
+        axi.bid = axi.awid;
+        clk.next();
+        axi.bvalid = 1;
+        axi.bresp = 1 as B::resp_t;
+        $assert(axi.bready, "STORE_RESPONSE_ACCEPTED");
+        clk.next();
+        axi.bvalid = 0;
+        clk.next(2);
+        $assert(port.returned && port.receipt.protocol_error && port.receipt.failed && !port.receipt.page_fault
+            && !port.receipt.orphan && port.receipt.tag.slot == 1, "NONEXCLUSIVE_STORE_EXOKAY");
     }
 }

@@ -1,0 +1,96 @@
+"""Prove retained data, row and credit ownership for the qualified burst window."""
+import argparse
+from pathlib import Path
+
+from induction import TOP, check_queries, open_snapshot, transition
+
+
+ENGINE = 'dma.commands.execution.'
+WINDOW = ENGINE + 'copy.'
+
+
+def net(state, key):
+    return f'(|{TOP}_n {WINDOW}{key}| {state})'
+
+
+def bit(state, key, index):
+    return f'(= ((_ extract {index} {index}) {net(state, key)}) #b1)'
+
+
+def claims(state, channels, slots):
+    def wire(key):
+        return net(state, key)
+
+    valid = f'(or {wire("prepared")} {wire("loading")})'
+    slot_extend = slots - (slots-1).bit_length()
+    writable = f'(bvlshr {wire("writable")} ((_ zero_extend {slot_extend}) {wire("prepared_slot")}))'
+    invariants = {
+        'owner-range': f'(bvule {wire("selected")} (_ bv{channels-1} 3))',
+        'exclusive': f'(not (and {wire("prepared")} {wire("loading")}))',
+        'cache-owner': f'(=> {valid} (= {wire("cache_owner")} {wire("selected")}))',
+        'copy-cache': f'(=> {valid} (not {wire("fill")}))',
+        'write-row': f'(=> {valid} (= ((_ extract 0 0) {writable}) #b1))',
+    }
+    for channel in range(channels):
+        inactive = f'(not {bit(state, "active", channel)})'
+        for signal in ('all_free', 'drained'):
+            invariants[f'{signal}-{channel}'] = f'(=> {inactive} {bit(state, signal, channel)})'
+    return invariants
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('snapshot', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--jobs', type=int, default=1)
+    args = parser.parse_args()
+    snapshot, output, config = open_snapshot(args)
+    channels, slots = config['channels'], config['slots']
+    state = [WINDOW + key for key in ('active', 'debt', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
+    state.extend(ENGINE + key for key in ('owner', 'descriptor'))
+    observed = [WINDOW + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done', 'writable')]
+    widths = transition(snapshot, output, 'core_clk', state, observed)
+    if widths[WINDOW+'states'] != 3*channels*slots or widths[WINDOW+'selected'] != 3 or slots != 8:
+        raise ValueError('Unreviewed burst-row encoding')
+
+    prior, after = (claims(t, channels, slots) for t in ('a', 'b'))
+    step = f'(|{TOP}_t| a b)'
+    structural = [prior[k] for k in ('owner-range', 'exclusive', 'cache-owner', 'copy-cache', 'write-row')]
+    queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]
+    for key in ('owner-range', 'exclusive', 'cache-owner', 'copy-cache'):
+        queries.append((key, [step, *structural, f'(not {after[key]})'], 'unsat'))
+    for channel in range(channels):
+        chosen = f'(= {net("a", "selected")} (_ bv{channel} 3))'
+        no_send = f'(=> {bit("a", "done", channel)} (not (and {net("a", "sending")} {chosen})))'
+        queries.append((f'done-excludes-send-{channel}', [*structural, f'(not {no_send})'], 'unsat'))
+
+        def free_row(st, slot):
+            # Slang lays out the packed vector with row zero at the high end.
+            low = 3*(channels*slots-1-channel*slots-slot)
+            return f'(= ((_ extract {low+2} {low}) {net(st, "states")}) #b000)'
+
+        rows = ' '.join(free_row('a', slot) for slot in range(slots))
+        queries.append((f'row-layout-{channel}', [f'(distinct {bit("a", "all_free", channel)} (and {rows}))'], 'unsat'))
+        for slot in range(slots):
+            selection = [f'(= {net("b", "selected")} (_ bv{channel} 3))',
+                         f'(= {net("b", "prepared_slot")} (_ bv{slot} 3))']
+            queries.append((f'cached-row-{channel}-{slot}',
+                            [step, *structural, *selection, f'(not {after["write-row"]})'], 'unsat'))
+            # Split acquisition and stuttering by the previous active bit.
+            # A stronger proof of each row avoids assuming its siblings are free.
+            for active in (False, True):
+                was_active = f'(= {bit("a", "active", channel)} {str(active).lower()})'
+                terms = [step, no_send, was_active, f'(not {bit("b", "active", channel)})',
+                         f'(not {free_row("b", slot)})']
+                if not active:
+                    terms.append(free_row('a', slot))
+                queries.append((f'inactive-row-{channel}-{slot}-{int(active)}', terms, 'unsat'))
+        key = f'drained-{channel}'
+        queries.append((key, [step, no_send, prior[key], f'(not {after[key]})'], 'unsat'))
+    for key, witness in [('prepared-data', net('a', 'prepared')), ('retiring-owner', bit('a', 'done', 0))]:
+        queries.append((key, [*prior.values(), witness], 'sat'))
+    check_queries(snapshot, output, queries, args.jobs)
+
+
+if __name__ == '__main__':
+    main()

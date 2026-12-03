@@ -122,13 +122,14 @@ class pdma_reset_reordered_b_test extends pdma_base_test;
         super.build_phase(phase); platform.memory_outstanding=8;
         expected_cases=2;
     endfunction
+    protected virtual function pdma_task old_command(); return single_burst_copy(); endfunction
     virtual task run_scenario();
         pdma_task_flow old=env.device.task_flow(0);
         int peer_id=platform.channel_count>1 ? 1 : 0;
         pdma_task_flow peer=env.device.task_flow(peer_id);
         bit independent=peer_id!=0 && `PDMA_WRITE_OUTSTANDING>1;
         uvm_reg_data_t busy;
-        old.open(single_burst_copy()); platform.hold_write=1; old.submit();
+        old.open(old_command()); platform.hold_write=1; old.submit();
         wait(platform.held.size()==1);
         platform.hold_write=0;
         old.channel.request_reset();
@@ -143,6 +144,27 @@ class pdma_reset_reordered_b_test extends pdma_base_test;
             peer.open(single_burst_copy()); peer.submit(); peer.expect_fence();
         end
         peer.close(); cases++;
+    endtask
+endclass
+
+// A peer ordinary B may bypass a resetting channel's outstanding Atomic R/B.
+class pdma_atomic_reset_peer_copy_test extends pdma_reset_reordered_b_test;
+    `uvm_component_utils(pdma_atomic_reset_peer_copy_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    protected virtual function pdma_task old_command();
+        pdma_atomic_task job=new;
+        job.select_width(`PDMA_ATOMIC64,0); job.operation=ATOMICCOMMAND_OPERATION_EXCHANGE;
+        job.initial_word=0; job.value=1; job.expected_word=1;
+        return job;
+    endfunction
+    virtual task run_scenario();
+        if(`PDMA_ATOMIC64 || `PDMA_ATOMIC32) super.run_scenario();
+        else begin
+            pdma_task_flow old=env.device.task_flow();
+            expected_cases=1;
+            old.open(old_command()); old.job.expect_payload_unchanged=1; old.submit();
+            old.expect_error(EVENT_CODE_UNSUPPORTED); old.channel.reset(); old.close(); cases++;
+        end
     endtask
 endclass
 

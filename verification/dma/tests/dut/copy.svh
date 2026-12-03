@@ -49,3 +49,47 @@ class pdma_last_lane_copy_test extends pdma_base_test;
         end
     endtask
 endclass
+
+// Disable while the payload R is outstanding. Returning the bytes may fill a
+// local row, but must not issue the corresponding write until software enables
+// this channel again. Reset can instead discard the retained work.
+class pdma_copy_enable_stall_test extends pdma_base_test;
+    `uvm_component_utils(pdma_copy_enable_stall_test)
+    protected bit reset_disabled;
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        pdma_task job=single_burst_copy();
+        pdma_read_witness first=new;
+        svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
+        Switch enable_reg=flow_.channel.registers.control_block.config_block.enable_reg;
+        uvm_reg_data_t value;
+        flow_.open(job);
+        first.address=job.source_address;
+        uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(monitor_,first);
+        platform.hold_read_begin=job.source_address; platform.hold_read_end=job.source_address+job.length;
+        flow_.submit();
+        wait(platform.held.size()==1);
+        flow_.channel.write_reg(enable_reg,0);
+        platform.hold_read_end=0; platform.held[0].suspend_response=0;
+        wait(first.observed);
+        repeat(4) begin
+            flow_.channel.read_reg(enable_reg,value);
+            if(value!==0 || job.read_fence(env.memory)!==0) `uvm_fatal("DISABLED_COPY","Copy completed while disabled")
+            foreach(job.initial_data[i])
+                if(env.memory.read_byte(job.dest_address+i)!==job.initial_data[i])
+                    `uvm_fatal("DISABLED_COPY","Payload was written while disabled")
+        end
+        uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,first);
+        if(reset_disabled) begin
+            flow_.channel.request_reset(); flow_.cancel();
+            flow_.open(single_burst_copy()); flow_.submit();
+        end else flow_.channel.write_reg(enable_reg,1<<enable_reg.enabled_field.get_lsb_pos());
+        flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+endclass
+
+class pdma_copy_disabled_reset_test extends pdma_copy_enable_stall_test;
+    `uvm_component_utils(pdma_copy_disabled_reset_test)
+    function new(string name,uvm_component parent); super.new(name,parent); reset_disabled=1; endfunction
+endclass

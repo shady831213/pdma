@@ -66,5 +66,39 @@ module ReceiptPriorityTest {
         $assert(port.returned && port.receipt.tag.slot == 3 && port.receipt.data == 3, "THIRD_READ");
         clk.next();
         $assert(!port.returned, "NO_EXTRA_RECEIPT");
+
+        // The output holds an ordinary read while the only other contender
+        // is a completed write. The B is accepted independently of core credit.
+        port.accepted = 0;
+        port.valid = 1;
+        port.request.write = 0;
+        port.request.tag.slot = 1;
+        $assert(port.ready, "READ_BEFORE_STALLED_B");
+        clk.next();
+        port.request.write = 1;
+        port.request.tag.slot = 2;
+        $assert(port.ready, "WRITE_BEFORE_STALLED_B");
+        clk.next();
+        port.valid = 0;
+        clk.next(2);
+        axi.rvalid = 1;
+        axi.rdata = 5;
+        $assert(axi.rready, "ORDINARY_READ_COMPLETES_FIRST");
+        clk.next();
+        axi.rvalid = 0;
+        clk.next();
+        axi.bvalid = 1;
+        $assert(axi.bready, "SOLE_WRITE_CONTENDER_ACCEPTS_B");
+        clk.next();
+        axi.bvalid = 0;
+        for cycle in 0..4 {
+            $assert(port.returned && port.receipt.tag.slot == 1 && port.receipt.data == 5, "B_CANNOT_REPLACE_HELD_R");
+            clk.next();
+        }
+        port.accepted = 1;
+        clk.next();
+        $assert(port.returned && port.receipt.tag.slot == 2 && !port.receipt.failed, "SOLE_WRITE_USES_RETURNED_CREDIT");
+        clk.next();
+        $assert(!port.returned, "SOLE_WRITE_RETIRES_ONCE");
     }
 }

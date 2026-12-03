@@ -38,7 +38,9 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
     pdma_axi_activity #(.ID_BITS(`PDMA_ID_BITS)) activity(
         .clk(control.bus_clk),.rst_n(control.bus_rst_n),
         .ar(memory.arvalid && memory.arready),.arid(memory.arid),
-        .aw(memory.awvalid && memory.awready),.awid(memory.awid),.atomic_read(control.awatop[5]),
+        .aw(memory.awvalid && memory.awready),.awid(memory.awid),.atop(control.awatop),
+        .awlen(memory.awlen),.awsize(memory.awsize),.awburst(memory.awburst),.awaddr_low(memory.awaddr[3:0]),
+        .rresp(memory.rresp),.bresp(memory.bresp),
         .r(memory.rvalid && memory.rready),.rid(memory.rid),.rlast(memory.rlast),
         .b(memory.bvalid && memory.bready),.bid(memory.bid)
     );

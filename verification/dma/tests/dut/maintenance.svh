@@ -231,3 +231,72 @@ class pdma_context_running_abort_test extends pdma_base_test;
         flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass
+
+// The Wait keeps a published SG command below the producer frontier but out
+// of execution. Abort must consume it and its Fence without reading the lists.
+class pdma_unstarted_sg_abort_test extends pdma_maintenance_test;
+    `uvm_component_utils(pdma_unstarted_sg_abort_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_task_flow blocked=env.device.task_flow(), pending=env.device.task_flow();
+        pdma_wait_task dep=dependency();
+        pdma_sg_task copy=new;
+        dep.fence_context=dep.source_context;
+        copy.list_context=dep.source_context; copy.fence_context=dep.source_context;
+        copy.expect_payload_unchanged=1;
+        blocked.open(dep); blocked.submit(); await_head(blocked);
+        pending.open(copy); pending.submit();
+        inject(0,0,copy.tables[0].address+copy.START*SEGMENT_SIZE);
+        env.control.request_maintenance(1,copy.list_context,1);
+        env.control.expect_maintenance(Status_Success,0,platform.poll_limit);
+        if(platform.injected!=0) `uvm_fatal("ABORT_SG_FETCH","Discarded command read its source list")
+        blocked.confirm_discard(); pending.confirm_discard(); blocked.close(); pending.close();
+        platform.fault_enabled=0;
+        pending.open(settings()); pending.submit(); pending.expect_fence(); pending.close();
+        cases++;
+    endtask
+endclass
+
+// An already issued Wait operand can return PageFault during channel reset.
+// The outstanding read delays reset completion, but cannot leave the next
+// admission parked or allow the original successor Fence to execute.
+class pdma_wait_reset_fault_return_test extends pdma_maintenance_test;
+    `uvm_component_utils(pdma_wait_reset_fault_return_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        pdma_wait_task job=dependency();
+        uvm_reg_data_t busy;
+        flow_.open(job); inject(0,1,job.source_address);
+        platform.hold_read_begin=job.source_address; platform.hold_read_end=job.source_address+job.width;
+        flow_.submit(); wait(platform.held.size()==1);
+        flow_.channel.request_reset();
+        flow_.channel.read_reg(flow_.channel.admin.reset_reg,busy);
+        if(!busy[flow_.channel.admin.reset_reg.request_field.get_lsb_pos()] || job.read_fence(env.memory)!==0)
+            `uvm_fatal("WAIT_RESET","An outstanding operand did not hold reset and the successor")
+        platform.hold_read_end=0; platform.held[0].suspend_response=0;
+        flow_.cancel();
+        if(!platform.injected) `uvm_fatal("WAIT_RESET","The retiring operand did not receive the injected fault")
+        platform.fault_enabled=0;
+        flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+endclass
+
+// An ordinary Wait can read the maximum counter value. With a zero comparison
+// operand it must obey the Wait relation even though a Semaphore Signal at
+// that value would report overflow.
+class pdma_wait_maximum_value_test extends pdma_maintenance_test;
+    `uvm_component_utils(pdma_wait_maximum_value_test)
+    function new(string name,uvm_component parent); super.new(name,parent); expected_cases=2; endfunction
+    virtual task run_scenario();
+        for(int wide=0;wide<=1;wide++) begin
+            pdma_task_flow flow_=env.device.task_flow();
+            pdma_wait_task job=dependency();
+            job.width=wide ? 8 : 4;
+            job.comparison=WAITCOMMAND_COMPARISON_NOTEQUAL;
+            job.target_value=0;
+            flow_.open(job); job.store(env.memory,'1);
+            flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+        end
+    endtask
+endclass

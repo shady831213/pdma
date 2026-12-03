@@ -37,11 +37,15 @@ class pdma_memory_response extends svt_axi_slave_base_sequence;
 `endif
             }) `uvm_fatal("MEMORY_RANDOMIZE","Cannot generate a legal memory response")
             response.suspend_response=0;
+            if(behavior.hold_write && (response.xact_type==svt_axi_transaction::WRITE
+`ifdef SVT_ACE5_ENABLE
+                || response.xact_type==svt_axi_transaction::ATOMIC
+`endif
+            )) begin
+                response.suspend_response=1;
+                behavior.held.push_back(response);
+            end
             if(response.xact_type==svt_axi_transaction::WRITE) begin
-                if(behavior.hold_write) begin
-                    response.suspend_response=1;
-                    behavior.held.push_back(response);
-                end
                 put_write_transaction_data_to_mem(response);
 `ifdef SVT_ACE5_ENABLE
             end else if(response.xact_type==svt_axi_transaction::ATOMIC) begin

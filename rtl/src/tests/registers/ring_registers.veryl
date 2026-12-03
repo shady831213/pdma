@@ -115,6 +115,20 @@ module RingRegistersTest {
         $assert(event_result.status == common_cell::RegisterBus::ACCESS_ERROR, "EVENT_PRODUCER_READ_ONLY");
         clk.next();
         $assert(events.producer == 2, "READ_ONLY_UNCHANGED");
+        commit  = 0;
+        consume = 1;
+        publish = 1;
+        blocked = 1;
+        clk.next();
+        $assert(command.consumer == 2 && events.producer == 2, "BLOCKED_CURSORS");
+        blocked = 0;
+        clk.next(3);
+        // One command remained; three free event slots remained. Hold both
+        // requests through another edge at their respective limits.
+        $assert(!consume_ready && !publish_ready, "EMPTY_COMMAND_FULL_EVENT");
+        clk.next();
+        $assert(command.consumer == command.producer && command.consumer == 3, "NO_COMMAND_UNDERFLOW");
+        $assert(events.producer - events.consumer == events.capacity && events.producer == 5, "NO_EVENT_OVERFLOW");
         clear = 1;
         clk.next();
         $assert(command.producer == 0 && command.consumer == 0 && events.capacity == 0, "CLEANUP_CLEARS_RING_STATE");

@@ -76,6 +76,10 @@ launch() {
     local test_name=$1 seed=$2 directory=$3 diagnostic=$4 mutation=$5
     set -- "+clock_mode=$clock_mode"
     if ((tail-head >= jobs)); then collect; fi
+    case "$test_name" in
+        pdma_multichannel_copy_test|pdma_reset_reordered_b_test|pdma_fetch_pressure_test) set -- "$@" +PDMA_AXI_ACTIVITY ;;
+        pdma_atomic_word_test|pdma_atomic_return_error_test|pdma_atomic_split_status_test) set -- "$@" +PDMA_AXI_ATOMIC ;;
+    esac
     if [[ -n $mutation ]]; then set -- "$@" "+checker_mutation=$mutation"; fi
     bash "$root/verification/dma/flow/run.sh" "$build" "$directory" "$test_name" "$seed" "$@" \
         > "$run/case-$tail.log" 2>&1 &

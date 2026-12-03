@@ -1,0 +1,65 @@
+// A cancelled buffer load must never turn into an accepted payload write.
+// Exercise both the RAM read latency and the following held write offer.
+#[test(cancel_retained_copy_data)]
+module WindowCancelTest {
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst memory: CopyMemoryPort;
+    var start: logic;
+    var cancel: logic;
+    var clear: logic;
+    var done: logic;
+    var drained: logic;
+    var slot: CopyMemory::Tag;
+    inst dut: CopyWindow (
+        clk, rst_n: rst, selected: 0, selected_valid: 1, start, cancel, clear, resume: 0,
+        source: 64'h1000, destination: 64'h2000, length: 64, source_context: 0, destination_context: 0,
+        done, drained, parked: _, error_code: _, error_prefix: _, error_ready: _, protocol_error: _, memory,
+    );
+    initial {
+        for delay in 0..2 {
+            start = 0; cancel = 0; clear = 0;
+            memory.ready = 1; memory.returned = 0; memory.receipt = '0;
+            rst.assert(); clk.next(3);
+            for trial in 0..2 {
+                start = 1; clk.next(); start = 0;
+                for timeout in 0..8 {
+                    if memory.valid { break; }
+                    clk.next();
+                }
+                $assert(memory.valid && !memory.request.write && memory.request.address == 'h1000, "FRESH_PAYLOAD_READ");
+                slot = memory.request.tag; clk.next();
+                memory.returned = 1; memory.receipt.tag = slot;
+                memory.receipt.data = if trial == 0 ? 'h1234 : 'h5678;
+                memory.ready = 0;
+                $assert(memory.accepted && memory.valid && memory.request.write, "FORWARDING_LACKS_CREDIT");
+                clk.next(); memory.returned = 0;
+                // The row now owns the data in RAM. The next edge starts its load.
+                $assert(!memory.valid && drained, "NO_WRITE_BEFORE_RAM_LOAD");
+                clk.next();
+                if delay == 1 || trial == 1 {
+                    clk.next();
+                    $assert(memory.valid && memory.request.write && memory.request.data == memory.receipt.data,
+                        "RAM_SUPPLIES_THIS_COMMAND");
+                }
+                memory.ready = 1;
+                if trial == 0 {
+                    cancel = 1;
+                    for hold in 0..3 {
+                        $assert(!memory.valid && drained && !done, "CANCELLED_WRITE_CANNOT_TAKE_CREDIT");
+                        clk.next();
+                    }
+                    clear = 1; clk.next(); clear = 0; cancel = 0;
+                    $assert(!memory.valid && drained && !done, "OLD_DATA_DISCARDED");
+                } else {
+                    $assert(memory.valid && memory.request.tag == slot && memory.request.address == 'h2000,
+                        "REPLACEMENT_WRITE");
+                    clk.next(); memory.returned = 1;
+                    $assert(memory.accepted && !drained, "REPLACEMENT_DEBT"); clk.next(); memory.returned = 0;
+                    $assert(done && drained && !memory.valid, "ONLY_REPLACEMENT_RETIRES");
+                }
+            }
+        }
+        $finish();
+    }
+}

@@ -26,6 +26,68 @@ class pdma_register_beat extends svt_axi_master_base_sequence;
     endtask
 endclass
 
+// Keep several independent requests live on each AXI-Lite direction. Use
+// distinct sequence objects so RAL's per-register lock cannot serialize them.
+class pdma_register_queue_test extends pdma_base_test;
+    `uvm_component_utils(pdma_register_queue_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        platform.register_outstanding=8;
+        clocks.select_mode("target"); clocks.jitter='{0,0,0};
+        clocks.period_ns[1]=8*clocks.period_ns[0];
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        pdma_channel ch=flow_.channel;
+        svt_axi_vif bus;
+        bit done,aw_stall,w_stall,ar_stall;
+        uvm_reg mask=ch.registers.control_block.irq_block.mask_reg;
+        uvm_reg capacity=ch.registers.command_block.capacity_reg;
+        uvm_reg_data_t readback;
+        if(!uvm_config_db#(svt_axi_vif)::get(this,"env.host_bus","vif",bus))
+            `uvm_fatal("MMIO_QUEUE","Missing host bus")
+        fork
+            begin
+                for(int i=0;i<8;i++) begin
+                    automatic bit wr=bit'(i);
+                    fork begin
+                        pdma_register_beat beat=new;
+                        bit [63:0] lane_mask=pdma_configuration::REGISTER_WORD_BYTES==8 && mask.get_address()%8==4 ?
+                            64'h1_00000000 : 1;
+                        beat.writing=wr; beat.address=wr ? mask.get_address() : capacity.get_address();
+                        beat.strobes=lane_mask==1 ? 'h0f : 'hf0; beat.data=lane_mask;
+                        beat.start(env.host_bus.master[0].sequencer);
+                        if(wr) begin
+                            if(beat.result.bresp!==svt_axi_transaction::OKAY)
+                                `uvm_fatal("MMIO_QUEUE","Queued register write failed")
+                        end else begin
+                            bit upper=pdma_configuration::REGISTER_WORD_BYTES==8 && beat.address%8==4;
+                            if(beat.result.rresp[0]!==svt_axi_transaction::OKAY ||
+                               (beat.result.data[0]>>(upper ? 32 : 0))!==platform.command_capacity)
+                                `uvm_fatal("MMIO_QUEUE","Queued read lost the configured ring capacity")
+                        end
+                    end join_none
+                end
+                wait fork;
+                done=1;
+            end
+            while(!done) begin
+                @(posedge bus.common_aclk);
+                aw_stall |= bus.master_if[0].awvalid && !bus.master_if[0].awready;
+                w_stall |= bus.master_if[0].wvalid && !bus.master_if[0].wready;
+                ar_stall |= bus.master_if[0].arvalid && !bus.master_if[0].arready;
+            end
+        join
+        if(!(aw_stall && w_stall && ar_stall))
+            `uvm_fatal("MMIO_QUEUE","Expected address and data backpressure on both directions")
+        ch.read_reg(mask,readback);
+        if(readback!==1) `uvm_fatal("MMIO_QUEUE","Queued writes failed readback")
+        ch.write_reg(mask,0);
+        flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+    endtask
+endclass
+
 // A read can be accepted while an earlier write is crossing to the core.
 class pdma_register_overlap_test extends pdma_base_test;
     `uvm_component_utils(pdma_register_overlap_test)
@@ -106,6 +168,15 @@ class pdma_register_strobes_test extends pdma_register_bus_test;
         // Legal AXI strobes that do not cover one complete PDMA word.
         for(int lane=0;lane<BUS_BYTES;lane++)
             access(1,address,~original,1<<lane,svt_axi_transaction::SLVERR);
+        // Alternating lanes are legal on AXI-Lite. Neither mask supplies a
+        // whole register word, even when the access spans two 32-bit words.
+        for(int parity=0;parity<2;parity++) begin
+            bit [7:0] alternate='0;
+            for(int lane=parity;lane<BUS_BYTES;lane+=2) alternate[lane]=1;
+            access(1,address,~original,alternate,svt_axi_transaction::SLVERR);
+            channel.read_reg(base,observed);
+            if(observed!==original) `uvm_fatal("MMIO_STROBE","Alternating lanes changed the command base")
+        end
         for(int offset=1;offset<4;offset++) begin
             // Only assert AXI lanes at or above the unaligned start address.
             bit [7:0] strobes=((1<<BUS_BYTES)-1) & ~((1<<offset)-1);

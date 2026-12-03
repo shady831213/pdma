@@ -168,3 +168,146 @@ class pdma_semaphore_dependency_test extends pdma_base_test;
         uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,probe);
     endtask
 endclass
+
+// A resetting owner still owns its old-value reservation. A peer can consume
+// its descriptor while the first R/B are held; each command must retire once.
+class pdma_atomic_reset_overlap_test extends pdma_base_test;
+    `uvm_component_utils(pdma_atomic_reset_overlap_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase); platform.memory_outstanding=8;
+    endfunction
+    local function pdma_atomic_task exchange();
+        pdma_atomic_task job=new;
+        job.select_width(`PDMA_ATOMIC64,0); job.operation=ATOMICCOMMAND_OPERATION_EXCHANGE;
+        job.initial_word=0; job.value=$urandom_range(255,1); job.expected_word=job.value;
+        return job;
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow old=env.device.task_flow(), peer=env.device.task_flow(platform.channel_count-1);
+        pdma_atomic_task first=exchange(), second=exchange();
+        uvm_reg_data_t busy, consumer;
+        old.open(first);
+        if(!first.supported()) begin
+            old.submit(); old.expect_error(EVENT_CODE_UNSUPPORTED);
+            old.channel.reset(); old.close();
+        end else begin
+            platform.hold_write=1; old.submit();
+            wait(platform.held.size()==1);
+            platform.hold_write=0;
+            old.channel.request_reset();
+            if(platform.channel_count>1) begin
+                peer.open(second); peer.submit();
+                // Read through MMIO until the peer has admitted its descriptor.
+                // A future endpoint may have enough storage to finish it here.
+                repeat(platform.poll_limit) begin
+                    peer.channel.read_reg(peer.channel.registers.command_block.consumer_reg,consumer);
+                    if(consumer!=0) break;
+                end
+                if(consumer==0) `uvm_fatal("ATOMIC_OVERLAP","Peer did not consume its descriptor during owner reset")
+            end
+            old.channel.read_reg(old.channel.admin.reset_reg,busy);
+            if(busy!==1 || first.read_fence(env.memory)!==0)
+                `uvm_fatal("ATOMIC_DRAIN","Owner reset or Fence retired before its atomic returns")
+            platform.held[0].suspend_response=0; platform.held.delete();
+            old.cancel();
+            if(platform.channel_count==1) begin peer.open(second); peer.submit(); end
+            peer.expect_fence(); peer.close();
+        end
+        cases++;
+    endtask
+endclass
+
+// A Signal must retry from the value returned by a failed comparison.
+// Replacing the counter at the first load creates overflow only on the retry.
+class pdma_semaphore_overflow_retry_test extends pdma_base_test;
+    `uvm_component_utils(pdma_semaphore_overflow_retry_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
+        for(int width=0;width<2;width++) begin
+            pdma_atomic_task job=new;
+            pdma_read_witness load_word=new;
+            job.select_width(width!=0,0);
+            job.initial_word=1; job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE;
+            job.operation=SEMAPHORECOMMAND_OPERATION_SIGNAL;
+            flow_.open(job);
+            if(job.supported()) begin
+                load_word.address=job.dest_address;
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(monitor_,load_word);
+                fork
+                    flow_.submit();
+                    begin
+                        wait(load_word.observed);
+                        for(int i=0;i<job.length;i++) env.memory.write_byte(job.dest_address+i,8'hff);
+                    end
+                join
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,load_word);
+                flow_.expect_error(EVENT_CODE_ARITHMETICOVERFLOW);
+                for(int i=0;i<job.length;i++) if(env.memory.read_byte(job.dest_address+i)!==8'hff)
+                    `uvm_fatal("SEMAPHORE_RETRY","Failed comparison lost the concurrent counter update")
+            end else begin
+                job.expect_payload_unchanged=1;
+                flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
+            end
+            flow_.channel.reset(); flow_.close();
+            // The same maximum value is a legal Wait input.
+            job=new; job.select_width(width!=0,0);
+            job.initial_word='1; job.expected_word=job.initial_word-1;
+            job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE; job.operation=SEMAPHORECOMMAND_OPERATION_WAIT;
+            flow_.open(job); flow_.submit();
+            if(job.supported()) flow_.expect_fence();
+            else begin flow_.expect_error(EVENT_CODE_UNSUPPORTED); flow_.channel.reset(); end
+            flow_.close();
+        end
+        cases++;
+    endtask
+endclass
+
+// The successful load is an accepted bus obligation. Disabling the channel
+// must retain its value while preventing the conditional update from issuing.
+class pdma_semaphore_disable_update_test extends pdma_base_test;
+    `uvm_component_utils(pdma_semaphore_disable_update_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
+        Switch enable_reg=flow_.channel.registers.control_block.config_block.enable_reg;
+        expected_cases=2;
+        for(int width=0;width<2;width++) begin
+            pdma_atomic_task job=new;
+            pdma_read_witness load_word=new;
+            uvm_reg_data_t enabled;
+            job.select_width(width!=0,0);
+            job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE;
+            job.operation=SEMAPHORECOMMAND_OPERATION_SIGNAL;
+            job.initial_word=$urandom_range('h7fff_ffff); job.expected_word=job.initial_word+1;
+            if(!job.supported()) job.expect_payload_unchanged=1;
+            flow_.open(job);
+            if(job.supported()) begin
+                load_word.address=job.dest_address;
+                platform.hold_read_begin=job.dest_address; platform.hold_read_end=job.dest_address+job.length;
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(monitor_,load_word);
+                flow_.submit(); wait(platform.held.size()==1);
+                flow_.channel.write_reg(enable_reg,0);
+                platform.hold_read_end=0; platform.held[0].suspend_response=0;
+                wait(load_word.observed);
+                repeat(4) begin
+                    flow_.channel.read_reg(enable_reg,enabled);
+                    if(enabled!==0 || job.read_fence(env.memory)!==0)
+                        `uvm_fatal("SEM_DISABLED","Disabled Semaphore or its successor Fence completed")
+                    foreach(job.initial_data[i]) if(env.memory.read_byte(job.dest_address+i)!==job.initial_data[i])
+                        `uvm_fatal("SEM_DISABLED","Conditional update wrote the disabled counter")
+                end
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,load_word);
+                platform.held.delete();
+                flow_.channel.write_reg(enable_reg,1<<enable_reg.enabled_field.get_lsb_pos());
+                flow_.expect_fence();
+            end else begin
+                flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED); flow_.channel.reset();
+            end
+            flow_.close(); cases++;
+        end
+    endtask
+endclass

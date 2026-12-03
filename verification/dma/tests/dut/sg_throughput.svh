@@ -2,13 +2,19 @@
 // address discontinuity to walking the lists. A gap inside either span fails.
 class pdma_sg_performance extends pdma_performance;
     pdma_sg_task sg;
-    int unsigned transitions[2], descriptor_starts, list_bytes[2][3];
+    int unsigned transitions[2], descriptor_starts, list_bytes[2][3], boundary_bytes[2][3];
+    realtime first_boundary_ar, last_boundary_ar, first_payload_after;
+    bit reading_second_span;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     protected virtual function bit starts_next_span(bit writing,svt_axi_transaction item);
         if(beats[writing]*pdma_configuration::MEMORY_BEAT_BYTES!=sg.first_length(writing)) return 0;
         if(item.addr!=sg.address_at(writing,sg.first_length(writing)))
             `uvm_fatal("SG_SPAN_ADDRESS","Next span did not begin at its declared address")
         transitions[writing]++;
+        if(!writing) begin
+            reading_second_span=1;
+            first_payload_after=$realtime;
+        end
         return 1;
     endfunction
     virtual function void read_address(svt_axi_transaction item);
@@ -19,8 +25,16 @@ class pdma_sg_performance extends pdma_performance;
             // The fixture places the selected first, empty and final entries
             // consecutively, starting after one unused prefix entry.
             longint unsigned base=sg.tables[side].address+SEGMENT_SIZE;
-            if(item.addr>=base && item.addr<base+3*SEGMENT_SIZE)
-                list_bytes[side][(item.addr-base)/SEGMENT_SIZE]+=item.burst_length*(1<<int'(item.burst_size));
+            if(item.addr>=base && item.addr<base+3*SEGMENT_SIZE) begin
+                int entry=(item.addr-base)/SEGMENT_SIZE;
+                int bytes=item.burst_length*(1<<int'(item.burst_size));
+                list_bytes[side][entry]+=bytes;
+                if(beats[0]!=0 && !reading_second_span) begin
+                    boundary_bytes[side][entry]+=bytes;
+                    if(first_boundary_ar==0) first_boundary_ar=$realtime;
+                    last_boundary_ar=$realtime;
+                end
+            end
         end
     endfunction
     function void check_walk();
@@ -30,7 +44,16 @@ class pdma_sg_performance extends pdma_performance;
         // streams them again. Repeating either walk per burst is a regression.
         foreach(list_bytes[s,e]) if(list_bytes[s][e]!=2*SEGMENT_SIZE)
             `uvm_fatal("SG_LIST_TRAFFIC",$sformatf("side=%0d entry=%0d bytes=%0d",s,e,list_bytes[s][e]))
-        `uvm_info("SG_SPAN_GAP",$sformatf("read_cycles=%0d write_cycles=%0d",span_idle[0],span_idle[1]),UVM_NONE)
+        foreach(boundary_bytes[s,e]) if(boundary_bytes[s][e]!=(e==0 ? 0 : SEGMENT_SIZE))
+            `uvm_fatal("SG_BOUNDARY_TRAFFIC",$sformatf("side=%0d entry=%0d bytes=%0d",s,e,boundary_bytes[s][e]))
+        begin
+            int unsigned limit;
+            if($value$plusargs("PDMA_SG_SPAN_BUDGET=%d",limit) &&
+                (span_idle[0]>limit || span_idle[1]>limit))
+                `uvm_fatal("SG_SPAN_LATENCY",$sformatf("R/W gaps %0d/%0d exceed %0d bus cycles",span_idle[0],span_idle[1],limit))
+        end
+        `uvm_info("SG_SPAN_GAP",$sformatf("read_cycles=%0d write_cycles=%0d first_to_last_metadata_AR=%0.0f last_AR_to_next_payload_R=%0.0f",
+            span_idle[0],span_idle[1],(last_boundary_ar-first_boundary_ar)/period,(first_payload_after-last_boundary_ar)/period),UVM_NONE)
     endfunction
 endclass
 

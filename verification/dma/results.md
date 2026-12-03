@@ -1,5 +1,231 @@
 # Scenario-level verification checkpoints
 
+## AMBA VIP protocol subset
+
+### Expanded request and return coverage
+
+The two full profiles used the same RTL snapshots and scenario/seed pairs as
+the initial checkpoint. Both enabled Atomic32 and Atomic64. The memory VIP
+selected channel 0's engine ID (1) for its same-ID counters. The pin probe
+separately observed four outstanding Fetch reads of ID 0 in each profile's
+multichannel Copy at seed 19.
+
+| Channels | Passing runs | Register requirements | Memory requirements | Concurrency pin checks | Atomic return checks |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 269 | 28/28 | 52/52 | 4/4 | 16/16 |
+| 8 | 428 | 28/28 | 52/52 | 4/4 | 16/16 |
+
+Both full reports cover ordinary successful INCR bursts of lengths 1 through
+8 in each direction and all twelve port/direction/response combinations.
+The native interleaving diagnostic remained 0/4 in both. At seed 19 the
+eight-channel Copy saw three partially delivered RIDs, 82 RID switches after
+nonterminal beats and 92 RLAST overtakes. The earlier two-channel merge,
+when evaluated against the expanded gate, failed the same-AWID requirement
+and lacked the new Fetch and atomic pin evidence.
+
+On both full profiles the seven PDMA functional groups and their required
+instances retained closure. Comparison with the previous merges found no
+changed line, condition, branch, FSM or toggle bits across the DMA and reviewed
+port instances. Internal toggle remains informational. The existing reviewed
+dispositions for the other metrics still leave zero open points.
+
+The three-channel profile with 64-bit registers, 128-bit memory and both
+atomic widths passed 60 scenario/seed pairs. Its native report had 81 of
+82 required observations. A successful ordinary six-beat INCR read remained
+uncovered. The same executable ran four additional seeds each of random Copy
+and mixed linear/SG Copy. The combined 68 runs reached **28/28 register and
+54/54 memory requirements**, all four concurrency pin checks and all 16
+atomic return checks. A separate native report for `pdma_random_copy_test`,
+seed 251, attributes 12 samples to that six-beat read. The expanded wide
+population also hit three of the four diagnostic native interleaving bins.
+
+A separate two-channel, 32-bit memory profile with only Atomic64 enabled
+ran the word, return-error and split-status scenarios at seed 19. All seven
+applicable native atomic request shapes and nine atomic return requirements
+passed. The Swap error returned SLVERR on both R beats and on B. The split
+case returned two OKAY R beats and a SLVERR B. Removing the final R beat,
+marking the first one last, or changing the error BID in a copy of the
+captured trace each caused rejection. This profile was qualified for the
+atomic checks only.
+
+### Initial 40-bin checkpoint
+
+The previous two- and eight-channel full regressions each hit 38 of the 40
+selected port-specific VIP bins. Both misses were alternating AXI4-Lite write
+strobes. The updated register test issues both patterns, checks `SLVERR` for
+each, and reads the command base back after each access to confirm that both
+halves retain their original value. The same test exercises `0x5/0xa` on a
+32-bit port and `0x55/0xaa` on a 64-bit port.
+
+On the same 269 and 428 scenario/seed pairs, both full regressions reached
+**22/22 register bins and 18/18 memory bins**. All three required pin checks
+passed on each profile. The existing seven PDMA functional groups and the
+instance-specific code and assertion review passed again. A comparison of the
+native per-instance vectors found identical line, branch, condition, FSM and
+toggle hits to the preceding full regressions. All three simulation builds
+described here used testbench manifest
+`51a39d9238d338d3e3114b5390ae253bb555bfe7dfacb8ff272056f785df138d`.
+
+The three-channel profile with 64-bit registers and 128-bit memory also hit
+22/22 register bins and 18/18 memory bins in 33 passes across 14 scenarios.
+The first 18 passes left the maximum RVALID-to-RREADY delay unhit. Including
+the window reset and replay workloads exercised that delay on the same build.
+This is a supplemental protocol check for the wider ports.
+
+The independent memory-pin probe measured the following at seed 19. The first
+four measurements are from multichannel Copy. The final column is from a
+separate scenario that holds an old write response across channel reset and
+checks its peer can complete a Fence before that response returns.
+
+| Channels | Peak outstanding reads | Cross-ID RLAST overtakes | RID switches after nonterminal beats | Peak partially delivered RIDs | Cross-ID B overtakes during the reset scenario |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 8 | 29 | 14 | 2 | 2 |
+| 8 | 8 | 92 | 82 | 3 | 2 |
+
+The native interleaving-depth group remained **0/4** on all three profiles.
+In the two full reports, the separate timing diagnostics for intervals between transactions reached
+16/27 read and 29/45 write bins on AXI4-Lite, and 27/27 and 45/45 on the
+memory port. The report lists each missing interval. [Protocol coverage criteria](axi-coverage.md)
+
+### VIP sampling audit
+
+An instrumented replay of the eight-channel Copy scenario at seed 19 observed
+the existing memory VIP callback and reproduced the wire counts in the table.
+The first four read bursts completed with RID 0. The native depth counter
+at their ends was 0, −1, −2 and −3. Subsequent bursts of the same RID can
+subtract at their last beat without adding at their first beat. Across
+3,065 read-beat callbacks the observer recorded 960 wakeups of the shared
+read/write interleave event.
+The read flag was set at every wakeup and the counter ranged from −2,378
+to −2. The replay's native report again had zero hits in bins 1 through 4.
+For this VIP version the reported depth cannot qualify interleaving. Preserve
+the raw result and use the independent R-handshake witness.
+
+The native same-ID outstanding groups have a separate configuration dependency.
+Two eight-channel return-pressure runs used the same RTL, scenario and seed
+19, changing only the VIP's coverage ID selector between runs. Both passed
+with eight outstanding writes on the pins. Selecting the default ID 0 gave
+zero hits at same-AWID depth 8. Selecting channel 0's engine ID 1 gave three
+hits at depth 8. This identifies the missing observation as a monitor
+selection issue. These diagnostic builds are separate from the full regression
+databases.
+
+An AtomicSwap error replay checked the native atomic R-response cross against
+the pins. After accepting the Swap at ID 15, the DUT received a B handshake
+with SLVERR and an RLAST handshake with SLVERR at that ID. The scenario passed.
+The same run's VIP cross reported Swap × SLVERR for B but Swap × OKAY for R.
+In the inspected monitor the read response value used by this coverpoint is
+updated in the ordinary/coherent read path; the atomic crosses are sampled
+in write processing. Use the issued atomic operation and its actual R/B
+handshakes for return-status qualification.
+
+## Whole-DMA regression and reviewed holes
+
+All 135 DUT scenarios ran on each dual-width Atomic profile. The 269 and 428
+passing scenario/seed pairs include every pair from the 200- and 360-run
+baselines. Direct comparison of the native per-instance vectors found zero
+lost hits in line, condition, branch, FSM and toggle. The DMA gained 67 and
+101 raw condition hits, respectively. The eight-channel database also gained
+one condition in the request-crossing checker. The RTL report excludes that
+checker from DUT coverage.
+
+| Channels | Runs | Raw line | Raw condition | Raw branch | Raw FSM | Raw external toggle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 269 | 2,107/2,149 | 2,010/2,225 | 822/864 | 261/470 | 1,220/1,336 |
+| 8 | 428 | 3,487/3,565 | 3,549/3,905 | 1,477/1,554 | 1,005/1,838 | 1,280/1,388 |
+
+Both profiles passed the reviewed coverage gate with **zero open points** for
+line, condition, branch, FSM and external port toggle. Each waiver below
+identifies the physical instance and missing outcome. Internal toggle retains
+its raw count and is outside the closure target.
+
+| Channels | Line waivers | Condition waivers | Branch waivers | FSM waivers | External toggle waivers | Raw internal toggle |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 42 | 215 | 42 | 209 | 116 | 92,711/133,386 |
+| 8 | 78 | 356 | 77 | 833 | 108 | 162,067/273,636 |
+
+The [individual points](coverage/points.tsv) refer to 92 shared
+[rationales and evidence sources](coverage/reasons.json). For example, the
+833 eight-channel FSM waivers comprise 704 burst-row transitions excluded by
+the issue and receipt rules, 128 same-edge reuse transitions demonstrated at
+the component port, and one maintenance result available only at admission.
+[FSM analysis](fsm-holes.md#reset-during-live-traffic)
+
+All seven functional covergroups reached their goals. The reports contain
+125/125 and 233/233 group bins, with 151/151 and 481/481 bins in the separately reported instances.
+The two profiles had nonvacuous successes for 52/57 and 124/129 assertions,
+respectively, with zero failures. Five nominal stall antecedents on each
+profile have separate credit or ownership evidence. On each closed report the
+[review selftest](flow/review_selftest.py) rejected all seven damaged inputs,
+including a substituted seed, a lost functional cross and a stale waiver.
+
+### Reset at the return boundary
+
+The [payload fault scenario](tests/dut/reset.svh) injects a read PageFault
+on each physical channel. It issues channel reset at nine offsets relative
+to the observed AXI read response. It checks the old destination and Fence
+marker, then runs a fresh Copy to completion on the same channel. The
+[SG scenario](tests/dut/sg_reset_receipt.svh) places reset at fifteen offsets
+around the release of the first span's write response. The accepted span
+must have the expected bytes, the following Fence must stay clear, and a
+fresh SG command must finish. Both scenarios run through the register
+interface and observe the DMA's memory accesses.
+
+Both scenarios also passed at seeds 19 and 41 on four supplemental profiles.
+These exercise a single channel with one row and one write credit, 32-bit
+memory with Atomic64, 128-bit memory with both atomic widths, and 64-bit
+memory with atomics disabled. Each of the six builds rejected all nine
+checker mutations with their expected diagnostics. All six used testbench
+manifest `0d29113e909b2def05a1ab2dcef058115ca26aefb2409be3f7af47618205de6f`.
+
+The [Veryl window test](../../rtl/src/tests/execution/window_cancel.veryl)
+isolates a different boundary. After a successful read with write credit
+withheld, it cancels during the RAM load or while the write offer is held.
+It then reuses the same slot with different data. The only accepted write
+must contain the replacement data. All 51 Veryl tests passed on both the
+CC and Cranelift backends.
+
+### Evidence for unreachable conditions
+
+The register frontend, command-admission and Copy-window proofs ran against
+the emitted RTL from each qualified snapshot. The first number below counts
+queries that ruled out a violation. The second counts satisfiable checks of
+the invariant, such as a held B response overlapping an active read. The
+frontdoor scenarios supply the corresponding execution evidence.
+
+| Proof | 2 channels (ruled out / satisfiable) | 8 channels (ruled out / satisfiable) |
+| --- | ---: | ---: |
+| [AXI-Lite request and response ownership](coverage/register_frontend.py) | 2 / 2 | 2 / 2 |
+| [Command, grant and SG ownership](coverage/admission.py) | 46 / 4 | 178 / 4 |
+| [Copy window and burst-row ownership](coverage/window_ownership.py) | 59 / 2 | 221 / 2 |
+
+A separate [register mailbox proof](coverage/register_credit.py) retained both
+clocks. On both snapshots it excluded a response stall and reached a second
+transfer after the first credit returned. The [point review](coverage-holes.md)
+records the nominal synchronizer and reset assumptions.
+
+### SG throughput
+
+For the 16 KiB, two-span SG test, the last R beat of the first span and first R
+beat of the next span were 158 bus clocks apart. From the last payload R to the
+last B of the old span took 20 clocks, then 15 to the first metadata AR. Eight
+metadata reads took 103 clocks from first to last AR. Both independent lists
+contained one skipped empty entry followed by a live entry, each requiring two
+64-bit reads. The final AR to the new payload R took 20 clocks. This accounts
+for all 157 idle R cycles. W had the same total gap. Both spans sustained one
+beat per clock internally. The checker also verifies which entries were read
+during the transition. At the measured clock ratios and zero responder delay,
+`+PDMA_SG_SPAN_BUDGET=157` passed and a separate run with 156 failed at
+`SG_SPAN_LATENCY`. [SG scenario](tests/dut/sg_throughput.svh)
+
+The one-channel, 32-bit configuration with one burst row and one write credit
+did **not** meet the continuous-payload throughput check. The same 16 KiB SG
+Copy reached its Fence with the expected data. Each direction transferred
+4,096 beats in 20,677 bus clocks, including 16,581 idle clocks (0.7924 bytes
+per clock). With one row the next burst cannot reuse storage before the current
+write retires. This configuration has functional coverage; the continuous
+payload performance result above applies to the measured eight-row profiles.
+
 ## Directed handshake, Fetch and scatter-gather checks
 
 The two- and eight-channel Atomic32/64 profiles each passed ten scenarios at

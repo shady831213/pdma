@@ -7,6 +7,7 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
     function new(string name="memory_policy"); super.new(name); endfunction
     function void apply_access(svt_axi_transaction item);
         bit writing=item.xact_type==svt_axi_transaction::WRITE;
+        bit has_read_response=!writing;
         int unsigned size=item.burst_length*(1<<item.burst_size);
         bit inject;
 `ifdef SVT_ACE5_ENABLE
@@ -22,21 +23,22 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
         if(inject) behavior.injected++;
         if(inject && writing && item.data_status==svt_sequence_item::ACCEPT) behavior.w_first_faults++;
         if(writing) begin
-            item.bresp=!inject ? svt_axi_transaction::OKAY :
+            item.bresp=!inject || behavior.inject_okay[1] ? svt_axi_transaction::OKAY :
                 behavior.decode_error ? svt_axi_transaction::DECERR : svt_axi_transaction::SLVERR;
             item.resp_user=inject ? behavior.fault_reason[writing] : 0;
 `ifdef SVT_ACE5_ENABLE
             if(item.xact_type==svt_axi_transaction::ATOMIC) begin
-                foreach(item.rresp[i]) item.rresp[i]=item.bresp;
-                foreach(item.atomic_read_data_user[i]) item.atomic_read_data_user[i]=item.resp_user;
+                foreach(item.atomic_read_data_user[i]) item.atomic_read_data_user[i]=
+                    inject && behavior.atomic_read_reason>=0 ? behavior.atomic_read_reason : item.resp_user;
             end
 `endif
         end else begin
-            foreach(item.rresp[i]) item.rresp[i]=!inject ? svt_axi_transaction::OKAY :
-                behavior.decode_error ? svt_axi_transaction::DECERR : svt_axi_transaction::SLVERR;
             foreach(item.data_user[i]) item.data_user[i]=!inject ? 0 :
                 i<behavior.read_beat_reasons.size() ? behavior.read_beat_reasons[i] : behavior.fault_reason[writing];
         end
+        // The VIP provides R beats for reads and for atomics that return data.
+        if(has_read_response) foreach(item.rresp[i]) item.rresp[i]=!inject || behavior.inject_okay[0] ? svt_axi_transaction::OKAY :
+            behavior.decode_error ? svt_axi_transaction::DECERR : svt_axi_transaction::SLVERR;
     endfunction
     virtual function void write_address_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);
         apply_access(item);

@@ -154,3 +154,38 @@ class pdma_fill_reset_test extends pdma_reset_test;
         return job;
     endfunction
 endclass
+
+// Sweep reset across the faulting R and core receipt on every physical owner.
+class pdma_reset_fault_edge_test extends pdma_base_test;
+    `uvm_component_utils(pdma_reset_fault_edge_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase); platform.delay_max=0; platform.memory_default_ready=1; platform.memory_outstanding=8;
+        clocks.select_mode("target"); clocks.jitter='{0,0,0}; clocks.period_ns[1]=16*clocks.period_ns[2];
+    endfunction
+    virtual task run_scenario();
+        svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
+        expected_cases=9*platform.channel_count;
+        foreach(env.device.channels[owner]) begin
+            pdma_task_flow flow_=env.device.task_flow(owner);
+            for(int skew=0;skew<=8;skew++) begin
+                pdma_task job=single_burst_copy();
+                pdma_read_witness terminal=new;
+                int old_faults=platform.injected;
+                job.expect_payload_unchanged=1;
+                flow_.open(job); terminal.address=job.source_address;
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(monitor_,terminal);
+                inject(0,1,terminal.address); flow_.submit();
+                wait(terminal.observed);
+                repeat(skew) @(posedge env.control.core_clk);
+                flow_.channel.request_reset();
+                if(platform.injected!=old_faults+1 || job.read_fence(env.memory)!==0)
+                    `uvm_fatal("FAULT_RESET_EDGE","Missing fault or unexpected successor Fence")
+                flow_.cancel(); platform.fault_enabled=0;
+                uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,terminal);
+                cases++;
+            end
+            flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close();
+        end
+    endtask
+endclass

@@ -20,6 +20,8 @@ class pdma_configuration extends uvm_object;
     bit [1:0] fault_enabled; // Independent read and write response injection.
     bit [1:0] match_fault_byte; // Match any transfer containing the selected byte.
     bit [1:0] fault_reason[2];
+    bit [1:0] inject_okay; // Select OKAY independently for R (0) and B (1) on an injected access.
+    int atomic_read_reason=-1; // Default: atomic R reports the same reason as B.
     bit decode_error; // Select DECERR instead of SLVERR for injected failures.
     bit [1:0] read_beat_reasons[$];
     bit [63:0] fault_address[2];
@@ -64,6 +66,9 @@ class pdma_configuration extends uvm_object;
                 ? memory_outstanding : `SVT_AXI_MAX_WRITE_RESP_REORDERING_DEPTH;
             p.reordering_algorithm=svt_axi_port_configuration::RANDOM;
             p.read_interleaving_disabled=0;
+            // The same-ID depth coverpoint monitors one physical ID. Channel 0
+            // uses ID 1 for execution reads and writes and ID 0 for Fetch.
+            p.cov_same_id_in_outstanding_xacts=1;
             c.set_addr_range(0,0,64'hffff_ffff_ffff_ffff);
         end
         return c;

@@ -50,7 +50,7 @@ module CopyWindowTest {
         return result;
     }
     initial {
-        for scenario in 0..3 {
+        for scenario in 0..4 {
             start           = 0;
             cancel          = 0;
             clear           = 0;
@@ -84,12 +84,26 @@ module CopyWindowTest {
                 memory.receipt          = '0;
                 memory.receipt.tag.slot = reads[i].tag.slot;
                 memory.receipt.data     = data_for(i);
+                memory.receipt.protocol_error = scenario == 3 && i == 2;
                 memory.returned         = 1;
                 $assert(memory.accepted, "OWNED_READ_RECEIPT");
                 clk.next();
             }
             memory.returned = 0;
             memory.ready    = 1;
+            if scenario == 3 {
+                // Two good reads are already in RAM. Even after the bad R
+                // leaves the interface, a newly available W credit is unusable.
+                memory.receipt = '0;
+                for hold in 0..5 {
+                    $assert(protocol_error && drained && !done && !parked && error_code[0] == 0
+                        && !memory.valid, "STICKY_PROTOCOL_ERROR_STOPS_QUEUED_WRITES");
+                    clk.next();
+                }
+                clear = 1; clk.next(); clear = 0;
+                $assert(!protocol_error && drained && !memory.valid, "CLEAR_REMOVES_POISONED_ROWS");
+                break;
+            }
             for i in 0..3 {
                 for timeout in 0..20 {
                     if memory.valid {

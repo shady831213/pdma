@@ -81,5 +81,50 @@ module FetchWindowTest {
         clk.next();
         clear   = 0;
         $assert(!valid && !pending, "RESET_EMPTIES_WINDOW");
+        enabled = 1;
+        clk.next();
+        $assert(request && address == ring.base, "FRESH_FETCH");
+        clk.next();
+        enabled = 0;
+        clk.next(2);
+        $assert(pending && !request && !valid, "DISABLE_RETAINS_PARTIAL_ISSUE");
+        enabled = 1;
+        $assert(request && address == ring.base + 64, "ENABLE_RESTORES_NEXT_FRAGMENT");
+        // The first R fails just as the second AR would become eligible.
+        returned = 1;
+        failed = 1;
+        $assert(!request, "FAILED_R_SUPPRESSES_NEW_AR");
+        clk.next();
+        returned = 0;
+        failed = 0;
+        clk.next(2);
+        $assert(valid && head.failed && !pending && !request, "FAILED_FRAGMENT_STOPS_ISSUE_WITHOUT_DEBT");
+
+        // Software publishes a successor on the edge that brings back the
+        // first failed R. Both fragments of the old head were already issued.
+        enabled       = 0;
+        clear         = 1;
+        ring.producer = 1;
+        clk.next();
+        clear   = 0;
+        enabled = 1;
+        clk.next();
+        $assert(request && address == ring.base, "FRONTIER_FIRST_FRAGMENT");
+        clk.next();
+        $assert(request && address == ring.base + 64, "FRONTIER_LAST_FRAGMENT");
+        clk.next();
+        $assert(pending && !request && !valid, "AWAITING_OLD_HEAD");
+        ring.producer = 2;
+        returned      = 1;
+        failed        = 1;
+        clk.next();
+        $assert(pending && valid && head.failed && !request, "FAILED_HEAD_KEEPS_OLD_DEBT");
+        failed = 0;
+        clk.next();
+        returned = 0;
+        for cycle in 0..4 {
+            $assert(!pending && valid && head.failed && !request, "NO_FETCH_AFTER_FAILED_PUBLICATION");
+            clk.next();
+        }
     }
 }

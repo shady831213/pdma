@@ -1,5 +1,241 @@
 # Whole-DMA coverage holes
 
+## How to read a reviewed point
+
+The [review table](coverage/points.tsv) identifies the channel profile, instance,
+metric, site and exact missing outcome. A logic site is a line offset from the
+generated module declaration. Condition records also identify the expression.
+Port records identify a bit and a direction. Channel and burst-row placeholders
+expand against the elaborated dimensions. Each expanded row must match exactly
+one unhit native point. The [reasons](coverage/reasons.json) cite the source
+or test and identify any required assertion witnesses.
+
+The [review command](flow/review_coverage.py) reports raw hits, reviewed waivers
+and outstanding points separately. It binds the review to the RTL snapshot,
+DUT wrapper, completed merge and native database fingerprint. A changed design,
+a previously waived point that now hits, or a missing witness requires review.
+The tool also checks functional bins at both group and instance scope. Five
+hold-while-stalled assertions have no nonvacuous hits in the nominal digital
+profiles. Their paired assertions observe VALID with READY at the corresponding
+interfaces. All ten checks stay enabled. The register request credit witness
+is specific to nominal synchronizer latency.
+
+### AXI4-Lite response credit
+
+The frontend releases an AW/W or AR input slot on internal dispatch. Its
+direction stays busy until the corresponding external B or R handshake. The
+input slices cannot refill that direction while it is busy. Receiving the
+internal response transfers ownership from the active request to its reserved
+response slot. For example, a held B can overlap an active read. An active
+write with its own B slot already occupied would require two simultaneous
+owners of the write credit.
+
+For both qualified register frontends, a reset and single-step induction
+checked the active direction, request-valid bit, busy bits, both response-valid
+bits and the three input slice occupancy registers. All ten groups trace to
+the register clock. Other sequential outputs were unconstrained. The
+inductive conditions equate each busy bit to an active request or a held
+response of its direction, exclude simultaneous ownership and require empty
+input slices for a busy direction. Both opposite-direction overlaps were
+satisfiable. The [frontdoor contention test](tests/dut/register_strobes.svh)
+checks the returned values as well as progress.
+
+Run the [frontend induction](coverage/register_frontend.py) with the snapshot
+and a new output directory to reproduce the two proofs and two overlap witnesses.
+
+### Register mailbox round trip
+
+The frontend consumes the previous response before dispatching another
+request. The response acknowledgment and the next request toggle both cross
+from the register clock to the core clock. The bank can publish its next
+response only after the request reaches it. The relevant question is whether
+that publication can precede the return of the response mailbox credit.
+
+The [credit proof](coverage/register_credit.py) extracts the logic driving
+the bank's response VALID and the mailbox source READY from the emitted RTL.
+In both profiles that cone retained 28 asynchronously reset register groups.
+Starting from the actual reset values, the two clocks can tick independently
+and either domain can release its reset first on a local edge. Unbounded
+reachability found no state with VALID high and READY low. A separate query
+reached a second accepted response after the source toggle had changed,
+exercising credit reuse. This covers the two sender conditions and the two
+bank conditions on the other end of the same connection. It is a statement
+about the nominal digital synchronizers. Physical CDC checks remain separate.
+
+To reproduce, use a Python environment with Pyosys including the slang
+frontend and ABC. The command verifies the input manifest and writes both
+solver transcripts and a snapshot-bound result to a new directory.
+
+```sh
+python3 verification/dma/coverage/register_credit.py "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/register-credit"
+```
+
+### Ring cursor credit
+
+A command FIFO reservation requires a position below the published frontier.
+Software can add entries up to capacity. It cannot move the producer backwards
+or change an enabled ring's geometry. The engine advances the consumer once
+when it takes a complete head. Event publication has one hardware writer. A
+stopping error prevents a second admission and the final successful event write
+consumes the reserved space. Software can only free additional event entries.
+Channel shutdown and global stop gate both advances before the register bank
+can clear or block the ring. Consequently neither advance can arrive without
+credit in these integrations. At the component port, a test holds both advance
+inputs high across a blocked bank, an empty command ring and a full event ring,
+and checks that the cursors stop at their exact limits.
+[Ring test](../../rtl/src/tests/registers/ring_registers.veryl),
+[Fetch](../../rtl/src/dma/channel/fetch.veryl), [engine](../../rtl/src/dma/execution/engine.veryl)
+
+### Admission and outstanding list reads
+
+An idle channel with the execution grant has a complete Fetch head. Admission
+registers the winner before decode. Consuming the head either changes the
+execution phase or releases the grant. A channel in WalkSegments owns the
+grant unless it is closing or device fatal is latched. In particular, an
+outstanding list read on a running channel implies the walker is in Receive
+and still has that channel's grant. A different owner's late list response can
+retire bus debt during reset, but cannot write the selected walker's scratch.
+
+The [admission proof](coverage/admission.py) retains the grant, contexts,
+Fetch heads and read indices, independent walker states and list debts, channel
+closing bits, device fatal, and global reset's pending bitmap. The bitmap
+matters when one channel has acknowledged global reset while another is still
+draining. Every channel awaiting acknowledgement must be closing. Once
+acknowledged, it remains idle without a grant or list debt until global reset
+finishes. These properties make the induction hold for arbitrary unretained
+state and arbitrary inputs. The check also requires a satisfiable locked-idle
+case. The [late-response scenarios](tests/dut/sg_reset_receipt.svh) exercise
+the ownership boundary through the AXI pins and software-visible recovery.
+
+Two additional properties distinguish a span ending from a channel being
+cancelled. On a live linear Copy the walker's selected span is always its
+last. On an SG Copy an intermediate span can finish and return ownership to
+the walker. The induction uses the actual retained descriptors and both
+cursors, and checks its packed-field interpretation against the RTL
+`span_last` signal for each possible owner. For the second property it
+retains the burst-row states and debt. A parked or resumed channel that has
+yielded its grant still owns a nonfree row. An uncancelled `done` therefore
+belongs to the channel holding the Copy grant. Positive solver queries admit
+a linear Copy, an intermediate SG span and an uncancelled completed SG span.
+The integration tests also drive reset across a real span write response.
+
+To repeat the induction, supply an immutable snapshot and a new output
+directory to the script. It uses Pyosys with the slang frontend and Z3, and
+rejects timeouts as well as counterexamples.
+
+```sh
+python3 verification/dma/coverage/admission.py "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/admission"
+```
+
+Independent solver queries can run concurrently with `--jobs N`.
+
+### Loss of credit or ownership before a write
+
+- The [word admission test](../../rtl/src/tests/execution/word_admission.veryl)
+  puts a device fault between grant and decode. The command consumer must stay
+  still. It also holds a Fence write for four clocks and then applies reset,
+  fatal or a fresh credit. Only the credit case may issue the tagged write.
+- The [buffer cancellation test](../../rtl/src/tests/execution/window_cancel.veryl)
+  withholds write credit when a payload read returns. Reset can then cancel the
+  row while the RAM read is in flight or while the prepared write is offered.
+  The same row is reused for different data and only the new command retires.
+- The [burst-window test](../../rtl/src/tests/execution/copy_window.veryl)
+  returns two good reads and one malformed read. Restoring write credit with
+  the malformed input removed must still issue zero writes. The integration
+  raises device fatal on a malformed response, so the component test isolates
+  the window's sticky protocol-error gate.
+
+### Inactive Copy rows
+
+In the two- and eight-channel elaborations, an inactive window owner has only Free rows
+and zero debt. Its cache, when loading or prepared, names a Write row in the
+selected owner. These facts explain why an inactive owner cannot retire or
+issue, and why the write mask cannot be empty while a cache entry is valid.
+
+The reset and induction checks used the flip-flops from the generated RTL
+for active bits, debt, row states, cache flags, cache owner and slot, engine
+owner and the command descriptor. All retained groups use the core clock.
+The proof includes the owner's range, mutual exclusion of loading and prepared,
+and exclusion of Fill while the cache is live. Without the owner
+range, an unconstrained predecessor could select channel 4 on the two-channel
+build and alias its RAM row while bypassing channel 0's clear.
+The arbiter transition preserves that range. In the eight-channel elaboration,
+all eight owner encodings select a channel. We checked the successor cache
+condition for every owner/slot pair. For each channel, Done excludes sending a
+new request for that owner. Using this lemma, the proof checks each of its
+eight rows separately for both prior values of active. A separate query per
+channel checks that an inactive owner is drained. A live cache with a writable row and a
+retiring owner each had a satisfiable witness in both elaborations. The
+[ownership proof](coverage/window_ownership.py) takes the snapshot, a new
+output directory and an optional solver job count. Its result lists the
+individual owner/slot checks and binds them to the snapshot manifest.
+[Copy window](../../rtl/src/dma/execution/copy/window.veryl),
+[engine](../../rtl/src/dma/execution/engine.veryl)
+
+### Copy cache ownership
+
+The engine changes `owner` only when the previous grant is unlocked. On that
+edge the window sees `selected_valid=0` and clears both `prepared` and
+`loading`. Starting a RAM read sets `loading` and records the selected owner
+on the same edge. Conversion from loading to prepared retains that owner.
+This gives the invariant `(prepared || loading) -> cache_owner == selected`.
+The standalone window still checks for a stale owner at its input.
+[Engine grant](../../rtl/src/dma/execution/engine.veryl),
+[window cache](../../rtl/src/dma/execution/copy/window.veryl)
+
+For both channel counts, an independent check retained the four flip-flop
+groups for `prepared`, `loading`, `cache_owner` and engine `owner` from the
+emitted RTL. All four clocks traced to the core clock. Other sequential outputs
+were arbitrary inputs to the one-edge transition. Z3 found no violation at
+reset and no transition from a state satisfying the invariant to one violating
+it. A stale state *without* the invariant, a cache load, and an owner change
+were each satisfiable. These checks support the two owner-mismatch outcomes;
+they do not establish whether the cache can stall or be cancelled during a load.
+
+### AXI-Lite input slots
+
+The AW, W and AR channels each use a forward ready/valid slice. Each reports
+its stored bit as full. An empty slice always has storage available, and the
+frontend only offers the slice a fresh address or data beat while it is empty.
+The pin can still see VALID held while READY is low. This disposition applies
+to the internal slice input and its allocated slot. The
+[overlap test](tests/dut/register_strobes.svh) checks acceptance and ordering
+at the bus pins. The cell revision is in the [Veryl lockfile](../../rtl/Veryl.lock).
+
+### EXOKAY and malformed atomic returns
+
+The DMA ties ARLOCK and AWLOCK low. Its AXI5 atomic option uses AWATOP. An
+EXOKAY response to one of these transactions requires a responder outside the
+endpoint contract. The [ordinary endpoint test](../../rtl/src/tests/memory/errors.veryl)
+drives EXOKAY on an owned RID and BID. The
+[atomic return test](../../rtl/src/tests/memory/atomic_return.veryl) drives it
+on R and B independently, including the last R beat of a split old value. Both
+check owner identity, protocol error and failure classification. The atomic
+test also drives an extra R beat. These component tests provide evidence for
+the corresponding precise subsystem exclusions. The nominal VIP keeps its AXI
+protocol checks enabled.
+
+### SG Payload hold
+
+The walker enters `Payload` when it offers a span. At the same rising core edge
+the engine advances from `WalkSegments` to `Copy`, which deasserts `walk`.
+The walker retains its cursors during the payload transfer and across replay.
+A nonfinal span completion selects the next side before the engine resumes
+walking. A new command initializes the state, and clear has priority over a
+normal update. The explicit `Payload: {}` arm makes no assignment.
+[Walker](../../rtl/src/dma/execution/copy/segments.veryl),
+[owner](../../rtl/src/dma/execution/engine.veryl)
+
+For the same SG disable/re-enable scenario and seed 19, the native branch
+report hit this empty arm at eight channels and missed it at two. A separate
+passive bind counted both changes of the condition and rising core edges with
+reset released, `!start && !span_done && walk && phase == Payload`. The
+eight-channel run saw three entries and zero sampled edges. The two-channel
+run saw zero of each. Both copies completed with the checked data and Fence.
+The review covers the two-channel empty arm only. The nonempty `Read` arm with
+its downstream stalled has a separate frontdoor test.
+[SG stall scenario](tests/dut/scatter_gather.svh)
+
 The baseline is the [live-reset and address-decoding regression](results.md#live-reset-response-ownership-and-address-decoding). The two-channel merge contains 175 positive runs and the eight-channel merge contains 286. Both reached the goals of all seven declared functional coverage groups. The eight-channel analysis below uses URG **instance** counts. A hit on one channel can fill a module-definition bin while leaving its peers untested.
 
 The [event and Fetch regression](results.md#event-publication-and-fetch-coverage) uses the same DMA hardware. It retains the baseline scenarios and stress seeds. The counts under “Which hardware owns the misses?” describe the original baseline so that each disposition can be traced to the report that identified it.
@@ -81,7 +317,7 @@ The [command geometry scenario](tests/dut/registers.svh) allocates each channel'
 | Unreachable with the current opcode set | An unknown opcode (e.g. `0xff`) fails [encoding validation](../../rtl/src/dma/execution/descriptor.veryl) and raises channel fatal `CommandRead`. A correctly encoded Timestamp with no timer raises an `Unsupported` event in the word-operation branch. Both have [frontdoor tests](tests/dut/descriptor.svh). The later [`opcode != COPY` fallback](../../rtl/src/dma/execution/engine.veryl) follows handlers for the eight other accepted opcodes. Only Copy can reach that comparison today. A future opcode accepted by the validator but omitted from dispatch could reach the fallback. |
 | Credit the observation at its actual boundary | The register-owner test checks read-only producer, consumer credits and clear. At the engine port, a full ring produces EventFull and zero capacity produces EventConfiguration, at preparation and again with the offer stalled. Each case checks that releasing bus ready issues no write or publication. These inputs exercise the defensive hardware action separately from MMIO reachability. The model also tests internally preloaded full and corrupt rings. [Ring unit test](../../rtl/src/tests/registers/ring_registers.veryl), [engine test](../../rtl/src/tests/execution/event_publication.veryl), [model test](../../model/modeling/crates/dma/src/stages/tests.rs) |
 | Classify the remaining endpoint and walker branches | The SG walker handles all eight encodings of its three-bit phase. The eight-channel profile uses all eight encodings of the three-bit return channel. The ordinary read endpoint can saturate its beat counter if a slave withholds RLAST beyond the issued length. The [endpoint regression](../../rtl/src/tests/memory/errors.veryl) drives excess beats and requires a protocol error attributed to the original owner. |
-| Preserve an open obligation | The eleven missing burst-row arcs per row have issue/receipt ordering arguments in the [FSM review](fsm-holes.md#burst-rows). Revisit those arguments if issue, return retirement or reset ownership changes. |
+| Recheck row transitions on an ownership change | The [FSM review](fsm-holes.md#burst-rows) explains the eleven integration-unreachable arcs per row and exercises the two same-edge reuse arcs at the component boundary. The point table binds each disposition to its row and transition. |
 
 The reported code totals retain the standard DMA scope and all raw FSM transitions. These dispositions add no coverage exclusions.
 
@@ -89,7 +325,19 @@ The reported code totals retain the standard DMA scope and all raw FSM transitio
 
 The integrated reports record zero assertion failures. Five hold-until-accepted checks had no stalled sample on either primary configuration. Two observe the internal register request/response interface, two observe the request/response mailbox outputs, and one observes the response crossing's output. An external AXI stall or an overlapping register transaction need not stall one of these internal interfaces. These five assertions remain enabled and have no non-vacuous stall credit in this regression.
 
-At eight channels, the scoped discard assertion fired on channels 0 and 7. The UVM maintenance scenario parks those two owners to check the combined failure bitmap. Channels 1 through 6 had no discard antecedent. A separate native test parks all eight owners with **the same context selector** and then sends one-hot Abort requests. At each completion it checks the complete parked bitmap, absence of retry and event publication, and acceptance of a fresh Trap on exactly the released channel. Both native simulator backends passed. In an isolated mutation, selecting channel 2 also discarded channel 3. The test rejected it at the parked-bitmap check. This tests every channel mask bit on the shared engine while preserving the measured UVM assertion counts. [UVM scenario](tests/dut/maintenance.svh), [engine test](../../rtl/src/tests/execution/abort_scope.veryl)
+In the original eight-channel baseline the scoped discard assertion fired on
+channels 0 and 7. The UVM maintenance scenario parked those two owners to check
+the combined failure bitmap. A subsequent scenario exercised Abort on each
+physical owner. All eight discard assertions now have nonvacuous hits.
+[Maintenance scenarios](tests/dut/maintenance.svh), [qualification results](results.md#whole-dma-regression-and-reviewed-holes)
+
+A separate native test parks all eight owners with **the same context
+selector** and then sends one-hot Abort requests. At each completion it checks
+the complete parked bitmap, absence of retry and event publication, and
+acceptance of a fresh Trap on exactly the released channel. Both native simulator
+backends passed. In an isolated mutation, selecting channel 2 also discarded
+channel 3. The test rejected it at the parked-bitmap check.
+[Engine test](../../rtl/src/tests/execution/abort_scope.veryl)
 
 ## Toggle interpretation
 

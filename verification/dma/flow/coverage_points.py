@@ -65,6 +65,7 @@ def logic(directory, snapshot):
                     for row in misses(table):
                         yield Point('branch', owner, str(num-start), row, lines[num-1].strip(), f'{path.name}:{num}')
             elif metric == 'Cond':
+                occurrences = Counter()
                 terms = iter(re.split(r'^ LINE\s+(\d+)\s*\n', body, flags=re.M)[1:])
                 for num, group in zip(terms, terms, strict=True):
                     expression = []
@@ -74,6 +75,12 @@ def logic(directory, snapshot):
                         if line.strip() != 'Number  Term' and not re.fullmatch(r'[-\d\s]+', line):
                             expression.append(line.strip())
                     description = ' '.join(' '.join(expression).split())
+                    # A generated ternary can contain the same width predicate in
+                    # both arms. Preserve both URG tables even at the same site.
+                    occurrences[num, description] += 1
+                    ordinal = occurrences[num, description]
+                    if ordinal > 1:
+                        description += f' [occurrence {ordinal}]'
                     for row in misses(group):
                         yield Point('condition', owner, str(int(num)-start), row, description, f'{path.name}:{num}')
 

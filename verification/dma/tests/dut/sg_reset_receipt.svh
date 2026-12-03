@@ -19,12 +19,23 @@ class pdma_sg_reset_receipt_test extends pdma_base_test;
         end
         `uvm_fatal("SG_RESET_STIMULUS","Expected list read did not reach the memory responder")
     endtask
+    protected virtual task configure_owner_return(); endtask
+    protected virtual task finish_returns(pdma_task_flow owner,pdma_task_flow peer);
+        owner.cancel();
+        if(peer!=null) begin
+            if(peer.job.read_fence(env.memory)!==0)
+                `uvm_fatal("SG_RESET_PEER","A foreign list receipt completed the peer")
+            platform.held[1].suspend_response=0;
+            peer.expect_fence(); peer.close();
+        end
+    endtask
     virtual task run_scenario();
         pdma_task_flow owner=env.device.task_flow(), peer;
         pdma_sg_task old_job=new, peer_job=new;
         uvm_reg_data_t busy;
         old_job.expect_payload_unchanged=1;
         owner.open(old_job); hold_list_tail(old_job,old_job.START);
+        configure_owner_return();
         owner.submit(); await_hold(1);
         owner.channel.request_reset();
         if(platform.channel_count>1 && `PDMA_READ_OUTSTANDING>1) begin
@@ -46,14 +57,134 @@ class pdma_sg_reset_receipt_test extends pdma_base_test;
             `uvm_fatal("SG_RESET_EARLY","Owner reset or Fence completed with its list read held")
         platform.hold_read_end=0;
         platform.held[0].suspend_response=0;
-        owner.cancel();
-        if(peer!=null) begin
-            if(peer_job.read_fence(env.memory)!==0)
-                `uvm_fatal("SG_RESET_PEER","A foreign list receipt completed the peer")
-            platform.held[1].suspend_response=0;
-            peer.expect_fence(); peer.close();
-        end
+        finish_returns(owner,peer);
         platform.held.delete();
         owner.open(settings()); owner.submit(); owner.expect_fence(); owner.close(); cases++;
+    endtask
+endclass
+
+class pdma_sg_reset_malformed_receipt_test extends pdma_sg_reset_receipt_test;
+    `uvm_component_utils(pdma_sg_reset_malformed_receipt_test)
+    function new(string name,uvm_component parent);
+        super.new(name,parent);
+    endfunction
+    protected virtual task configure_owner_return();
+        platform.inject_okay[0]=1;
+        inject(0,1,platform.hold_read_begin);
+    endtask
+    protected virtual task finish_returns(pdma_task_flow owner,pdma_task_flow peer);
+        jvs_irq_result_trans irq;
+        pdma_result observation;
+        uvm_reg_data_t producer;
+        env.device.fatal_irq.handler.get_irq_result(irq,platform.irq_timeout_ns);
+        if(irq==null || !$cast(observation,irq.attr) || observation==null)
+            `uvm_fatal("SG_RESET_FATAL","Missing device fatal observation on the late list read")
+        if(observation.outcome!=TASK_FATAL || observation.code!==pdma_rtl_DmaControlLayout::FATAL_CODE_INTERNAL ||
+           platform.injected!=1)
+            `uvm_fatal("SG_RESET_FATAL","Late malformed list response did not raise internal device fatal")
+        foreach(env.device.driver.channels[i]) begin
+            pdma_channel ch=env.device.driver.channels[i];
+            ch.read_reg(ch.registers.event_block.producer_reg,producer);
+            if(producer!==0) `uvm_fatal("SG_RESET_EVENT","A protocol violation published a channel event")
+        end
+        if(owner.job.read_fence(env.memory)!==0 || (peer!=null && peer.job.read_fence(env.memory)!==0))
+            `uvm_fatal("SG_RESET_FENCE","A cancelled or unfinished SG command signalled its Fence")
+        platform.fault_enabled=0;
+        env.device.driver.request_reset();
+        if(peer!=null) platform.held[1].suspend_response=0;
+        owner.cancel(1);
+        if(peer!=null) peer.cancel(1);
+    endtask
+endclass
+
+// Move a channel reset across metadata return, decode and the first payload
+// offer. All observations are at the memory interface or the software boundary.
+class pdma_sg_reset_walk_test extends pdma_base_test;
+    `uvm_component_utils(pdma_sg_reset_walk_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase); platform.delay_max=0; platform.memory_default_ready=1;
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
+        int beat_bytes=pdma_configuration::MEMORY_BEAT_BYTES<8 ? pdma_configuration::MEMORY_BEAT_BYTES : 8;
+        expected_cases=2*16;
+        for(int pass_no=0;pass_no<2;pass_no++) begin
+            for(int skew=-6;skew<10;skew++) begin
+                pdma_sg_task job=new;
+                job.expect_payload_unchanged=(pass_no==0);
+                flow_.open(job);
+                platform.hold_read_end=job.tables[1].address+(job.START+1)*SEGMENT_SIZE;
+                platform.hold_read_begin=platform.hold_read_end-beat_bytes;
+                flow_.submit(); wait(platform.held.size()==1);
+                if(pass_no==1) begin
+                    // The first visit validates the tables. The second constructs a span.
+                    platform.held[0].suspend_response=0; platform.held.delete();
+                    wait(platform.held.size()==1);
+                end
+                platform.hold_read_end=0;
+                fork
+                    begin
+                        if(skew>0) repeat(skew) @(posedge env.control.core_clk);
+                        flow_.channel.request_reset();
+                    end
+                    begin
+                        if(skew<0) repeat(-skew) @(posedge env.control.core_clk);
+                        platform.held[0].suspend_response=0;
+                    end
+                join
+                platform.held.delete();
+                if(job.read_fence(env.memory)!==0) `uvm_fatal("SG_RESET_WALK","Fence overtook the interrupted SG Copy")
+                flow_.cancel(); cases++;
+            end
+        end
+        begin
+            pdma_sg_task next_job=new;
+            flow_.open(next_job); flow_.submit(); flow_.expect_fence(); flow_.close();
+        end
+    endtask
+endclass
+
+// Interrupt the first accepted span write as its B crosses into the core.
+class pdma_sg_span_reset_test extends pdma_base_test;
+    `uvm_component_utils(pdma_sg_span_reset_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        platform.delay_max=0; platform.memory_default_ready=1;
+        clocks.select_mode("target"); clocks.jitter='{0,0,0}; clocks.period_ns[1]=16*clocks.period_ns[2];
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
+        int unsigned beat_bytes=pdma_configuration::MEMORY_BEAT_BYTES;
+        expected_cases=15;
+        for(int skew=-5;skew<10;skew++) begin
+            pdma_sg_task job=new;
+            job.length=2*beat_bytes; job.source_first=beat_bytes; job.dest_first=beat_bytes;
+            flow_.open(job); platform.hold_write=1; flow_.submit();
+            wait(platform.held.size()==1);
+            if(platform.held[0].addr!=job.address_at(1,0))
+                `uvm_fatal("SG_RESET_SPAN","First write did not address first destination span")
+            platform.hold_write=0;
+            fork
+                begin
+                    if(skew>0) repeat(skew) @(posedge env.control.core_clk);
+                    flow_.channel.request_reset();
+                end
+                begin
+                    if(skew<0) repeat(-skew) @(posedge env.control.core_clk);
+                    platform.held[0].suspend_response=0;
+                end
+            join
+            if(job.read_fence(env.memory)!==0) `uvm_fatal("SG_RESET_SPAN","Fence overtook the interrupted second span")
+            for(int i=0;i<beat_bytes;i++)
+                if(env.memory.read_byte(job.address_at(1,i))!==job.expected[i])
+                    `uvm_fatal("SG_RESET_DATA","Accepted first-span write lost its data")
+            platform.held.delete(); flow_.cancel(); cases++;
+        end
+        begin
+            pdma_sg_task next_job=new;
+            flow_.open(next_job); flow_.submit(); flow_.expect_fence(); flow_.close();
+        end
     endtask
 endclass

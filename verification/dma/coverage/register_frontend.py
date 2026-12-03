@@ -1,0 +1,55 @@
+"""Prove AXI4-Lite request and response credit ownership on an emitted DMA snapshot."""
+import argparse
+from pathlib import Path
+
+from induction import TOP, check_queries, open_snapshot, transition
+
+
+PREFIX = 'dma.frontend.'
+
+
+def net(signal, state):
+    return f'(|{TOP}_n {PREFIX}{signal}| {state})'
+
+
+def invariant(state):
+    active = net('active', state)
+    write = net('active_write', state)
+    claims = [f'(=> {net("request_valid", state)} {active})']
+    for busy, response, direction, slots in (
+        ('write_busy', 'b_valid', write, ('aw_full', 'w_full')),
+        ('read_busy', 'r_valid', f'(not {write})', ('ar_full',)),
+    ):
+        executing = f'(and {active} {direction})'
+        held = net(response, state)
+        reserved = net(busy, state)
+        claims.append(f'(not (and {executing} {held}))')
+        claims.append(f'(= {reserved} (or {executing} {held}))')
+        claims.extend(f'(=> {reserved} (not {net(slot, state)}))' for slot in slots)
+    return '(and ' + ' '.join(claims) + ')'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('snapshot', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--jobs', type=int, default=1)
+    args = parser.parse_args()
+    snapshot, output, _ = open_snapshot(args)
+    flops = ['request_valid', 'active', 'active_write', 'write_busy', 'read_busy', 'b_valid', 'r_valid',
+             'aw_storage.g_forward.stored', 'w_storage.g_forward.stored', 'ar_storage.g_forward.stored']
+    transition(snapshot, output, 'reg_clk', [PREFIX + key for key in flops],
+               [PREFIX + key for key in ('aw_full', 'w_full', 'ar_full')])
+    prior = invariant('a')
+    queries = [
+        ('reset', [f'(not (|{TOP}_n reg_rst_n| a))', f'(not {prior})'], 'unsat'),
+        ('inductive-step', [prior, f'(|{TOP}_t| a b)', f'(not {invariant("b")})'], 'unsat'),
+        ('held-read-during-write', [prior, net('active', 'a'), net('active_write', 'a'), net('r_valid', 'a')], 'sat'),
+        ('held-write-during-read', [prior, net('active', 'a'), f'(not {net("active_write", "a")})',
+                                    net('b_valid', 'a')], 'sat'),
+    ]
+    check_queries(snapshot, output, queries, args.jobs)
+
+
+if __name__ == '__main__':
+    main()

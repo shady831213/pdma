@@ -112,6 +112,78 @@ class pdma_event_protocol_error_test extends pdma_device_fatal_irq_test;
     endtask
 endclass
 
+class pdma_read_success_with_fault_reason_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_read_success_with_fault_reason_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    protected bit writing;
+    virtual task arm(pdma_task_flow failed);
+        failed.open(single_burst_copy());
+        platform.inject_okay[writing]=1;
+        inject(writing,1,writing ? failed.job.dest_address : failed.job.source_address);
+    endtask
+endclass
+
+class pdma_write_success_with_fault_reason_test extends pdma_read_success_with_fault_reason_test;
+    `uvm_component_utils(pdma_write_success_with_fault_reason_test)
+    function new(string name,uvm_component parent); super.new(name,parent); writing=1; endfunction
+endclass
+
+class pdma_atomic_return_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_atomic_return_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    protected bit [1:0] read_reason=1, write_reason=0;
+    virtual task arm(pdma_task_flow failed);
+        pdma_atomic_task job=new;
+        job.select_width(`PDMA_ATOMIC64,0);
+        job.operation=ATOMICCOMMAND_OPERATION_EXCHANGE;
+        failed.open(job);
+        // R and B carry the same AXI response and independent USER fields.
+        platform.atomic_read_reason=read_reason;
+        inject(1,write_reason,job.dest_address);
+    endtask
+    virtual task run_scenario();
+        if(`PDMA_ATOMIC32 || `PDMA_ATOMIC64) super.run_scenario();
+        else begin
+            pdma_task_flow failed=env.device.task_flow();
+            arm(failed); failed.submit(); failed.expect_error(EVENT_CODE_UNSUPPORTED);
+            if(platform.injected!=0) `uvm_fatal("ATOMIC_CAPABILITY","Unsupported Exchange reached memory")
+            failed.channel.reset(); failed.close(); cases++;
+        end
+    endtask
+endclass
+
+// The atomic returns disagree on failure, with ordinary USER on both wires.
+class pdma_atomic_split_status_test extends pdma_atomic_return_error_test;
+    `uvm_component_utils(pdma_atomic_split_status_test)
+    function new(string name,uvm_component parent); super.new(name,parent); read_reason=0; endfunction
+    virtual task arm(pdma_task_flow failed);
+        super.arm(failed); platform.inject_okay[0]=1;
+    endtask
+endclass
+
+// Both physical responses say OKAY. Only the R reason claims a page fault.
+class pdma_atomic_okay_read_fault_test extends pdma_atomic_return_error_test;
+    `uvm_component_utils(pdma_atomic_okay_read_fault_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        super.arm(failed); platform.inject_okay='1;
+    endtask
+endclass
+
+class pdma_atomic_read_protocol_error_test extends pdma_atomic_return_error_test;
+    `uvm_component_utils(pdma_atomic_read_protocol_error_test)
+    function new(string name,uvm_component parent);
+        super.new(name,parent); read_reason=2;
+    endfunction
+endclass
+
+class pdma_atomic_write_protocol_error_test extends pdma_atomic_return_error_test;
+    `uvm_component_utils(pdma_atomic_write_protocol_error_test)
+    function new(string name,uvm_component parent);
+        super.new(name,parent); read_reason=0; write_reason=2;
+    endfunction
+endclass
+
 class pdma_invalid_event_geometry_test extends pdma_base_test;
     `uvm_component_utils(pdma_invalid_event_geometry_test)
     typedef enum {Empty, NonPowerOfTwo, HighCapacityBit, Misaligned, EndOverflow} invalid_geometry;
@@ -157,5 +229,19 @@ class pdma_invalid_event_geometry_test extends pdma_base_test;
                 geometry=geometry.next();
             end while(geometry!=geometry.first());
         end
+    endtask
+endclass
+
+// Malformed reason on the first successful R only. A clean RLAST must not
+// erase the protocol error already accumulated on the original transaction.
+class pdma_read_early_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_read_early_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        pdma_task job=single_burst_copy();
+        failed.open(job);
+        platform.inject_okay[0]=1;
+        platform.read_beat_reasons='{1};
+        inject(0,0,job.source_address);
     endtask
 endclass

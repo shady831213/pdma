@@ -112,6 +112,38 @@ each native denominator before writing JSON. Internal toggle is summarized.
 Functional bins and assertion attempts remain in the native reports. This
 inventory contains raw misses and applies no waivers.
 
+For the reviewed two- and eight-channel Atomic32/64 snapshots, run the
+instance-specific review against that same completed report:
+
+```sh
+python3 verification/dma/flow/review_coverage.py --require-closure "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" > "$PDMA_RUN_ROOT/review.json"
+```
+
+The JSON keeps raw hits and waivers separate. Closure requires the current DUT
+test list, all measured functional bins including individual channel instances,
+the reviewed assertion witnesses, and an explanation for every remaining code
+point except internal toggle. A changed snapshot or stale waiver fails the
+review. [Review scope and evidence](coverage-holes.md#how-to-read-a-reviewed-point)
+
+To check the AMBA VIP subset on the same merged simulations, run:
+
+```sh
+python3 verification/dma/flow/review_axi.py --require-closure "$PDMA_RUN_ROOT/coverage" > "$PDMA_RUN_ROOT/axi.json"
+```
+
+The report lists each port's native bin counts and thresholds, the matched request-shape crosses, and
+the per-operation R/B witnesses from passing scenarios. The regression runner
+enables pin tracing only for the designated tests. See [AXI protocol coverage](axi-coverage.md)
+for the selection criteria, diagnostics and limits.
+
+To exercise the review itself, run the following against a closed report. It
+checks that a substituted seed, a mismatched database, a missing cross and
+stale waiver evidence are rejected. The test uses temporary copies.
+
+```sh
+python3 verification/dma/flow/review_selftest.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot"
+```
+
 Run one case with `flow/run.sh BUILD NEW_RUN TEST SEED`. The independently
 selectable tests are listed in `flow/tests.list`. `PDMA_JOBS` bounds parallel runs
 (default 4); `PDMA_TESTS` optionally selects a space-separated subset.
@@ -191,7 +223,7 @@ every intermediate database and verifies that input fingerprints are unchanged.
 The final report's test count may describe merged batches; `merge-result.json`
 records the original source count. Summary reporting avoids the installed tool's
 detailed-report failure without excluding metrics or bins. See the latest
-[results](results.md) for native merge equivalence and remaining coverage gaps.
+[results](results.md) for native merge equivalence, raw coverage and reviewed waivers.
 
 Use the following files under the coverage output to review the **entire DMA**.
 Each configuration has a separate merged database and report.
@@ -377,7 +409,7 @@ snapshot configuration for ports, memory geometry and crossing depths. See
 
 ## Optional internal timing
 
-`+PDMA_AXI_ACTIVITY` enables an independent probe at the memory pins. Its peak AR and AW counts span address acceptance through RLAST or B. It counts completions overtaking older addresses of another ID, and switches of RID after a nonterminal R beat. Without the plusarg the probe exits at time zero.
+`+PDMA_AXI_ACTIVITY` enables a passive probe at the memory pins. It counts outstanding read and write responses, completions overtaking older addresses of another ID, switches of RID after a nonterminal R beat, and the maximum number of distinct RIDs with partially delivered bursts. The regression enables it in the multichannel Copy and reordered-B reset scenarios. Other tests can opt in.
 
 `flow/run.sh ... +PDMA_INTERNAL_TIMING` enables the passive module in
 `env/coverage/pipeline_timing.sv`, wired only by `tb/dut.sv`. It samples handshake

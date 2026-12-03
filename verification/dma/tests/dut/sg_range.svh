@@ -1,6 +1,6 @@
 class pdma_sg_range_test extends pdma_base_test;
     `uvm_component_utils(pdma_sg_range_test)
-    typedef enum {OffsetPastEnd, StartWrap, EndWrap, ClippedTail} range_case;
+    typedef enum {OffsetPastEnd, StartWrap, EndWrap, ClippedTail, MixedLinearWrap} range_case;
 
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual function void build_phase(uvm_phase phase);
@@ -36,7 +36,18 @@ class pdma_sg_range_test extends pdma_base_test;
             end
         endcase
         if(kind!=ClippedTail) env.memory.release_regions(job.source_buffer.allocation.get_s_addr());
-        flow_.submit();
+        if(kind==MixedLinearWrap) begin
+            CopyCommand_t copy=CopyCommand_t'(job.command_record());
+            LinearEndpoint_t destination='0;
+            Command_t records[$];
+            // The last source entry has this usable length. A linear
+            // destination still rejects wrap even if its offset matches it.
+            LinearEndpoint_set_address(destination,'1);
+            LinearEndpoint_set_offset(destination,job.length-job.source_first);
+            CopyCommand_set_destination(copy,destination);
+            records.push_back(Command_t'(copy)); records.push_back(job.fence_record());
+            flow_.submit_records(records);
+        end else flow_.submit();
         if(kind==ClippedTail) flow_.expect_fence();
         else begin
             flow_.expect_error(EVENT_CODE_INVALIDLENGTH);

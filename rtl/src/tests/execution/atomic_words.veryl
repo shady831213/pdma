@@ -153,6 +153,40 @@ module AtomicWordsTest {
             $assert(!channels.internal_fatal && channels.status[0].error == (op == 9)
                 && !axi.awvalid && !axi.arvalid, "ATOMIC_TERMINAL");
         }
+        // A Semaphore load is one beat. A late RLAST followed by a page
+        // fault still belongs to this owner, but requires device recovery.
+        rst.assert();
+        clk.next(3);
+        head = '0;
+        head.descriptor[7:0] = CommandEncoding::SEMAPHORE;
+        head.descriptor[191:128] = 64'h404;
+        head_valid = 1;
+        for timeout in 0..16 { if channels.command_advance { break; } clk.next(); }
+        $assert(channels.command_advance, "MALFORMED_SEM_ACCEPT");
+        clk.next();
+        head_valid = 0;
+        for timeout in 0..16 { if axi.arvalid { break; } clk.next(); }
+        $assert(axi.arvalid && axi.araddr == 64'h404 && axi.arlen == 0, "MALFORMED_SEM_LOAD");
+        axi.arready = 1;
+        clk.next();
+        axi.arready = 0;
+        axi.rvalid = 1;
+        axi.rlast = 0;
+        $assert(axi.rready, "LATE_LAST_FIRST_BEAT");
+        clk.next();
+        axi.rlast = 1;
+        axi.ruser = 1;
+        axi.rresp = 2 as B::resp_t;
+        $assert(axi.rready, "LATE_LAST_FAULT_BEAT");
+        clk.next();
+        axi.rvalid = 0;
+        for timeout in 0..12 {
+            $assert(!axi.awvalid && !channels.status[0].faulted && !channels.event_advance,
+                    "MALFORMED_LOAD_CANNOT_UPDATE_OR_PARK");
+            if channels.internal_fatal { break; }
+            clk.next();
+        }
+        $assert(channels.internal_fatal, "MALFORMED_LOAD_REQUIRES_DEVICE_RESET");
         $finish();
     }
 }

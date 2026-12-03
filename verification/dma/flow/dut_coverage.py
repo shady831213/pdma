@@ -1,5 +1,7 @@
 """Report DMA implementation and port coverage from a completed native merge."""
 import argparse
+from hashlib import sha256
+import json
 from pathlib import Path
 import re
 import shutil
@@ -107,8 +109,8 @@ def main():
     pdma = [line for line in groups if line.split() and line.split()[-1].startswith(owners)]
     if not pdma:
         raise ValueError('Missing PDMA functional coverage groups')
-    details = (output / 'group-bins/grpinfo.txt').read_text()
-    sections = re.split(r'(?=^Group : )', details, flags=re.M)
+    details = (output / 'group-bins/grpinfo.txt').read_bytes()
+    sections = re.split(r'(?=^Group : )', details.decode(), flags=re.M)
     names = {line.split()[-1] for line in pdma}
     selected = [section for section in sections
                 if section and section.splitlines()[0].removeprefix('Group : ').strip() in names]
@@ -117,6 +119,11 @@ def main():
     if missing:
         raise ValueError(f'Missing PDMA functional bin details for {sorted(missing)}')
     (output / 'functional.txt').write_text('\n'.join([header, *pdma, '', *selected]) + '\n')
+    group_source = {
+        'database': json.loads((base / 'merge-result.json').read_text())['merged_fingerprint'],
+        'sha256': sha256(details).hexdigest(),
+    }
+    (output / 'group-source.json').write_text(json.dumps(group_source, indent=2) + '\n')
 
 
 if __name__ == '__main__':

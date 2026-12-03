@@ -1,0 +1,72 @@
+// Intervene after arbitration or while the scalar write is offered without
+// credit. Consumer advance, write acceptance and reset drain are distinct.
+#[test(word_grant_and_stalled_request_intervention)]
+module WordAdmissionTest {
+    inst clk: $tb::clock_gen #(period: 10);
+    inst rst: $tb::reset_gen (clk);
+    inst channels: DmaChannels;
+    inst memory: CopyMemoryPort;
+    var head: CommandState::Entry;
+    var valid: logic;
+    var action: RegisterState::ChannelActions;
+    assign channels.command = '{'0};
+    assign channels.events = '{'0};
+    assign channels.actions = '{action};
+    assign channels.configuration = '{RegisterState::ChannelConfig'{
+        enable: 1, configured: 1, ring_context: 0, irq_enable: 0, irq_mask: 0
+    }};
+    assign channels.fatal_in = channels.internal_fatal;
+    assign channels.global_blocked = 0;
+    assign channels.global_clear = 0;
+    assign channels.reset_all = 0;
+    assign channels.event_geometry = 1;
+    assign channels.event_ready = 1;
+    inst dut: CopyEngine (clk, rst_n: rst, heads: '{head}, head_valid: valid, fetching: 0, channels, memory);
+    enum Intervention { BeforeAccept, ResetWrite, FatalWrite, ReturnCredit }
+    initial {
+        for trial in 0..4 {
+            let mode: Intervention = trial as Intervention;
+            valid = 0; action = '0; head = '0;
+            head.descriptor[7:0] = CommandEncoding::FENCE;
+            head.descriptor[191:128] = 'h1230;
+            head.descriptor[319:256] = 'h5a;
+            memory.ready = 0; memory.returned = 0; memory.receipt = '0;
+            rst.assert(); clk.next(3);
+            valid = 1; clk.next();
+            $assert(channels.command_advance, "GRANTED_VALID_WORD");
+            if mode != Intervention::BeforeAccept {
+                clk.next(); valid = 0;
+                for hold in 0..4 {
+                    $assert(memory.valid && memory.request.write && memory.request.address == 'h1230
+                        && memory.request.data == 'h5a && !channels.event_advance, "WORD_OFFER_STABLE");
+                    clk.next();
+                }
+            }
+            if mode == Intervention::ResetWrite {
+                action.reset_request = 1;
+            } else if mode != Intervention::ReturnCredit {
+                memory.returned = 1; memory.receipt.orphan = 1; memory.receipt.protocol_error = 1;
+                $assert(memory.accepted, "FAULT_RECEIPT_OBSERVED");
+            }
+            memory.ready = 1;
+            if mode == Intervention::ReturnCredit {
+                $assert(memory.valid, "WORD_TAKES_CREDIT");
+                memory.receipt.tag = memory.request.tag; clk.next();
+                memory.returned = 1;
+                $assert(memory.accepted && !memory.valid, "WORD_RETIRES_OWN_RETURN");
+            } else {
+                $assert(!memory.valid && !channels.command_advance && !channels.event_advance, "INTERVENTION_PREVENTS_ISSUE");
+            }
+            clk.next();
+            action = '0; memory.returned = 0; valid = 0;
+            if mode == Intervention::ResetWrite {
+                $assert(channels.clear && !memory.valid, "UNACCEPTED_WRITE_HAS_NO_DRAIN_DEBT");
+            } else if mode != Intervention::ReturnCredit {
+                $assert(channels.internal_fatal && !memory.valid, "FATAL_STAYS_LATCHED");
+            }
+            clk.next(2);
+            $assert(!memory.valid && !channels.event_advance, "NO_SECOND_WORD_OR_EVENT");
+        }
+        $finish();
+    }
+}

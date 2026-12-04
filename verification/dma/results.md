@@ -1,5 +1,85 @@
 # Scenario-level verification checkpoints
 
+## DMA core acceptance, 2026-12-04
+
+Source `ecf071e883ee0fe1f5ec62815ba7efdecce6c6f9`. Both profiles started with
+empty output directories. Each used a new Veryl snapshot, simulation executable,
+native coverage database, four waiver proofs, static runs and a full synthesis.
+All 56 emitted HDL files per profile matched the preceding baseline in content
+and compilation order. The CC and Cranelift simulation backends each passed all 51 native Veryl tests.
+
+| Channels | Scenario/seed passes | Checker mutations rejected | Functional bins | Required AXI VIP bins | Reviewed CDC / RDC | Final setup WNS, core / bus / registers |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2 | 269 | 9/9 | 125/125 | 80/80 | 37 / 2,386 | 0 / 0 / 307 ps |
+| 8 | 428 | 9/9 | 233/233 | 80/80 | 37 / 4,498 | 0 / 0 / 307 ps |
+
+The fresh native databases reproduced the previous raw code-coverage counts,
+reviewed point dispositions, functional instance counts and assertion results.
+Line, condition, branch, FSM and external port toggle had zero open points
+after review. Internal toggle remains diagnostic. All four pin-level concurrency
+checks and all sixteen atomic return checks passed per profile. The same five
+nominal stall antecedents per profile retain their separate proof evidence.
+
+The zero-delay 16 KiB linear Copy took 2,048 bus cycles for 2,048 beats in each
+direction, with zero payload bubbles and 2,113 cycles from descriptor to Fence.
+The two-span SG case took 2,512 cycles from descriptor to Fence. Both spans
+sustained one beat per cycle, with 157 idle cycles in each direction at the
+single span boundary.
+
+Both mapped designs met setup at 1 GHz core and bus and 500 MHz registers.
+Each mapped database passed a separate reopen and RAM audit. Logic areas were
+42,219.639 and 97,792.967 library units. Both matched the preceding estimates
+under identical libraries and constraints. The control-budget RAM accounts
+for boundary loading. Physical SRAM area and intrinsic timing, routed timing
+and MTBF require separate qualification.
+
+The [maintainability review](../../docs/rtl/organization-review.md#dma-core-maintainability-after-acceptance-2026-12-04)
+records the remaining ownership and reuse findings against the same source.
+
+### Replaying the measured scenarios
+
+[Indexed test and seed matrix](plans/dual-atomic.tsv).
+Override `channels`, `atomic32=1` and `atomic64=1` on the default profile.
+Use the [snapshot and simulation entries](README.md) and the
+[implementation launchers](../../impl/dma/README.md). Select the matching
+`copy-atomic64-2.tcl` or `copy-atomic64-8.tcl` static review.
+The following serial replay uses the same simulator arguments as the parallel
+campaign. The full map used a `PDMA_SYNTH_TIMEOUT` of 28,800 seconds and the static runs used
+a `PDMA_STATIC_TIMEOUT` of 2,400 seconds. Set `channels` to 2 or 8 and `out` to an absolute output directory
+containing that profile's fresh `snapshot` and `build`. Run from the repository root.
+
+```bash
+set -euo pipefail
+export PDMA_RUN_TIMEOUT=${PDMA_RUN_TIMEOUT:-600}
+export PDMA_COVERAGE_TIMEOUT=${PDMA_COVERAGE_TIMEOUT:-2400}
+flow=verification/dma/flow
+mkdir "$out/full"
+awk -F '\t' -v n="$channels" 'NR > 1 {
+    count = split($(n == 2 ? 2 : 3), seeds, ",")
+    for (i = 1; i <= count; i++) print $1, seeds[i]
+}' verification/dma/plans/dual-atomic.tsv > "$out/full/plan.txt"
+printf 'suite=dut\nclock_mode=random\n' > "$out/full/configuration.txt"
+while read -r test seed; do
+    args=(+clock_mode=random)
+    case "$test" in
+        pdma_multichannel_copy_test|pdma_reset_reordered_b_test|pdma_fetch_pressure_test)
+            args+=(+PDMA_AXI_ACTIVITY) ;;
+        pdma_atomic_word_test|pdma_atomic_return_error_test|pdma_atomic_split_status_test)
+            args+=(+PDMA_AXI_ATOMIC) ;;
+        pdma_sg_throughput_test)
+            args+=(+PDMA_SG_SPAN_BUDGET=157) ;;
+    esac
+    bash "$flow/run.sh" "$out/build" "$out/full/$test/seed-$seed" "$test" "$seed" "${args[@]}" </dev/null
+    printf 'PASS test=%s seed=%s\n' "$test" "$seed" >> "$out/full/results.txt"
+done < "$out/full/plan.txt"
+PDMA_TESTS=pdma_aligned_copy_test bash "$flow/regression.sh" "$out/build" "$out/controls" 19
+bash "$flow/coverage.sh" "$out/build" "$out/full" "$out/report"
+```
+
+Use the four [proof runners and closure checks](README.md) with these outputs.
+Pass `--controls "$out/controls" --plan "$out/full/plan.txt"` to the DMA review.
+The AXI review consumes the same `report`.
+
 ## AMBA VIP protocol subset
 
 ### Expanded request and return coverage

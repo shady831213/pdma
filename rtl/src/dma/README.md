@@ -35,12 +35,17 @@ channel/
 execution/
   engine.veryl                     CopyEngine: shared arbitration/command execution
   command.veryl                    Accepted command context and phases
+  descriptor.veryl                 Command encoding validation and context reference checks
+  atomic.veryl                     Atomic operation and operand translation
+  wait.veryl                       Word-width comparisons for Wait
+  maintenance.veryl                Context Drain/Abort frontiers and terminal status
   copy/segments.veryl              CopySegments: validate tables and zip endpoint spans
   copy/window.veryl                CopyWindow: Copy/Fill burst rows and retained Copy data RAM
 memory/
   interface.veryl                  Typed memory requests/receipts
   crossing.veryl                   DmaMemoryCrossing: request and receipt CDC queues
   axi/{endpoint,read,write}.veryl  CopyMemoryEndpoint: DMA AXI lanes and response classification
+  axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
   axi/outstanding.veryl            Global rows linked in issue order per ID
 ```
 
@@ -122,11 +127,10 @@ tree. A released source may buffer before its peer starts. Independently resetti
 is unsupported. Software channel/DMA reset must leave the transport running.
 The memory endpoint has independent read/write lanes and ordered return tracking.
 
-The register modules alone do not implement transaction drain or execution.
-`DmaCopy` supplies one shared engine for linear/SG Copy, Write, Fill, Timestamp,
-Fence32/64 and Trap across 1..8 channels and
-a shared memory endpoint;
-see the [slice boundaries](../../../docs/rtl/minimal-copy.md). Its software reset
+`DmaCopy` supplies one shared memory endpoint and one engine across 1..8 channels.
+The engine executes linear/SG Copy, Write, Fill, Wait, Timestamp, Fence32/64 and
+Trap. AXI5 profiles can enable Atomic and Semaphore at each supported operand
+width. See the [configuration](../../../docs/rtl/configuration.md). Software reset
 closes the target channel's admission and consumes its accepted memory receipts
 before register clear. Global reset collects all channels' cleanup. See
 [multichannel ownership](../../../docs/rtl/multichannel.md).

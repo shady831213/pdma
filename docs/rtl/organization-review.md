@@ -1,5 +1,81 @@
 # RTL and flow organization review
 
+## DMA-core maintainability after acceptance, 2026-12-04
+
+The [2- and 8-channel acceptance](../../verification/dma/results.md#dma-core-acceptance-2026-12-04)
+qualifies commit `ecf071e883ee0fe1f5ec62815ba7efdecce6c6f9`. The findings below
+concern how to change that RTL safely. The [source tree](../../rtl/src/dma/README.md)
+identifies the current owners.
+
+### Two places where a contract change needs too many edits
+
+1. **Descriptor encoding.** The Rust contract defines the opcode and operand
+   layout. The generated Veryl record packages expose extents, alignment and
+   descriptions. The handwritten decoder assigns the opcode numbers again
+   and selects bit ranges for validity and context references. The engine
+   selects some of the same ranges for execution. A field move could make
+   Drain/Abort and the running command interpret different context IDs.
+   Extend record-layout generation with named field positions, widths and enum
+   encodings. Use those names in DMA-local accessors for operands and context
+   references. Keep reserved-bit validation, admission and retirement decisions
+   with DMA. Check the generated layout against independently specified wire
+   bytes, including an SG command with different source, destination and list
+   contexts. This removes a reason to edit the shared engine without moving its
+   grant, reset or retirement state into another controller.
+   [Contract header](../../model/modeling/crates/contract/src/dma/command/header.rs) ·
+   [generated layouts](../../rtl/src/dma/layout.veryl) ·
+   [descriptor interpretation](../../rtl/src/dma/execution/descriptor.veryl) ·
+   [execution operands](../../rtl/src/dma/execution/engine.veryl)
+2. **AXI return classification.** Regular reads, writes and atomic old-value reads
+   separately interpret the same response code and user bits. For example,
+   user value 1 reports a page fault only on an error response; on OKAY it
+   indicates a protocol error. Factor this single-beat truth table and the
+   fetch/engine AXI ID encoding into DMA-local functions. The read lane still
+   checks RLAST and accumulates burst errors. The atomic return owner still
+   waits for all required R and B responses and checks their consistency.
+   Exercise the same code/user matrix on each path, including split atomic
+   reads. Both the platform's fault encoding and the meaning of the ID bits
+   belong to this integration.
+   [Read lane](../../rtl/src/dma/memory/axi/read.veryl) ·
+   [write lane](../../rtl/src/dma/memory/axi/write.veryl) ·
+   [atomic return](../../rtl/src/dma/memory/axi/atomic_return.veryl)
+
+### Candidates for my-veryl-cells
+
+| Candidate | Public boundary | Evidence and qualification before extraction |
+| --- | --- | --- |
+| [AxiOutstanding](../../rtl/src/dma/memory/axi/outstanding.veryl) | A pool of rows shared among opaque keys. Issue allocates a free row. A lookup returns the oldest live row for its key. Retiring it leaves the order of all other keys intact. The AXI lanes own tags, payloads, beats and terminal-response decisions. | Both lanes already instantiate it. An isolated scoreboard using a FIFO per key passed 5,000 randomized cycles at each depth 1, 3 and 8, plus directed full and drain cases. Selecting the newest row instead failed at depth 3. Move the behavioral checks with the primitive and compare mapped slack, area and zero-delay throughput on both DMA profiles before adopting a new pin. |
+| Bounded index increment | A pure function on the existing `BoundedIndex<N>` package. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/channel/fetch.veryl) and the [Copy window](../../rtl/src/dma/execution/copy/window.veryl) implement this identically. The [channel grant cursor](../../rtl/src/dma/channel/path.veryl) wraps at the configured channel count even when carried in a wider transport type. Test N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
+
+For the row pool, callers issue only when `available` and retire only when
+`found`. Both decisions observe pre-edge occupancy. A freed row becomes
+available on the next cycle. When capacity exists, issue and retirement can
+occur together for equal or different keys. The allocation result matters
+only on admission; callers can use any free row. The existing shared
+`AgeOrder` cell tracks relative age among caller-owned entries. The row pool
+also owns allocation, occupancy and per-key ordering, which its consumers need.
+
+Keep the complete AXI endpoint, Copy burst window, context maintenance and
+IRQ/reset decisions in PDMA. For example, [register leaf access](../../rtl/src/dma/control/registers/access.veryl)
+accepts an aligned zero-strobe write even to a read-only leaf and rejects
+changes to masked bits. Sharing its bus request type alone does not give
+other IPs the same CSR semantics.
+
+### Formatting and regression upkeep
+
+The pinned Veryl formatter reports differences in 23 design and 28 native
+test files. Handle mechanical formatting in a separate change so behavioral
+diffs remain readable. Compare emitted HDL and refresh affected source-bound
+review identities when adopting it. The DUT regression runner currently
+expands a test list across a single seed list. The delivery profiles use
+different seeds per test. If this matrix becomes a regular gate, have the
+existing runner consume the measured test/seed pairs and keep simulation
+arguments and checker controls there.
+See the [regression runner](../../verification/dma/flow/regression.sh) and
+[acceptance matrix](../../verification/dma/plans/dual-atomic.tsv).
+
+## Initial ownership review, 2026-11-12
+
 Initial review: 2026-11-12; ownership update: 2026-11-16. Baseline: `6a2bc763`, the qualified burst-window checkpoint.
 This review changes ownership and tooling, not DMA architecture or capabilities.
 Synthesizable module/package names, instance hierarchy and Veryl hardware source

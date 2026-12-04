@@ -10,37 +10,43 @@ import subprocess
 import sys
 
 from coverage_points import DUT, WRAPPER, instances, inventory
-from coverage_inputs import merged_runs
+from coverage_inputs import build_digests, merged_runs, verify_testbench
+import report_sources
+
+from qualification import campaign, identity, proofs
 
 
 REVIEWS = Path(__file__).resolve().parents[1] / 'coverage'
-SNAPSHOTS = {
+# Hardware identities cover ordered emitted sources, bindings, profile and package resources.
+HARDWARE = {
+    2: '21bfd1df8134e19c54d05bab618ef0de7c04de178a2bbf38d0381e9355b12a5a',
+    8: 'fb6f05ce4f8f5dd11e2cd86829e25132f4985b3a42e8e7ed7814f8c7ebaf0c00',
+}
+# Previously qualified binaries recorded only their original snapshot manifests.
+ARCHIVED_MANIFEST = {
     2: 'f5d148647e3452c471b451a981e1c22894d8cf69242e55d752b066d5d30bf0e0',
     8: '8e29911bafdd68e9c6dcdd8fbc9b55e621491a856017ee8cb4593ece53461c04',
 }
-# Both reviewed wrappers bind the same DUT and protocol assertions. The
-# second also connects the passive ATOP request/response observation pins.
-TB_BINDINGS = {
-    '2f203ce496c69f232364606eaa02fc0fcb14f04acfaaa910a20bc4351b3430c1',
-    '4eac32a1942cdd19df2d5566e7654e30ef2fd7c605752a3efe474de8c5ddba73',
-}
 
 
-def bound_inputs(report, snapshot):
-    build, database, pairs = merged_runs(report)
-    channels = json.loads((snapshot / 'configuration.json').read_text())['channels']
-    manifest = snapshot / 'snapshot.sha256'
-    digest = sha256(manifest.read_bytes()).hexdigest()
-    if SNAPSHOTS.get(channels) != digest:
-        raise ValueError('RTL snapshot requires a new coverage review')
-    if f'{digest}  {manifest}' not in (build / 'flow.sha256').read_text().splitlines():
-        raise ValueError('Coverage executable and reviewed snapshot do not match')
-    bindings = [line for line in (build / 'testbench.sha256').read_text().splitlines()
-                if line.split(maxsplit=1)[1].startswith(('tb/', 'checkers/'))]
-    if sha256('\n'.join(sorted(bindings)).encode()).hexdigest() not in TB_BINDINGS:
-        raise ValueError('Testbench integration or checker sources require review')
+def bound_inputs(report, snapshot, *, verify_logs=False):
+    build, database, pairs = merged_runs(report, verify_logs=verify_logs)
     subprocess.run(['sha256sum', '--check', '--status', 'snapshot.sha256'], cwd=snapshot, check=True)
-    return channels, digest, database, {test for test, _ in pairs}
+    channels = json.loads((snapshot / 'configuration.json').read_text())['channels']
+    if (snapshot / 'simulation-only.json').exists():
+        raise ValueError('Simulation-only snapshot cannot qualify production coverage')
+    hardware = identity(snapshot)
+    if HARDWARE.get(channels) != hardware:
+        raise ValueError('RTL snapshot requires a new coverage review')
+    records = build_digests(build)
+    if 'hardware.txt' in records:
+        binding = build / 'hardware.txt'
+        if sha256(binding.read_bytes()).hexdigest() != records['hardware.txt'] or binding.read_text().strip() != hardware:
+            raise ValueError('Coverage executable and reviewed snapshot do not match')
+    elif records.get('snapshot.sha256') != ARCHIVED_MANIFEST[channels]:
+        raise ValueError('Coverage executable and reviewed snapshot do not match')
+    verify_testbench(build, records)
+    return channels, hardware, database, build, pairs
 
 
 @dataclass(frozen=True)
@@ -60,13 +66,21 @@ class Bin:
 def dispositions(channels, rows):
     reasons = json.loads((REVIEWS / 'reasons.json').read_text())
     root = Path(__file__).resolve().parents[3]
+    anchors = {}
     for name, review in reasons.items():
         if not review.get('reason', '').strip() or not review.get('evidence', '').strip():
             raise ValueError(f'Missing rationale or evidence for {name}')
         for reference in review['evidence'].split('; '):
-            source = (root / reference.partition('#')[0]).resolve()
+            filename, _, anchor = reference.partition('#')
+            source = (root / filename).resolve()
             if not source.is_relative_to(root) or not source.is_file():
                 raise ValueError(f'Missing repository evidence for {name}: {reference}')
+            if anchor:
+                if source not in anchors:
+                    headings = re.findall(r'^#{1,6} (.+)$', source.read_text(), re.M)
+                    anchors[source] = {re.sub(r'[^\w -]', '', title.lower()).replace(' ', '-') for title in headings}
+                if anchor not in anchors[source]:
+                    raise ValueError(f'Missing waiver evidence section for {name}: {reference}')
     rules = {}
     with (REVIEWS / 'points.tsv').open() as stream:
         table = csv.reader(stream, delimiter='\t')
@@ -175,8 +189,10 @@ def functional_coverage(directory, channels):
     return {g: {**counts, 'instances': scopes[g]} for g, counts in groups.items()}
 
 
-def review(report, snapshot):
-    channels, digest, fingerprint, tests = bound_inputs(report, snapshot)
+def review(report, snapshot, *, qualification=None):
+    channels, digest, fingerprint, build, runs = bound_inputs(report, snapshot, verify_logs=qualification is not None)
+    report_sources.verify(report / 'dma', fingerprint, [*report_sources.DMA_PAGES, report_sources.ASSERTIONS, report_sources.FSM])
+    tests = {name for name, _ in runs}
     data = inventory(report / 'dma', snapshot)
     rules, reasons = dispositions(channels, json.loads((snapshot / 'configuration.json').read_text())['rows'])
     assertions = assertion_results(report / 'dma')
@@ -207,6 +223,11 @@ def review(report, snapshot):
     data.update(snapshot=digest, merged_database=fingerprint, reasons=reasons, missing_tests=sorted(required - tests),
                 assertions=assertion_coverage(assertions, channels),
                 functional=functional_coverage(report / 'dma', channels))
+    if qualification is not None:
+        plan, controls, proof_directory = qualification
+        data['campaign'] = campaign(plan, controls, build, runs)
+        active_reasons = {name: reasons[name] for name in set(rules.values())}
+        data['waiver_proofs'] = proofs(proof_directory, snapshot, active_reasons, channels)
     return data
 
 
@@ -224,8 +245,15 @@ if __name__ == '__main__':
     parser.add_argument('snapshot', type=Path)
     parser.add_argument('--require-closure', action='store_true',
                         help='Fail for any open line, branch, condition, FSM or external toggle')
+    parser.add_argument('--plan', type=Path, help='Predeclared TEST SEED rows (default: report plan.txt)')
+    parser.add_argument('--controls', type=Path, help='Regression directory containing the checker rejection runs')
+    parser.add_argument('--proofs', type=Path, help='Directory containing each waiver program/result.json')
     args = parser.parse_args()
-    result = review(args.report.resolve(), args.snapshot.resolve())
+    qualification = None
+    if args.require_closure:
+        controls = args.controls or Path((args.report / 'regression-root.txt').read_text().strip())
+        qualification = (args.plan or args.report / 'plan.txt', controls, args.proofs or args.report / 'proofs')
+    result = review(args.report.resolve(), args.snapshot.resolve(), qualification=qualification)
     json.dump(result, sys.stdout, indent=2)
     print()
     if args.require_closure and not closed(result):

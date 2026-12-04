@@ -42,7 +42,7 @@ while IFS= read -r source; do
     [[ -f $source ]] || { printf 'Missing emitted source: %s\n' "$source" >&2; exit 1; }
     file=$(printf '%03d_%s' "$index" "$(basename "$source")")
     cp "$source" "$output/$file"
-    printf '%s\n' "$output/$file" >> "$output/sources.f"
+    printf '%s\n' "$file" >> "$output/sources.f"
     ((index+=1))
 done < "$project_name.f"
 ((index>0))

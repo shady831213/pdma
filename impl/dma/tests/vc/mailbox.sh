@@ -11,8 +11,8 @@ main() {
     mkdir "$out/snapshot"
     cp "$root/impl/dma/tests/vc/mailbox.sv" "$out/snapshot/"
     python3 "$root/tools/rtl-flow/ip/bundle.py" copy "$snapshot" "$out/snapshot"
-    cat "$snapshot/sources.f" > "$out/snapshot/sources.f"
-    printf '%s\n' "$out/snapshot/mailbox.sv" >> "$out/snapshot/sources.f"
+    python3 "$root/tools/rtl-flow/snapshot_sources.py" "$snapshot" "$out/snapshot/sources.f" --copy
+    printf '%s\n' "mailbox.sv" >> "$out/snapshot/sources.f"
     mapfile -t sources < "$out/snapshot/sources.f"
     (cd "$out/snapshot" && {
         sha256sum sources.f ip-manifest.tcl ip-manifest.json "${sources[@]}"

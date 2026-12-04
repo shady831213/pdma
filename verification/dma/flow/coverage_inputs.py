@@ -1,4 +1,5 @@
 """Verify the native merge and recover the exact build and successful simulation inputs."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -6,10 +7,72 @@ import shlex
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools/rtl-flow/coverage'))
-from merge import fingerprint
+from merge import fingerprint, source_records
 
 
-def merged_runs(report):
+# Entire reviewed testbench manifests, including functional coverage and the software oracle.
+TESTBENCH = {
+    '16e6ee7201853fafd4b4e2d3d31769964f8d43468ac1754c0677e631232174d9',
+    'f4260d64400807465d3bf152a2106e466b03236c8a3c17e99916ba547e4de1d0',
+    '5c9900775d0e420a4ce22e9b57d24bc29e9d5d0cc7b49fd4e99e55dcee00ef08',
+}
+
+
+def build_digests(build):
+    digests = {}
+    for line in (build / 'flow.sha256').read_text().splitlines():
+        digest, path = line.split('  ', 1)
+        name = Path(path).name
+        if name in ('hardware.txt', 'testbench.sha256', 'snapshot.sha256', 'configuration.txt'):
+            if name in digests:
+                raise ValueError(f'Duplicate {name} in compilation record')
+            digests[name] = digest
+    return digests
+
+
+def verify_testbench(build, digests=None):
+    manifest = build / 'testbench.sha256'
+    bindings = manifest.read_text().splitlines()
+    if digests is None:
+        digests = build_digests(build)
+    if 'hardware.txt' in digests and digests.get(manifest.name) != sha256(manifest.read_bytes()).hexdigest():
+        raise ValueError('Testbench manifest differs from the compilation record')
+    if sha256('\n'.join(sorted(bindings)).encode()).hexdigest() not in TESTBENCH:
+        raise ValueError('Testbench integration or checker sources require review')
+
+
+def run_artifacts(directory, receipt):
+    bindings = {}
+    for line in (directory / receipt).read_text().splitlines():
+        digest, name = line.split('  ', 1)
+        if name in bindings:
+            raise ValueError(f'Duplicate simulation artifact binding: {name}')
+        bindings[name] = digest
+    artifacts = {}
+    for name in ('test.txt', 'seed.txt', 'invocation.txt', 'status.txt', 'simulation.log'):
+        if name not in bindings:
+            raise ValueError(f'Missing simulation artifact binding: {name}')
+        artifacts[name] = (directory / name).read_bytes()
+        if sha256(artifacts[name]).hexdigest() != bindings[name]:
+            raise ValueError(f'Unverified simulation artifact: {directory / name}')
+    return artifacts
+
+
+def passing_log(directory, test):
+    artifacts = run_artifacts(directory, 'artifacts.sha256')
+    log = artifacts['simulation.log']
+    if (artifacts['status.txt'].strip() != b'simulation_exit=0'
+            or not re.search(rb'^PDMA_VIP_PASS test=' + re.escape(test.encode()) + rb'$', log, re.M)):
+        raise ValueError(f'No passing simulation for {test} in {directory}')
+    return log
+
+
+def native_invocations(database):
+    return {(Path(row['workdir']), row['seed'], tuple(shlex.split(row['cmdline'])))
+            for row in source_records(database)}
+
+
+def merged_runs(report, *, verify_logs=False):
     merge = json.loads((report / 'merge-result.json').read_text())
     runs = (report / 'regression-results.txt').read_text().splitlines()
     pairs = []
@@ -20,24 +83,33 @@ def merged_runs(report):
         if not match:
             raise ValueError(f'Unsuccessful regression result: {line}')
         pairs.append(match.groups())
-    databases = {Path(path).resolve() for path in (report / 'databases.list').read_text().splitlines()}
-    if not pairs or len(set(pairs)) != len(pairs) or len(databases) != len(pairs):
+    listed = [Path(path).resolve() for path in (report / 'databases.list').read_text().splitlines()]
+    databases = set(listed)
+    if not pairs or len(set(pairs)) != len(pairs) or len(databases) != len(pairs) or len(databases) != len(listed):
         raise ValueError('Duplicate or missing successful run or database')
     inputs = set(map(Path, merge['input_fingerprints']))
     if not databases.issubset(inputs):
         raise ValueError('Simulation database missing from merge')
-    compile_db, = inputs - databases
+    designs = inputs - databases
+    if len(designs) != 1:
+        raise ValueError('Expected exactly one simulation build database in merge inputs')
+    compile_db = designs.pop()
+    if compile_db.name != 'coverage.vdb' or fingerprint(compile_db) != merge['input_fingerprints'][str(compile_db)]:
+        raise ValueError('Simulation build database differs from merge inputs')
     build = compile_db.parent
     actual_pairs = {}
+    invocations = set()
     for database in databases:
         directory = database.parent
         name = (directory / 'test.txt').read_text().strip()
         seed = (directory / 'seed.txt').read_text().strip()
         command = shlex.split((directory / 'invocation.txt').read_text())
         if (command[:3] != [str(build / 'simv'), f'+ntb_random_seed={seed}', f'+UVM_TESTNAME={name}']
-                or Path(command[command.index('-cm_dir') + 1]).resolve() != database):
+                or command.count('-cm_dir') != 1 or Path(command[command.index('-cm_dir') + 1]).resolve() != database
+                or any(arg.startswith('+checker_mutation=') for arg in command)):
             raise ValueError(f'Simulation invocation does not match its design or database: {name}, {seed}')
         actual_pairs[name, seed] = directory
+        invocations.add((directory, seed, tuple(command)))
     if set(actual_pairs) != set(pairs):
         raise ValueError('Regression names or seeds do not match merged simulations')
     if not merge['complete'] or merge['source_records'] != len(merge['input_fingerprints']) - 1:
@@ -45,4 +117,11 @@ def merged_runs(report):
     final = (report / 'merge/final/merged.vdb').resolve(strict=True)
     if Path(merge['merged_database']).resolve() != final or fingerprint(final) != merge['merged_fingerprint']:
         raise ValueError('Reviewed native database does not match the completed merge')
+    origins = native_invocations(final)
+    if origins != invocations:
+        directory, seed, _ = next(iter(invocations ^ origins))
+        raise ValueError(f'Reviewed simulation invocations differ from native source records: {directory}, seed {seed}')
+    if verify_logs:
+        for (test, _), directory in actual_pairs.items():
+            passing_log(directory, test)
     return build, merge['merged_fingerprint'], actual_pairs

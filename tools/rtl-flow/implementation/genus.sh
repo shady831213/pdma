@@ -22,7 +22,7 @@ main() {
         "${PDMA_GENUS_TOOL:-genus}" -no_gui -batch -abort_on_error \
         -files synth.tcl -log genus
     marker=PDMA_GENUS_REPORTS_COMPLETE
-    reports=(area.rpt timing.rpt clocks.rpt timing-coverage.rpt timing-status.json cdc-timing.tsv cdc-timing-status.json power.rpt library-policy.tsv references.rpt design-rules.rpt copy.v copy.db memory-budgets.tsv memory-static-pins.tsv memory-load-post.tsv memory-qualification.txt)
+    reports=(area.rpt qor.rpt timing.rpt clocks.rpt timing-coverage.rpt timing-status.json cdc-timing.tsv cdc-timing-status.json power.rpt library-policy.tsv references.rpt design-rules.rpt copy.v copy.db memory-budgets.tsv memory-static-pins.tsv memory-load-post.tsv memory-qualification.txt)
     if [[ $PDMA_SYNTH_STAGE == prepare ]]; then
         marker=PDMA_GENUS_PREPARE_COMPLETE
         reports=(prepared.db)
@@ -34,10 +34,31 @@ main() {
     fi
     pdma_check_log genus.log "$marker"
     for report in "${reports[@]}" units.rpt applied.sdc constraint-coverage.rpt memory-inventory.tsv memory-load-pre.tsv; do
-        test -f "$report" && test -s "$report"
+        if [[ ! -f $report || ! -s $report ]]; then
+            printf 'Missing or empty synthesis output: %s\n' "$report" >&2
+            return 1
+        fi
     done
     if [[ $PDMA_SYNTH_STAGE != prepare ]]; then
         sha256sum --check --status mapped.sha256
+    fi
+    if [[ $PDMA_SYNTH_STAGE == map ]]; then
+        pdma_check_log genus.log PDMA_GENUS_SETUP_TARGET_MET
+        if grep -Fxq PDMA_GENUS_SETUP_TARGET_NOT_MET genus.log; then
+            printf 'Contradictory synthesis timing markers\n' >&2; return 1
+        fi
+        python3 - <<'PY'
+import json
+import math
+from pathlib import Path
+
+timing = json.loads(Path('timing-status.json').read_text())
+crossing = json.loads(Path('cdc-timing-status.json').read_text())
+slack = timing['worst_setup_slack_ps']
+if (type(slack) not in (float, int) or not math.isfinite(slack) or slack < 0
+        or timing['setup_target_met'] is not True or crossing['passed'] is not True):
+    raise SystemExit('Final timing reports do not confirm setup and crossing budgets')
+PY
     fi
     printf '%s\n' "$marker"
 }

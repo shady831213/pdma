@@ -64,7 +64,11 @@ tests belong to that repository; PDMA qualifies their use in its own design.
 An immutable snapshot captures emitted RTL, dependency metadata, package resources,
 the compiler repository revision, recipe/patch content hashes and design input
 hashes. Generic IP transport does not apply waivers just because a dependency
-exists. Updating a dependency or compiler pin requires downstream qualification;
+exists. Generated file lists contain snapshot-local HDL names in compilation order.
+Tool adapters also rebase historical absolute lists onto their verified local copies.
+The raw manifest retains invocation provenance. Coverage and waiver proofs use a
+location-independent digest of ordered HDL, compiler identity, configuration and
+package resources. Updating a dependency or compiler pin requires downstream qualification;
 old source-bound reviews cannot silently cover new inputs.
 
 ## Contract layout

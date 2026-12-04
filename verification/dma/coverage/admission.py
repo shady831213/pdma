@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
@@ -122,6 +123,7 @@ def main():
     parser.add_argument('--jobs', type=int, default=1, help='Concurrent independent solver queries')
     args = parser.parse_args()
     snapshot, output, config = open_snapshot(args)
+    binding = inputs(snapshot, Path(__file__).stem)
     channels = config['channels']
     widths = admission_state(snapshot, output, channels)
     prior = claims('a', channels, widths)
@@ -153,7 +155,7 @@ def main():
                     f'(|{TOP}_n {ENGINE}copying| a)', f'(= (|{TOP}_n {ENGINE}owner| a) (_ bv0 {widths[ENGINE+"owner"]}))',
                     f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_done| a)) #b1)',
                     f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_cancel| a)) #b0)'], 'sat'))
-    check_queries(snapshot, output, queries, args.jobs)
+    check_queries(binding, output, queries, args.jobs)
 
 
 if __name__ == '__main__':

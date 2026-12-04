@@ -188,6 +188,14 @@ validates all three artifacts before writing; checking fails if any artifact is
 missing or stale and never modifies files. Unsupported options and role selectors
 fail before writing. `--help` lists the interface. Export remains default-off.
 
+Directory export stages all three headers under `.pdma-header-stage`. A second
+exporter exits with an error if that directory already exists. Each
+successful rename publishes one header. Consumers needing all three from the
+same generation should read them after the exporter exits successfully. An
+interrupted publication can leave the stage directory in place. After verifying
+that the writer has exited, retain its `previous` files for recovery and move
+the stage directory aside before regenerating the set.
+
 The strict C fixtures compile and run each role separately and both together with
 `cc -std=c11 -pedantic-errors -Wall -Wextra -Werror`; wire bytes are compared
 against independent fixtures and Rust encoding.

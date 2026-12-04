@@ -31,10 +31,12 @@ def metrics(mode):
     lines=(root/mode/'report/dashboard.txt').read_text().splitlines()
     return [line.split() for line in lines if re.match(r'^\s*\d+(?:\.\d+)?\s',line)]
 a,b=metrics('flat'),metrics('tree')
-assert a and a==b,'Flat/tree native metric numerators, denominators or scores differ'
+if not a or a != b:
+    raise ValueError('Flat/tree native metric numerators, denominators or scores differ')
 left=json.loads((root/'flat/merge-result.json').read_text())
 right=json.loads((root/'tree/merge-result.json').read_text())
-assert left['source_records']==right['source_records']
+if left['source_records'] != right['source_records']:
+    raise ValueError('Flat/tree source record counts differ')
 (root/'equivalence.json').write_text(json.dumps({'metrics_equal':True,'source_records':left['source_records'],'metrics':a},indent=2)+'\n')
 PY
     printf 'RTL_COVERAGE_EQUIVALENCE_PASS\n'

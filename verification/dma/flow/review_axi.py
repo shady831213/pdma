@@ -5,12 +5,12 @@ import json
 from pathlib import Path
 import re
 import shlex
-import subprocess
 import sys
 
 from axi_returns import TRACE_TESTS, atomic_goals, atomic_samples
 from axi_vip import report_bins
-from coverage_inputs import merged_runs
+from coverage_inputs import build_digests, merged_runs, passing_log, verify_testbench
+import report_sources
 
 
 COPY = 'pdma_multichannel_copy_test'
@@ -28,16 +28,7 @@ def witness_logs(runs, tests, flag):
         args = shlex.split((directory / 'invocation.txt').read_text())
         if flag not in args:
             continue
-        manifest = (directory / 'artifacts.sha256').read_text().splitlines()
-        bound = {line.partition('  ')[2] for line in manifest}
-        if not {'simulation.log', 'status.txt', 'invocation.txt'} <= bound:
-            raise ValueError(f'Incomplete pin witness manifest for {test} seed {seed}')
-        subprocess.run(['sha256sum', '--check', '--status', 'artifacts.sha256'], cwd=directory, check=True)
-        log = (directory / 'simulation.log').read_bytes()
-        if ((directory / 'status.txt').read_text().strip() != 'simulation_exit=0'
-                or f'PDMA_VIP_PASS test={test}'.encode('ascii') not in log.splitlines()):
-            raise ValueError(f'No passing pin witness from {test} seed {seed}')
-        yield test, int(seed), log
+        yield test, int(seed), passing_log(directory, test)
 
 
 def pin_samples(runs):
@@ -71,17 +62,19 @@ def pin_goals(samples, config):
     return checks
 
 
-def review(report):
-    build, database, runs = merged_runs(report)
+def review(report, *, require_reviewed_build=False):
+    build, database, runs = merged_runs(report, verify_logs=require_reviewed_build)
+    records = build_digests(build)
+    if require_reviewed_build:
+        verify_testbench(build, records)
     config_file = build / 'configuration.txt'
     config = json.loads(config_file.read_text())
     config_hash = sha256(config_file.read_bytes()).hexdigest()
-    if f'{config_hash}  {config_file}' not in (build / 'flow.sha256').read_text().splitlines():
+    if records.get(config_file.name) != config_hash:
         raise ValueError('AXI profile does not match the simulation build')
-    raw = (report / 'dma/group-bins/grpinfo.txt').read_bytes()
-    source = json.loads((report / 'dma/group-source.json').read_text())
-    if source != {'database': database, 'sha256': sha256(raw).hexdigest()}:
-        raise ValueError('AXI coverage pages do not match the completed merge')
+    directory = report / 'dma'
+    report_sources.verify(directory, database, [report_sources.VIP])
+    raw = (directory / report_sources.VIP).read_bytes()
     result = report_bins(raw.decode(), config)
     samples = pin_samples(runs)
     atomics = [dict(row, test=test, seed=seed)
@@ -103,7 +96,7 @@ if __name__ == '__main__':
     parser.add_argument('report', type=Path, help='Completed flow/coverage.sh report')
     parser.add_argument('--require-closure', action='store_true', help='Require all selected VIP bins and pin checks')
     args = parser.parse_args()
-    result = review(args.report.resolve())
+    result = review(args.report.resolve(), require_reviewed_build=args.require_closure)
     json.dump(result, sys.stdout, indent=2)
     print()
     if args.require_closure and not closed(result):

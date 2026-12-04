@@ -2,7 +2,6 @@
 from hashlib import sha256
 import json
 from pathlib import Path
-import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -147,13 +146,13 @@ class ProtocolReview(unittest.TestCase):
             config = report / 'configuration.txt'
             config.write_text(json.dumps(PROFILE))
             (report / 'flow.sha256').write_text(f'{sha256(config.read_bytes()).hexdigest()}  {config}\n')
-            stamp = report / 'dma/group-source.json'
+            stamp = report / 'dma/report-source.json'
             digest = sha256(pages.read_bytes()).hexdigest()
             with patch('review_axi.merged_runs', return_value=(report, 'merge-A', {})):
-                stamp.write_text(json.dumps({'database': 'merge-B', 'sha256': digest}))
+                stamp.write_text(json.dumps({'database': 'merge-B', 'pages': {'group-bins/grpinfo.txt': digest}}))
                 with self.assertRaisesRegex(ValueError, 'do not match the completed merge'):
                     review(report)
-                stamp.write_text(json.dumps({'database': 'merge-A', 'sha256': digest}))
+                stamp.write_text(json.dumps({'database': 'merge-A', 'pages': {'group-bins/grpinfo.txt': digest}}))
                 self.assertFalse(any(x['hit'] for x in review(report)['required_vip_bins']))
                 pages.write_text('Group : other::replacement\n')
                 with self.assertRaisesRegex(ValueError, 'do not match the completed merge'):
@@ -164,6 +163,8 @@ class ProtocolReview(unittest.TestCase):
             run = Path(directory)
             (run / 'invocation.txt').write_text('simv +PDMA_AXI_ACTIVITY\n')
             (run / 'status.txt').write_text('simulation_exit=0\n')
+            (run / 'test.txt').write_text(COPY + '\n')
+            (run / 'seed.txt').write_text('19\n')
             log = run / 'simulation.log'
             log.write_bytes(b'\x80\n' + f'PDMA_VIP_PASS test={COPY}\n'.encode()
                             + b'PDMA_AXI_ACTIVITY peak_AR=4 peak_AW=1 RLAST_overtakes=2 B_overtakes=0 '
@@ -171,15 +172,15 @@ class ProtocolReview(unittest.TestCase):
             manifest = run / 'artifacts.sha256'
             def stamp(names):
                 manifest.write_text(''.join(f'{sha256((run / n).read_bytes()).hexdigest()}  {n}\n' for n in names))
-            stamp(['status.txt', 'invocation.txt'])
-            with self.assertRaisesRegex(ValueError, 'Incomplete pin witness manifest'):
+            stamp(['status.txt', 'invocation.txt', 'test.txt', 'seed.txt'])
+            with self.assertRaisesRegex(ValueError, 'Missing simulation artifact binding'):
                 pin_samples({(COPY, '19'): run})
-            stamp(['simulation.log', 'status.txt', 'invocation.txt'])
+            stamp(['simulation.log', 'status.txt', 'invocation.txt', 'test.txt', 'seed.txt'])
             self.assertEqual(pin_samples({(COPY, '19'): run})[0]['partial_rids'], 2)
-            with self.assertRaisesRegex(ValueError, 'No passing pin witness'):
+            with self.assertRaisesRegex(ValueError, 'No passing simulation'):
                 pin_samples({(RESET, '19'): run})
             log.write_bytes(log.read_bytes().replace(b'peak_partial_RIDs=2', b'peak_partial_RIDs=3'))
-            with self.assertRaises(subprocess.CalledProcessError):
+            with self.assertRaisesRegex(ValueError, 'Unverified simulation artifact'):
                 pin_samples({(COPY, '19'): run})
 
 

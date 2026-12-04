@@ -8,6 +8,10 @@ import re
 import sys
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools/rtl-flow'))
+from snapshot_sources import sources
+
+
 DUT = 'pdma_vip_top.dut.integration.dma'
 WRAPPER = 'pdma_vip_top.dut'
 AXI = {WRAPPER + '.cfg', WRAPPER + '.memory'}
@@ -41,13 +45,14 @@ def misses(table):
 
 
 def logic(directory, snapshot):
+    files = {file.name: file for file in sources(snapshot) if isinstance(file, Path)}
     text = (directory / 'logic-holes/modinfo.txt').read_text()
     for owner, module, module_page, page in instances(text, lambda n: n == DUT or n.startswith(DUT + '.')):
-        source = re.search(r'Source File\(s\) :\s*\n\s*(\S+)', module_page)
+        source = re.search(r'Source File\(s\) :\s*\n[ \t]*([^\r\n]+)', module_page)
         if source is None:
             raise ValueError(f'Missing source for {module}')
-        path = Path(source[1])
-        if path.resolve().parent != snapshot.resolve():
+        path = files.get(Path(source[1].strip()).name)
+        if path is None:
             raise ValueError(f'{module} does not belong to the selected snapshot')
         lines = path.read_text().splitlines()
         start = next(i for i, s in enumerate(lines, 1) if re.match(r'^module '+re.escape(module)+r'\b', s))

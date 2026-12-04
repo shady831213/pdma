@@ -16,8 +16,8 @@ main() {
     mkdir "$run/snapshot"
     cp "$root/impl/dma/tests/genus/cdc-integration.sv" "$run/snapshot/"
     python3 "$root/tools/rtl-flow/ip/bundle.py" copy "$snapshot" "$run/snapshot"
-    cat "$snapshot/sources.f" > "$run/snapshot/sources.f"
-    printf '%s\n' "$run/snapshot/cdc-integration.sv" >> "$run/snapshot/sources.f"
+    python3 "$root/tools/rtl-flow/snapshot_sources.py" "$snapshot" "$run/snapshot/sources.f" --copy
+    printf '%s\n' "cdc-integration.sv" >> "$run/snapshot/sources.f"
     mapfile -t files < "$run/snapshot/sources.f"
     (cd "$run/snapshot" && {
         sha256sum sources.f ip-manifest.tcl ip-manifest.json "${files[@]}"

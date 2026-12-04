@@ -10,7 +10,8 @@ pdma_impl_prepare() {
     pdma_output=$(realpath -m "$2") || return
     (cd "$pdma_snapshot" && sha256sum --check --status snapshot.sha256) || return
     pdma_new_run "$pdma_output" || return
-    export PDMA_FILELIST="$pdma_snapshot/sources.f"
+    export PDMA_FILELIST=sources.f
+    python3 "$root/tools/rtl-flow/snapshot_sources.py" "$pdma_snapshot" "$pdma_output/$PDMA_FILELIST" "${@:3}" || return
     cp "$root/tools/rtl-flow/implementation/profile.tcl" "$pdma_output/" || return
     cp "$root/tools/rtl-flow/implementation/constraints-common.tcl" "$pdma_output/" || return
     cp "$root/tools/rtl-flow/ip/runtime.tcl" "$pdma_output/ip.tcl" || return
@@ -46,7 +47,7 @@ pdma_impl_capture() {
     (($#)) || return 2
     cd "$pdma_output" || return
     printf '%s\n' "$@" > settings.txt || return
-    sha256sum ./*.tcl ./*.sh settings.txt "$pdma_snapshot/snapshot.sha256" > inputs.sha256 || return
+    sha256sum ./*.tcl ./*.sh sources.f settings.txt "$pdma_snapshot/snapshot.sha256" > inputs.sha256 || return
     find ip -type f -print0 | sort -z | xargs -0 -r sha256sum >> inputs.sha256 || return
     pdma_process_pid=
     trap pdma_impl_finish EXIT

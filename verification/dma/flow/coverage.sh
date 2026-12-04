@@ -20,12 +20,15 @@ main() {
     pdma_environment verification
     pdma_new_run "$report"
     cp "$regression/results.txt" "$report/regression-results.txt"
+    printf '%s\n' "$regression" > "$report/regression-root.txt"
+    if [[ -f $regression/plan.txt ]]; then cp "$regression/plan.txt" "$report/plan.txt"; fi
     databases=()
     while IFS= read -r result; do
         [[ $result =~ ^PASS\ test=([a-zA-Z_][a-zA-Z0-9_]*)\ seed=([1-9][0-9]{0,8})$ ]] || continue
         test_name=${BASH_REMATCH[1]} seed=${BASH_REMATCH[2]}
         case_run="$regression/$test_name/seed-$seed"
         (cd "$case_run" && sha256sum --check --status artifacts.sha256)
+        [[ $(<"$case_run/status.txt") == simulation_exit=0 && $(<"$case_run/test.txt") == "$test_name" && $(<"$case_run/seed.txt") == "$seed" ]]
         pdma_check_log "$case_run/simulation.log" "PDMA_VIP_PASS test=$test_name"
         test -d "$case_run/coverage.vdb"
         databases+=("$case_run/coverage.vdb")

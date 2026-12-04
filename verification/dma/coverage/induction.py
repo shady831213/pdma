@@ -1,7 +1,7 @@
 """Extract a single-clock transition from emitted DMA RTL and check independent SMT queries."""
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
-from hashlib import sha256
+from proof import complete, write_filelist
 import json
 import os
 from pathlib import Path
@@ -25,10 +25,10 @@ def open_snapshot(args):
 
 
 def transition(snapshot, output, clock_name, state, observed, memory=None):
-    os.chdir(snapshot)
+    write_filelist(snapshot, output / "sources.f", quoted=True)
+    os.chdir(output)
     design = yosys.Design()
     yosys.run_pass(f'read_slang --compat vcs --allow-toplevel-iface-ports --top {TOP} -f sources.f', design)
-    os.chdir(output)
     yosys.run_pass('proc', design)
     if memory:
         yosys.run_pass('memory_map m:' + memory, design)
@@ -85,11 +85,10 @@ def verify(query):
     return label, verdict
 
 
-def check_queries(snapshot, output, queries, jobs):
+def check_queries(binding, output, queries, jobs):
     model = output / 'transition.smt2'
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         results = dict(pool.map(verify, ((model, *query) for query in queries)))
     if not results or len(results) != len(queries):
         raise ValueError('Empty proof or duplicate query name')
-    digest = sha256((snapshot / 'snapshot.sha256').read_bytes()).hexdigest()
-    (output / 'result.json').write_text(json.dumps({'snapshot': digest, 'checks': results}, indent=2) + '\n')
+    complete(output, binding, results)

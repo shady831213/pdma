@@ -79,7 +79,7 @@
   },
   "cache-owner": {
     "reason": "A valid or loading cache entry belongs to the selected execution owner. Loading installs the selected owner; changing the engine owner requires an unlocked cycle that invalidates both cache flags. Reset clears both. A one-edge induction over the four implementing registers, retaining their actual D inputs, confirmed this invariant for each qualified profile.",
-    "evidence": "verification/dma/coverage-holes.md#copy-cache-ownership"
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#copy-cache-ownership"
   },
   "cache-validity": {
     "reason": "stale_cache requires prepared or loading. With both flags clear the cache cannot be stale.",
@@ -87,7 +87,7 @@
   },
   "cache-write-row": {
     "reason": "A prepared or loading cache entry names a row in Write in the selected owner. The ready-to-write mask therefore cannot be empty while either flag is set. See the window-state induction and the payload-disable and reset scenarios.",
-    "evidence": "verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
   },
   "clear-cancels": {
     "reason": "The copy clear mask is channel cleanup OR discard_saved. Channel cleanup requires closing, which asserts shutdown and cancel. discard_saved also asserts cancel directly. A cleared owner without cancellation is impossible.",
@@ -189,7 +189,7 @@
   },
   "frontend-slot": {
     "reason": "These forward slices drive ready from !stored || m_ready and full from stored. The frontend permits a new valid only when !full. Both a stalled valid input and low slice ready while empty are excluded by this wiring.",
-    "evidence": "rtl/Veryl.lock; verification/dma/coverage-holes.md#axi-lite-input-slots"
+    "evidence": "verification/dma/coverage/register_frontend.py; rtl/Veryl.lock; verification/dma/coverage-holes.md#axi-lite-input-slots"
   },
   "global-reset-scope": {
     "reason": "reset_all is a term of global_blocked. During the remaining global busy interval every channel is either closing, or has cleared its registers and therefore its enable. The register bank rejects changes to enable until global busy retires. The two reported term combinations exclude both possibilities.",
@@ -287,7 +287,7 @@
   },
   "response-direction": {
     "reason": "Dispatch consumes all stored request beats for its direction and holds that direction busy through the external response handshake. An active write has no earlier B in its reserved slot, and an active read has no earlier R. An opposite-direction held response is allowed. Both implications passed reset and one-edge induction on the two register frontends, including their input slices.",
-    "evidence": "verification/dma/coverage-holes.md#axi4-lite-response-credit; rtl/Veryl.lock",
+    "evidence": "verification/dma/coverage/register_frontend.py; verification/dma/coverage-holes.md#axi4-lite-response-credit; rtl/Veryl.lock",
     "witnesses": [
       "reserved_register_response"
     ]
@@ -310,7 +310,7 @@
   },
   "row-inactive": {
     "reason": "A cleared or completed Copy owner has no live rows and no outstanding receipts; a valid RAM cache names a row in Write. An idle owner cannot retire a Done/Writing head, read a writable row into the cache, or offer a pending payload request. The reset/step proof checks the decoded window state, ownership, cache slot and retirement of the configured RTL.",
-    "evidence": "verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
   },
   "row-ordered-reallocation": {
     "reason": "Same-ID B responses retire success at the head. Later successful writes behind a fault may remain Done, but recovery forbids allocation until those rows are free. The component test deliberately reorders tagged receipts and exercises same-edge reuse at that boundary.",

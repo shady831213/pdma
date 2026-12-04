@@ -1,13 +1,16 @@
 """Check that the coverage review rejects damaged copies of a qualified report."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 import re
 import shutil
 import tempfile
 from unittest.mock import patch
+import xml.etree.ElementTree as ET
 
 import review_coverage as review
+from coverage_inputs import fingerprint, passing_log, verify_testbench
 
 
 def must_reject(label, message, check, *args):
@@ -21,7 +24,52 @@ def must_reject(label, message, check, *args):
     print(f'PASS {label} rejected')
 
 
-def run(report, snapshot, temporary):
+def reject_changed_proofs(directory, snapshot, channels, temporary):
+    name = 'register_credit'
+    reasons = {'credit': {'evidence': f'verification/dma/coverage/{name}.py'}}
+    review.proofs(directory, snapshot, reasons, channels)
+    receipt = (directory / name / 'result.json').read_text()
+    damaged = temporary / 'proofs' / name
+    damaged.mkdir(parents=True)
+    for key in ('hardware', 'program', 'checks'):
+        result = json.loads(receipt)
+        if key == 'hardware':
+            result[key] = 'unreviewed'
+        elif key == 'program':
+            result[key][name + '.py'] = 'unreviewed'
+        else:
+            result[key]['stall']['verdict'] = 'reachable'
+        (damaged / 'result.json').write_text(json.dumps(result))
+        must_reject(f'changed waiver proof {key}', 'input or verdict mismatch',
+                    review.proofs, damaged.parent, snapshot, reasons, channels)
+
+
+def reject_mixed_run(report, temporary, runs):
+    shadow = temporary / 'native'
+    final = shadow / 'merge/final/merged.vdb'
+    shutil.copytree(report / 'merge/final/merged.vdb', final, symlinks=True)
+    for name in ('regression-results.txt', 'databases.list'):
+        (shadow / name).symlink_to(report / name)
+    page = next((final / 'snps/coverage/db/testdata').glob('*/test.xml'))
+    data = page.read_bytes()
+    xml = ET.fromstring(gzip.decompress(data) if data.startswith(b'\x1f\x8b') else data)
+    next(xml.iter('srctest')).set('seed', 'other-seed')
+    page.write_bytes(ET.tostring(xml))
+    merge = json.loads((report / 'merge-result.json').read_text())
+    merge.update(merged_database=str(final), merged_fingerprint=fingerprint(final))
+    (shadow / 'merge-result.json').write_text(json.dumps(merge))
+    must_reject('native run for another seed', 'differ from native source records', review.merged_runs, shadow)
+
+    (test, _), original = next(iter(runs.items()))
+    receipt = temporary / 'receipt'
+    receipt.mkdir()
+    for name in ('simulation.log', 'status.txt', 'test.txt', 'seed.txt', 'invocation.txt', 'artifacts.sha256'):
+        shutil.copyfile(original / name, receipt / name)
+    (receipt / 'status.txt').write_text('simulation_exit=124\n')
+    must_reject('changed simulation status', 'Unverified simulation artifact', passing_log, receipt, test)
+
+
+def run(report, snapshot, temporary, proofs):
     baseline = review.review(report, snapshot)
     if not review.closed(baseline):
         raise ValueError('Supply a closed reference report')
@@ -52,6 +100,45 @@ def run(report, snapshot, temporary):
     replace('merge-result.json', json.dumps(merge))
     must_reject('incorrect database', 'does not match the completed merge', review.bound_inputs, copied, snapshot)
 
+    replace('merge-result.json', (report / 'merge-result.json').read_text())
+    _, _, _, build, runs = review.bound_inputs(report, snapshot)
+    reject_mixed_run(report, temporary, runs)
+    databases = (report / 'databases.list').read_text()
+    replace('databases.list', databases + databases.splitlines()[0] + '\n')
+    must_reject('duplicate database row', 'Duplicate or missing successful', review.merged_runs, copied)
+    replace('databases.list', databases)
+    merge = json.loads((report / 'merge-result.json').read_text())
+    merge['input_fingerprints'][str(build / 'coverage.vdb')] = 'wrong build'
+    replace('merge-result.json', json.dumps(merge))
+    must_reject('changed build database', 'differs from merge inputs', review.merged_runs, copied)
+    replace('merge-result.json', (report / 'merge-result.json').read_text())
+    altered = temporary / 'oracle'
+    altered.mkdir()
+    shutil.copyfile(build / 'flow.sha256', altered / 'flow.sha256')
+    manifest = (build / 'testbench.sha256').read_text()
+    changed, n = re.subn(r'^\w+(  env/checking/task_checker.svh)$', r'invalid\1', manifest, flags=re.M)
+    if n != 1:
+        raise ValueError('No checking oracle in the testbench manifest')
+    (altered / 'testbench.sha256').write_text(changed)
+    must_reject('changed checking oracle', 'Testbench', verify_testbench, altered)
+    if proofs is not None:
+        reject_changed_proofs(proofs, snapshot, channels, temporary)
+
+    (copied / 'dma').unlink()
+    (copied / 'dma').mkdir()
+    for item in (report / 'dma').iterdir():
+        (copied / 'dma' / item.name).symlink_to(item)
+    replace('dma/functional.txt', (report / 'dma/functional.txt').read_text() + '\n')
+    must_reject('mixed coverage report', 'do not match the completed merge', review.review, copied, snapshot)
+
+    plan = temporary / 'plan.txt'
+    pairs = sorted(runs)
+    plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs[1:]))
+    must_reject('missing planned run', 'test/seed pairs differ', review.campaign, plan, temporary, build, runs)
+    plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs))
+    (temporary / 'results.txt').write_text(results)
+    must_reject('missing checker rejections', 'negative-control results', review.campaign, plan, temporary, build, runs)
+
     text = (report / 'dma/functional.txt').read_text()
     changed, count = re.subn(r'^Crosses\s+\d+[^\n]*\n', '', text, count=1, flags=re.M)
     if count != 1:
@@ -70,6 +157,9 @@ def run(report, snapshot, temporary):
     reasons.write_text(json.dumps(damaged))
     with patch.object(review, 'REVIEWS', review_dir):
         must_reject('missing waiver evidence', 'Missing repository evidence', review.dispositions, channels, config['rows'])
+        damaged[next(iter(damaged))]['evidence'] = 'verification/dma/coverage-holes.md#absent-section'
+        reasons.write_text(json.dumps(damaged))
+        must_reject('missing waiver anchor', 'evidence section', review.dispositions, channels, config['rows'])
         reasons.write_text(original)
         with (review_dir / 'points.tsv').open('a') as stream:
             reason = next(iter(damaged))
@@ -88,6 +178,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('report', type=Path)
     parser.add_argument('snapshot', type=Path)
+    parser.add_argument('--proofs', type=Path, help='Also test substitutions in a qualified proof receipt')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        run(args.report.resolve(), args.snapshot.resolve(), Path(directory))
+        run(args.report.resolve(), args.snapshot.resolve(), Path(directory), args.proofs)

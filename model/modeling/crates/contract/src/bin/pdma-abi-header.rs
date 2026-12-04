@@ -50,20 +50,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let headers = header::generate_with_contexts(count, contexts)?;
     if !check {
-        fs::create_dir_all(&directory)?;
+        return Ok(header::publish(&directory, &headers)?);
     }
     for (name, bytes) in headers {
         let path = directory.join(name);
-        if check {
-            if fs::read(&path)? != bytes {
-                return Err(io::Error::other(format!(
-                    "{} is stale; regenerate with --write-dir",
-                    path.display()
-                ))
-                .into());
-            }
-        } else {
-            fs::write(path, bytes)?;
+        if fs::read(&path)? != bytes {
+            return Err(io::Error::other(format!(
+                "{} is stale; regenerate with --write-dir",
+                path.display()
+            ))
+            .into());
         }
     }
     Ok(())

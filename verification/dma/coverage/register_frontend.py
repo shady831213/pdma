@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
@@ -36,6 +37,7 @@ def main():
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
     snapshot, output, _ = open_snapshot(args)
+    binding = inputs(snapshot, Path(__file__).stem)
     flops = ['request_valid', 'active', 'active_write', 'write_busy', 'read_busy', 'b_valid', 'r_valid',
              'aw_storage.g_forward.stored', 'w_storage.g_forward.stored', 'ar_storage.g_forward.stored']
     transition(snapshot, output, 'reg_clk', [PREFIX + key for key in flops],
@@ -48,7 +50,7 @@ def main():
         ('held-write-during-read', [prior, net('active', 'a'), f'(not {net("active_write", "a")})',
                                     net('b_valid', 'a')], 'sat'),
     ]
-    check_queries(snapshot, output, queries, args.jobs)
+    check_queries(binding, output, queries, args.jobs)
 
 
 if __name__ == '__main__':

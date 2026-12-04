@@ -17,7 +17,7 @@ main() {
     shift 4
     for argument in "$@"; do
         case "$argument" in
-            +UVM_TESTNAME*|+ntb_random_seed*) printf 'Use the explicit test/seed arguments\n' >&2; exit 2 ;;
+            +UVM_TESTNAME*|+ntb_random_seed*|-cm|-cm_dir|-l) printf 'Runner owns this simulation option: %s\n' "$argument" >&2; exit 2 ;;
         esac
     done
     pdma_environment verification
@@ -40,11 +40,17 @@ main() {
     status=0
     pdma_execute "${PDMA_RUN_TIMEOUT:-180}" console.log "${command[@]}" || status=$?
     printf 'simulation_exit=%s\n' "$status" > status.txt
+    receipt=artifacts.sha256
     if [[ $status != 0 ]] || ! pdma_check_log simulation.log "PDMA_VIP_PASS test=$test_name"; then
+        receipt=rejection.sha256
+    fi
+    if [[ -f simulation.log ]]; then
+        sha256sum simulation.log seed.txt test.txt invocation.txt status.txt > "$receipt"
+    fi
+    if [[ $receipt == rejection.sha256 ]]; then
         printf 'PDMA_VIP_RUN_FAILED test=%s seed=%s\n' "$test_name" "$seed" >&2
         exit 1
     fi
-    sha256sum simulation.log seed.txt test.txt invocation.txt status.txt > artifacts.sha256
     printf 'PDMA_VIP_RUN_COMPLETE test=%s seed=%s\n' "$test_name" "$seed"
 }
 { main "$@"; exit $?; }

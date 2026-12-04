@@ -15,7 +15,7 @@ pdma_new_run() {
         printf 'Refusing to reuse an existing run directory: %s\n' "$directory" >&2
         return 2
     fi
-    mkdir -p "$directory"
+    mkdir -p "$(dirname "$directory")" && mkdir "$directory"
 }
 
 pdma_check_log() {

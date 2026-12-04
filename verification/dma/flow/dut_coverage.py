@@ -1,7 +1,6 @@
 """Report DMA implementation and port coverage from a completed native merge."""
 import argparse
-from hashlib import sha256
-import json
+import report_sources
 from pathlib import Path
 import re
 import shutil
@@ -70,6 +69,7 @@ def main():
         parser.error(f'coverage tool unavailable: {args.tool}')
     tool = str(Path(executable).absolute())
     base = args.merged_report.resolve()
+    database = report_sources.database_digest(base)
     output = base / 'dma'
     output.mkdir()
     metrics = args.metrics.split('+')
@@ -103,7 +103,7 @@ def main():
     # A fully covered group can still contain holes on individual channels.
     # Brief mode drops that group's entire detail page.
     generate(tool, output, 'group-bins', ['-metric', 'group'])
-    groups = (base / 'report/groups.txt').read_text().splitlines()
+    groups = (output / 'group-bins/groups.txt').read_text().splitlines()
     header = next(line for line in groups if 'AUTO BIN MAX' in line)
     owners = ('pdma_vip_pkg::', 'pdma_vip_top.control::')
     pdma = [line for line in groups if line.split() and line.split()[-1].startswith(owners)]
@@ -119,11 +119,10 @@ def main():
     if missing:
         raise ValueError(f'Missing PDMA functional bin details for {sorted(missing)}')
     (output / 'functional.txt').write_text('\n'.join([header, *pdma, '', *selected]) + '\n')
-    group_source = {
-        'database': json.loads((base / 'merge-result.json').read_text())['merged_fingerprint'],
-        'sha256': sha256(details).hexdigest(),
-    }
-    (output / 'group-source.json').write_text(json.dumps(group_source, indent=2) + '\n')
+    if report_sources.database_digest(base) != database:
+        raise ValueError('Merged database changed while reporting')
+    report_sources.record(output, database, metrics)
+
 
 
 if __name__ == '__main__':

@@ -40,7 +40,11 @@ printf '%s\n' "${seeds[@]}" > "$run/seeds.list"
 printf 'jobs=%s\n' "$jobs" > "$run/configuration.txt"
 printf 'clock_mode=%s\n' "$clock_mode" >> "$run/configuration.txt"
 printf 'suite=%s\n' "$suite" >> "$run/configuration.txt"
+if [[ $suite == dut ]]; then printf 'mutation_receipt=rejection.sha256\n' >> "$run/configuration.txt"; fi
 : > "$run/results.txt"
+for test_name in "${tests[@]}"; do
+    for seed in "${seeds[@]}"; do printf '%s %s\n' "$test_name" "$seed"; done
+done > "$run/plan.txt"
 pids=() names=() case_seeds=() directories=() diagnostics=() mutations=()
 head=0 tail=0 failed=0
 cleanup() {
@@ -91,20 +95,9 @@ for test_name in "${tests[@]}"; do
     for seed in "${seeds[@]}"; do launch "$test_name" "$seed" "$run/$test_name/seed-$seed" '' ''; done
 done
 if [[ $suite == dut ]]; then
-    for mutation in data identity unknown_identity missing_completion duplicate_completion early_fence fatal_fence underreported_prefix fractional_prefix; do
-        mutation_test=pdma_aligned_copy_test
-        case "$mutation" in
-            data) diagnostic=TASK_DATA ;;
-            identity|unknown_identity) diagnostic=TASK_IDENTITY ;;
-            missing_completion) diagnostic=TASK_TIMEOUT ;;
-            duplicate_completion) diagnostic=TASK_DUPLICATE ;;
-            early_fence) diagnostic=TASK_COMPLETION; mutation_test=pdma_read_error_irq_test ;;
-            fatal_fence) diagnostic=TASK_COMPLETION; mutation_test=pdma_command_read_fatal_test ;;
-            underreported_prefix) diagnostic=TASK_ERROR_INFO; mutation_test=pdma_write_error_irq_test ;;
-            fractional_prefix) diagnostic=TASK_ERROR_INFO; mutation_test=pdma_read_error_irq_test ;;
-        esac
-        launch "$mutation_test" 1 "$run/negative-$mutation" "$diagnostic" "$mutation"
-    done
+    while read -r mutation diagnostic mutation_test; do
+        launch "$mutation_test" 1 "$run/negative-$mutation" "$diagnostic" "$mutation" </dev/null
+    done < "$root/verification/dma/flow/mutations.tsv"
 fi
 while ((head<tail)); do collect; done
 if ((failed)); then printf 'PDMA_REGRESSION_FAILED\n'; exit 1; fi

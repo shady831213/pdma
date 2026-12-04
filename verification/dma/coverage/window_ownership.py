@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
@@ -45,6 +46,7 @@ def main():
     parser.add_argument('--jobs', type=int, default=1)
     args = parser.parse_args()
     snapshot, output, config = open_snapshot(args)
+    binding = inputs(snapshot, Path(__file__).stem)
     channels, slots = config['channels'], config['slots']
     state = [WINDOW + key for key in ('active', 'debt', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
     state.extend(ENGINE + key for key in ('owner', 'descriptor'))
@@ -89,7 +91,7 @@ def main():
         queries.append((key, [step, no_send, prior[key], f'(not {after[key]})'], 'unsat'))
     for key, witness in [('prepared-data', net('a', 'prepared')), ('retiring-owner', bit('a', 'done', 0))]:
         queries.append((key, [*prior.values(), witness], 'sat'))
-    check_queries(snapshot, output, queries, args.jobs)
+    check_queries(binding, output, queries, args.jobs)
 
 
 if __name__ == '__main__':

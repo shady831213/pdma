@@ -1,3 +1,6 @@
+mod publish;
+pub use publish::publish;
+
 use hw_model_schema::analysis::{AnalyzedSchema, Bindings, Pass};
 use hw_model_schema::{
     ast::{DefinitionBody, SchemaRegistry, SchemaSet},

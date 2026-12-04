@@ -112,12 +112,36 @@ each native denominator before writing JSON. Internal toggle is summarized.
 Functional bins and assertion attempts remain in the native reports. This
 inventory contains raw misses and applies no waivers.
 
-For the reviewed two- and eight-channel Atomic32/64 snapshots, run the
-instance-specific review against that same completed report:
+For the reviewed two- and eight-channel Atomic32/64 profiles, run the waiver
+proofs on the selected snapshot. The proof runners use pyosys, Z3 and ABC as
+described in [coverage holes](coverage-holes.md). A successful proof can be reused
+for identical hardware and proof sources.
 
 ```sh
-python3 verification/dma/flow/review_coverage.py --require-closure "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" > "$PDMA_RUN_ROOT/review.json"
+snap="$PDMA_RUN_ROOT/snapshot"
+proofs="$PDMA_RUN_ROOT/proofs"
+mkdir -p "$proofs"
+for proof in register_credit register_frontend admission window_ownership; do
+    python3 "verification/dma/coverage/$proof.py" "$snap" "$proofs/$proof" || exit 1
+done
+python3 verification/dma/flow/review_coverage.py --require-closure --proofs "$proofs" \
+    "$PDMA_RUN_ROOT/coverage" "$snap" > "$PDMA_RUN_ROOT/review.json"
 ```
+
+The runner writes the intended test and seed pairs to `plan.txt` before launching
+simulations. The report records the plan and the regression directory. For a
+campaign using a separate planned matrix or negative-control run, supply
+`--plan FILE --controls DIRECTORY`. Closure checks every planned pair and all
+required checker diagnostics against the same simulation build.
+The native merged database records the working directory, seed and command line
+for each simulation. The reviewers match these records to the run ledger,
+check the original design database digest, and verify the log and exit status
+for every positive result at closure. Each new checker rejection has its own
+`rejection.sha256` receipt. Earlier negative-control runs use the original
+invocation from the native simulation database.
+`dut_coverage.py` records the hashes of the native pages and derived summaries
+with the merged database fingerprint. Archived merges can generate fresh detail
+pages for review. Use a new report directory to preserve earlier evidence.
 
 The JSON keeps raw hits and waivers separate. Closure requires the current DUT
 test list, all measured functional bins including individual channel instances,
@@ -141,7 +165,7 @@ checks that a substituted seed, a mismatched database, a missing cross and
 stale waiver evidence are rejected. The test uses temporary copies.
 
 ```sh
-python3 verification/dma/flow/review_selftest.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot"
+python3 verification/dma/flow/review_selftest.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" --proofs "$PDMA_RUN_ROOT/proofs"
 ```
 
 Run one case with `flow/run.sh BUILD NEW_RUN TEST SEED`. The independently

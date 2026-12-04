@@ -14,13 +14,14 @@ main() {
     case "$kind" in mailbox) top=CdcCustodyTest ;; queue) top=CdcQueueCustodyTest ;; *) exit 2 ;; esac
     pdma_environment verification
     pdma_new_run "$run"
+    python3 "$root/tools/rtl-flow/snapshot_sources.py" "$snapshot" "$run/sources.f" --quoted
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
     custody=$(python3 "$root/tools/rtl-flow/ip/bundle.py" locate "$snapshot" common_cell verification/cdc_custody.sv)
     cd "$run"
-    sha256sum "$custody" "$root/verification/dma/tb/bindings.sv" \
+    sha256sum sources.f "$snapshot/snapshot.sha256" "$custody" "$root/verification/dma/tb/bindings.sv" \
         "$root/verification/dma/tests/cdc_custody.sv" > inputs.sha256
     pdma_execute 180 compile.log "${PDMA_SIM_COMPILER:-vcs}" -full64 -sverilog \
-        -timescale=1ns/1ps -f "$snapshot/sources.f" \
+        -timescale=1ns/1ps -f "$run/sources.f" \
         "$custody" "$root/verification/dma/tb/bindings.sv" \
         "$root/verification/dma/tests/cdc_custody.sv" -top "$top" \
         -o "$run/simv"
@@ -55,7 +56,10 @@ main() {
             ((status==0 || status==1))
             grep -q '^Fatal:' "$mode.log"
             grep -Fxq "$diagnostic" "$mode.log"
-            ! grep -Fq PDMA_CDC_CUSTODY_PASS "$mode.log"
+            if grep -Fq PDMA_CDC_CUSTODY_PASS "$mode.log"; then
+                echo "Unexpected success marker in custody mutation $mode" >&2
+                exit 1
+            fi
             printf 'REJECTED %s\n' "$mode" >> results.txt
         fi
     done

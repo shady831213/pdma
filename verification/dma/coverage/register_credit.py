@@ -1,7 +1,6 @@
 """Prove the nominal register-bank response credit on an emitted DMA snapshot."""
 import argparse
-from hashlib import sha256
-import json
+from proof import complete, inputs, write_filelist
 import os
 from pathlib import Path
 import subprocess
@@ -33,8 +32,8 @@ def release_reset(module, domain):
 
 def write_model(snapshot, output, witness):
     design = yosys.Design()
-    # sources.f belongs to the immutable snapshot and may use relative names.
-    os.chdir(snapshot)
+    write_filelist(snapshot, output / "sources.f", quoted=True)
+    os.chdir(output)
     yosys.run_pass('read_slang --compat vcs --allow-toplevel-iface-ports '
                    '--top pdma_rtl_DmaConfigured -f sources.f', design)
     yosys.run_pass('proc', design)
@@ -94,7 +93,8 @@ def main():
     snapshot, output, abc = (path.resolve() for path in (args.snapshot, args.output, args.abc))
     subprocess.run(['sha256sum', '--check', '--status', 'snapshot.sha256'], cwd=snapshot, check=True)
     output.mkdir(parents=True)
-    evidence = {'snapshot': sha256((snapshot / 'snapshot.sha256').read_bytes()).hexdigest()}
+    binding = inputs(snapshot, Path(__file__).stem)
+    evidence = {}
     for name, witness in [('stall', False), ('second-transfer', True)]:
         directory = output / name
         directory.mkdir()
@@ -108,7 +108,7 @@ def main():
             raise ValueError(f'Inconclusive or failed {name} check')
         evidence[name] = {'async_reset_register_groups': groups,
                           'verdict': 'reachable' if witness else 'unreachable'}
-    (output / 'result.json').write_text(json.dumps(evidence, indent=2) + '\n')
+    complete(output, binding, evidence)
 
 
 if __name__ == '__main__':

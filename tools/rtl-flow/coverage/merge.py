@@ -35,8 +35,7 @@ def fingerprint(directory):
     return digest.hexdigest()
 
 
-def sources(directory):
-    records = set()
+def source_records(directory):
     tests = directory / 'snps/coverage/db/testdata'
     for name in ('siminfo.xml', 'test.xml'):
         for path in tests.glob(f'*/{name}'):
@@ -46,8 +45,12 @@ def sources(directory):
             for source in ET.fromstring(data).iter('srctest'):
                 # URG assigns these two labels when creating a merged database.
                 # All original simulation attributes must otherwise survive.
-                identity = {k: v for k, v in source.attrib.items() if k not in ('id', 'name')}
-                records.add(hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest())
+                yield {k: v for k, v in source.attrib.items() if k not in ('id', 'name')}
+
+
+def sources(directory):
+    records = {hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
+               for record in source_records(directory)}
     if not records:
         raise ValueError(f'No native simulation provenance: {directory}')
     return records

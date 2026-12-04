@@ -5,8 +5,7 @@ synthesis and constraint code. The platform supplies installed tools, license
 setup, proprietary libraries/VIP and output locations. A tool name or generic
 option is public; machine deployment details are not.
 
-The [DMA flow review](../../docs/rtl/flow-review.md) records open problems in
-the qualification checks and the evidence rechecked at the coverage checkpoint.
+The [DMA flow review](../../docs/rtl/flow-review.md) records the qualification fixes and their regression evidence.
 
 The implementation baseline requires Genus at the approved per-domain
 frequencies and a non-ULVT library policy. CDC and RDC require VC SpyGlass.

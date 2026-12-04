@@ -168,7 +168,7 @@ channel checks that an inactive owner is drained. A live cache with a writable r
 retiring owner each had a satisfiable witness in both elaborations. The
 [ownership proof](coverage/window_ownership.py) takes the snapshot, a new
 output directory and an optional solver job count. Its result lists the
-individual owner/slot checks and binds them to the snapshot manifest.
+individual owner/slot checks and binds them to the hardware content and proof program.
 [Copy window](../../rtl/src/dma/execution/copy/window.veryl),
 [engine](../../rtl/src/dma/execution/engine.veryl)
 

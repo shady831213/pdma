@@ -3,29 +3,78 @@
 The review covers the model and contract generators, RTL configuration and
 snapshot, simulation and regression runners, coverage merge and review, synthesis,
 and clock/reset crossing checks at `5d7b6673d0f36ee4ede1a900a6bb0fd3b7346c00`.
-The findings below concern how the flows decide whether a run can qualify the
-design. Each includes a reproduction condition for a regression test.
+The table pairs each reproduced failure at that checkpoint with its current
+acceptance check.
 
-## Open findings
+## Flow corrections
 
-| Priority | Entry | Observation and correction |
+| Entry | Regression condition | Required outcome |
 | --- | --- | --- |
-| High | [Synthesis output checks](../../tools/rtl-flow/implementation/genus.sh) | A tool fixture returned success and wrote the completion marker and a valid intermediate checkpoint manifest. With both the final database and timing status missing, the adapter recorded exit zero. A missing file on the left of the shell `&&` list skips the size check. Require every stage-specific output to be a nonempty regular file and test both missing and empty outputs. |
-| High | [Snapshot file list](../../tools/rtl-flow/snapshot.sh) | A copy of the two-channel snapshot passed its checksum verification, but all 56 HDL entries in its file list still pointed to the original directory. Simulation, synthesis and crossing analysis can read different files from the ones just verified. Resolve a canonical list relative to the verified snapshot at the tool boundary. Check that a moved snapshot can run with its original directory absent. |
-| High | [DMA coverage review](../../verification/dma/flow/review_coverage.py) | Substituting the functional report from another two-channel merge with a different native database and different report bytes still satisfied both closure commands. The AXI review authenticates its own group pages. The DMA review reads several derived reports without checking their origin. Bind every consumed report to the completed merge and check the binding before interpreting it. |
-| High | [Custody checker self-test](../../verification/dma/flow/cdc-custody.sh) | A simulator fixture printed both the success marker and the expected fatal diagnostic for each mutation. All four were reported as rejected and the runner returned success. A standalone negated `grep` does not abort under `set -e`. Explicitly fail on a conflicting marker. The [runner self-test](../../verification/dma/flow/selftest.sh) uses the same construct for two exclusion checks. |
-| Medium | [Testbench review identity](../../verification/dma/flow/review_coverage.py) | Compilation records the environment and tests, but the closure identity selects only the top-level testbench and checker directories. Changing the recorded digest of the task checker in `env/checking` left the review identity valid. Include the expected-result checker and covergroup definitions in the identity used to qualify those results. |
-| Medium | [Run directory ownership](../../tools/rtl-flow/environment.sh) | Two launchers that both passed the existence check before either created the target directory both acquired it successfully. Create parents first and acquire the leaf with an exclusive directory creation. Both callers must agree which one owns the output. |
-| Medium | [Merge equivalence](../../tools/rtl-flow/coverage/verify.sh) | With Python optimization enabled, different dashboard scores and different source-record counts produced `metrics_equal=true`. Use explicit failure branches for qualification checks. This diagnostic compares aggregate metrics and input counts. Individual bin equivalence needs a separate comparison. |
-| Medium | [Regression closure](../../verification/dma/flow/coverage_inputs.py) | The review verifies the merged test/seed pairs against the recorded successes. The final gate checks required test names and accepts a ledger with no mutation entries. A missing planned seed or missing negative-control run therefore has no independent completion check. Formal closure should consume the intended plan and the required rejection results; partial merges remain useful for diagnosis. |
-| Medium | [Waiver evidence](../../verification/dma/flow/review_coverage.py) | A waiver referencing a nonexistent section of a real document passed closure. The gate checks file existence, including for proof scripts, and separately checks configured assertion witnesses. Validate document anchors and bind machine-checked proof results to their design and proof inputs where a waiver relies on them. |
-| Low | [C header generation](../../model/modeling/crates/contract/src/bin/pdma-abi-header.rs) | Making the second output unwritable caused the command to fail after it had replaced the first header. Stage the three files before publication and preserve a consistent set on failure. |
+| [Synthesis outputs](../../tools/rtl-flow/implementation/genus.sh) | The tool exits successfully with a completion marker but omits a required report or writes an empty checkpoint. | The adapter names the missing or empty output and records failure for the selected stage. |
+| [Snapshot transport](../../tools/rtl-flow/snapshot_sources.py) | Move the snapshot and remove its former directory. Repeat with an older absolute file list. | Each tool reads the verified local HDL in compilation order. A missing or altered file fails. |
+| [Coverage report origin](../../verification/dma/flow/report_sources.py) | Mix in a functional report or VIP page from another merge. | Each reviewer checks every page it uses against the native database fingerprint and the report-time digests. |
+| [Custody mutation runner](../../verification/dma/flow/cdc-custody.sh) | The same negative log contains both the expected fatal and the success marker. | The runner fails. The regression self-test also fails when a forbidden input appears in its results. |
+| [Testbench identity](../../verification/dma/flow/coverage_inputs.py) | Change the digest of the task checker or a covergroup. | DMA and AXI qualification require a reviewed testbench manifest, including the software oracle. |
+| [Run directory ownership](../../tools/rtl-flow/environment.sh) | Two launchers reach the target directory creation concurrently. | Exactly one acquires the directory. |
+| [Merge equivalence](../../tools/rtl-flow/coverage/verify.sh) | Supply different flat/tree scores or input counts with Python optimization enabled. | The comparison fails before publishing the equivalence result. This diagnostic measures aggregate equivalence. |
+| [Regression completeness](../../verification/dma/flow/qualification.py) | Omit a planned test/seed or a required checker rejection. | DMA qualification reconciles the full plan with the merged runs and checks the mutation commands, diagnostics and exits against the same build. |
+| [Waiver evidence](../../verification/dma/flow/qualification.py) | Point at an absent documentation section or present proof results for another design or proof program. | Qualification checks the evidence anchors, hardware and program identities, and the reviewed set of named proof outcomes. |
+| [C header publication](../../model/modeling/crates/contract/src/bin/header/publish.rs) | One role header cannot be replaced. | The exporter stages the output set before replacing files, serializes writers and restores earlier replacements on a publication error. |
 
-Snapshot identity also affects repeatability. Two fresh builds of identical
-inputs in different output directories produced equal HDL and different manifest
-digests. Only `sources.f` and `metadata-v2.json` differed in those manifests.
-Retain the original invocation paths for diagnosis and use location-independent
-content identities for review and reuse.
+The snapshot manifest preserves raw provenance. Coverage and formal evidence use
+a separate, location-independent hardware identity. The static crossing reviews
+retain exact compiler-input, tool, constraint and finding identities. The two
+dual-width reviews additionally accept the checked source inventories for the
+file-list transport and unit-test changes.
+
+## Qualification after the repairs (2026-12-04)
+
+The coverage checks used fresh detail reports from the two archived native
+databases. The test and seed counts below are the original simulations. Both
+reviews reproduced the original assertion, functional and code-coverage
+results, with zero open line, branch, condition, FSM or external port toggle
+points after the reviewed waivers. Internal signal toggle remains diagnostic.
+
+| Channels | Planned simulations verified | Expected checker rejections | Functional bins | Selected AXI VIP bins | Unresolved CDC / RDC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 269 | 9/9 | 125/125 | 80/80 | 0 / 0 |
+| 8 | 428 | 9/9 | 233/233 | 80/80 | 0 / 0 |
+
+Both profiles passed fresh crossing runs and all four waiver proof programs.
+Substituting the hardware identity, proof source digest or a named verdict
+caused qualification to fail in each case. A separate native flat/tree merge
+of nine databases returned identical aggregate scores with optimized Python.
+
+The moved two-channel snapshot passed RTL compilation, aligned Copy simulation,
+the mailbox and queue custody checks, and synthesis preparation. Aligned Copy
+also passed on the simulation-only CDC latency build. The latest full mapped
+timing results remain the archived results below.
+
+All five generated contract outputs and the contract crate tests passed. Strict
+Clippy passed on Rust 1.96. Rust 1.100 also reports four empty-enum diagnostics
+from the existing register macros on the unchanged checkpoint.
+
+## Follow-up audit (2026-12-04)
+
+The second audit exercised the normal launchers with inconsistent outputs and
+then repeated qualification on the real archives.
+
+| Boundary | Failure reproduced | Acceptance check |
+| --- | --- | --- |
+| Final synthesis | A successful tool exit and completion message masked negative timing results. | The launcher requires the final setup marker, a finite nonnegative slack, successful setup and crossing status, and the QoR report. A native memory test completed mapping and reopened the mapped database. |
+| CDC/RDC | A clean marker could pass with a missing count file or an unresolved finding. The review identified the HDL directory contents independently of compilation order. | The reviewed counts must account for every raw finding, with zero unresolved. Reviewed and unresolved reports are retained. The review digest follows the actual ordered HDL list. Both production profiles passed fresh CDC and RDC runs. |
+| Coverage provenance | A simulation label could disagree with the seed stored in the merged database. A duplicate database row or a substituted design database digest could also pass. | Both closure checks reconcile native invocation records with the run directories and check the positive receipts. Each configuration also passed with nine freshly executed checker rejections. |
+| Simulation inputs | A smoke compiler could change its input list and still report success. A space in a native source path prevented attribution of logic coverage. | Smoke and custody runs bind the resolved list. Repeating attribution with spaces in the source paths reproduced all 299 two-channel logic holes. |
+
+The two DMA and two AXI closure results reproduced the counts above. The
+post-map checks also passed on both original production archives with worst
+setup slack of 0 ps. Full production mapping remains at that checkpoint. The native
+synchronized CDC probe confirmed that a clean severity filter can produce an
+empty `unresolved.rpt`. Its file must exist and the count record must confirm
+zero findings. The workspace all-feature tests and strict lint check passed on
+the documented Rust 1.96 release toolchain.
+On Rust 1.100, a separate comparison found the same 73 workspace-wide strict
+Clippy diagnostics at the same locations in the unchanged and audited sources.
 
 ## Checkpoint evidence
 

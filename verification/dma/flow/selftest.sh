@@ -2,8 +2,8 @@
 set -euo pipefail
 flow=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 evidence=$(realpath -m "${1:?Usage: selftest.sh NEW_EVIDENCE}")
-[[ ! -e $evidence ]] || { printf 'Evidence directory already exists\n' >&2; exit 2; }
-mkdir -p "$evidence"
+source "$flow/../../../tools/rtl-flow/environment.sh"
+pdma_new_run "$evidence"
 fixture=$(mktemp -d)
 regression_pid=
 cleanup() {
@@ -92,12 +92,39 @@ read -r active maximum < "$FIXTURE_STATE/count"
 [[ $active == 0 && $maximum == 2 ]]
 [[ $(grep -c '^PASS test=' "$evidence/parallel/results.txt") == 4 ]]
 [[ $(grep -c '^REJECTED mutation=' "$evidence/parallel/results.txt") == 9 ]]
+(cd "$evidence/parallel/negative-data" && sha256sum --check --status rejection.sha256 && [[ ! -e artifacts.sha256 ]])
+PYTHONPATH="$flow" python3 - "$evidence/parallel" "$fixture/build" <<'PY'
+from pathlib import Path
+import sys
+from unittest import TestCase
+from qualification import campaign
+
+run, build = map(Path, sys.argv[1:])
+plan = run / 'plan.txt'
+pairs = {tuple(line.split()) for line in plan.read_text().splitlines()}
+campaign(plan, run, build, pairs)
+receipt = run / 'negative-data/rejection.sha256'
+saved = receipt.read_bytes()
+receipt.unlink()
+try:
+    with TestCase().assertRaisesRegex(ValueError, 'Missing negative-control receipt'):
+        campaign(plan, run, build, pairs)
+finally:
+    receipt.write_bytes(saved)
+PY
+if bash "$flow/run.sh" "$fixture/build" "$evidence/override" pdma_aligned_copy_test 1 -cm_dir "$fixture" > "$evidence/override.log" 2>&1; then
+    echo 'Coverage output override accepted' >&2; exit 1
+fi
+[[ ! -e $evidence/override ]]
 cp "$FIXTURE_STATE/events" "$evidence/parallel-events.txt"
 printf 'PASS concurrency maximum=%s limit=2 active_at_end=%s positive=4 negative=9\n' "$maximum" "$active" > "$evidence/assertions.txt"
 
 PDMA_SUITE=tb-selftest PDMA_TESTS="$(cat "$flow/tb-selftests.list")" bash "$flow/regression.sh" "$fixture/build" "$evidence/tb" 1 > "$evidence/tb.log" 2>&1
 [[ $(grep -c '^PASS test=' "$evidence/tb/results.txt") == $(wc -l < "$flow/tb-selftests.list") ]]
-! grep -q 'mutation=' "$evidence/tb/results.txt"
+if grep -q 'mutation=' "$evidence/tb/results.txt"; then
+    echo "Unexpected checker mutation in TB-only results" >&2
+    exit 1
+fi
 grep -Fxq 'suite=tb-selftest' "$evidence/tb/configuration.txt"
 printf 'PASS TB selftests run independently without DUT checker mutations\n' >> "$evidence/suite-assertions.txt"
 
@@ -144,6 +171,7 @@ if '-metric' in args and args[args.index('-metric')+1]=='group':
         detail+='Group : pdma_vip_pkg::complete\n'
         detail+='Group : pdma_vip_top.control::maintenance_results\n'
     (result/'grpinfo.txt').write_text(detail)
+    (result/'groups.txt').write_bytes(Path('../report/groups.txt').read_bytes())
     sys.exit(0)
 if '-hier' in args:
     result=Path(args[args.index('-report')+1])
@@ -184,17 +212,21 @@ grep -Fxq 'total  3/3  100.00%' "$evidence/coverage/dma/external-ports.txt"
 grep -Fxq 'Group : pdma_vip_pkg::complete' "$evidence/coverage/dma/functional.txt"
 grep -Fxq 'Group : pdma_vip_top.control::maintenance_results' "$evidence/coverage/dma/functional.txt"
 mkdir "$evidence/missing-control"
+for input in merge merge-result.json; do ln -s "$evidence/coverage/$input" "$evidence/missing-control/$input"; done
 if FIXTURE_MISSING_CONTROL=1 python3 "$flow/dut_coverage.py" "$evidence/missing-control" \
     --tool "$fixture/urg" --metrics line+cond+tgl+branch > "$evidence/missing-control.log" 2>&1; then exit 1; fi
 grep -Fq "no measured coverage for ['control']" "$evidence/missing-control.log"
 printf 'PASS coverage rejects a report missing the control subtree\n' >> "$evidence/assertions.txt"
 [[ $(wc -l < "$evidence/coverage/databases.list") == 3 ]]
-! grep -Eq '/negative-|/pdma_aligned_copy_test/seed-1/' "$evidence/coverage/databases.list"
+if grep -Eq '/negative-|/pdma_aligned_copy_test/seed-1/' "$evidence/coverage/databases.list"; then
+    echo "Failed or negative run included in coverage" >&2
+    exit 1
+fi
 python3 - "$evidence/coverage/merge-result.json" <<'PY'
 import json,sys
 result=json.load(open(sys.argv[1]))
-assert result['complete'] and result['source_records']==3
-assert len(result['input_fingerprints'])==4 # design plus three selected simulations
+if not result['complete'] or result['source_records'] != 3 or len(result['input_fingerprints']) != 4:
+    raise ValueError('Expected a complete merge of the design and three selected simulations')
 PY
 printf 'PASS coverage retains design+3 passed cases, excludes failed and negative cases\n' >> "$evidence/assertions.txt"
 

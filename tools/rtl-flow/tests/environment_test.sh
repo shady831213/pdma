@@ -20,4 +20,22 @@ pdma_new_run "$fixture/run"
 if pdma_new_run "$fixture/run" 2>/dev/null; then
     printf 'Stale output accepted\n' >&2; exit 1
 fi
+# Hold the first leaf creation until both callers have passed their initial check.
+for id in 1 2; do (
+    mkdir() {
+        if [[ ${!#} == "$fixture/shared" ]]; then
+            : > "$fixture/ready-$id"
+            local deadline=$((SECONDS + 5))
+            until [[ -f $fixture/ready-1 && -f $fixture/ready-2 ]]; do
+                ((SECONDS < deadline)) || return 2
+                sleep 0.01
+            done
+        fi
+        command mkdir "$@"
+    }
+    if pdma_new_run "$fixture/shared" 2>/dev/null; then echo owner; else echo rejected; fi
+) > "$fixture/result-$id" & done
+wait
+[[ $(grep -hx owner "$fixture"/result-* | wc -l) == 1 ]]
+[[ $(grep -hx rejected "$fixture"/result-* | wc -l) == 1 ]]
 printf 'PDMA_FLOW_TEST_PASS\n'

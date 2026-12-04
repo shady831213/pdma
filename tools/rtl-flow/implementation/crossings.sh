@@ -16,7 +16,7 @@ main() {
         PDMA_STATIC_TMPDIR=$(realpath -e "$TMPDIR")
         export PDMA_STATIC_TMPDIR
     fi
-    pdma_impl_prepare "$snapshot" "$run"
+    pdma_impl_prepare "$snapshot" "$run" --quoted
     cp "$root/tools/rtl-flow/implementation/vc/"*.tcl "$run/"
     # The complete version report participates in the review identity. Use a
     # portable locale so child shells do not insert locale warnings into it.
@@ -24,8 +24,11 @@ main() {
     marker=PDMA_STATIC_CLEAN
     if [[ -n ${PDMA_STATIC_REVIEW:-} ]]; then
         cp "$PDMA_STATIC_REVIEW" "$run/static-review.tcl"
-        # Relative emitted filenames make this identity independent of run paths.
-        rtl_hash=$(cd "$snapshot" && sha256sum ./*.sv | sha256sum)
+        # Match the reviewed HDL bytes and compilation order, including on relocation.
+        rtl_hash=$(cd "$snapshot" && while IFS= read -r file; do
+            file=${file%\"}
+            printf './%s\0' "${file##*/}"
+        done < "$run/sources.f" | xargs -0 -r sha256sum | sha256sum)
         printf 'set review_identity [dict create rtl %s' "${rtl_hash%% *}" > "$run/review-inputs.tcl"
         for item in "design:$snapshot/design.sha256" "profile:$run/design-profile.tcl" \
             "constraints:$run/constraints.tcl"; do
@@ -53,6 +56,17 @@ main() {
     pdma_check_log analysis.log "$marker check=$PDMA_STATIC_CHECK"
     test -s raw.rpt
     test -s clock-reset.rpt
+    # A clean native severity filter may create a zero-byte report.
+    test -f unresolved.rpt
+    counts=$(<finding-counts.txt)
+    if [[ $marker == PDMA_STATIC_REVIEWED ]]; then
+        test -s reviewed.rpt
+        [[ $counts =~ ^raw=([1-9][0-9]*)\ reviewed=([1-9][0-9]*)\ unresolved=0$ && ${BASH_REMATCH[1]} == "${BASH_REMATCH[2]}" ]] || {
+            printf 'Inconsistent reviewed finding counts: %s\n' "$counts" >&2; return 1
+        }
+    elif [[ $counts != 'raw=0 reviewed=0 unresolved=0' ]]; then
+        printf 'Unexpected findings in clean result: %s\n' "$counts" >&2; return 1
+    fi
     printf '%s check=%s\n' "$marker" "$PDMA_STATIC_CHECK"
 }
 { main "$@"; exit $?; }

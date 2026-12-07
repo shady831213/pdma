@@ -16,7 +16,7 @@ import report_sources
 from qualification import campaign, identity, proofs
 
 
-REVIEWS = Path(__file__).resolve().parents[1] / 'coverage'
+REVIEWS = Path(__file__).resolve().parents[1]
 # Hardware identities cover ordered emitted sources, bindings, profile and package resources.
 HARDWARE = {
     2: 'd9080685eb3622e93c4e85bf890739d1528bfcbd98aad4e4041fa205e023df72',
@@ -58,7 +58,7 @@ class Bin:
 
 def dispositions(channels, rows):
     reasons = json.loads((REVIEWS / 'reasons.json').read_text())
-    root = Path(__file__).resolve().parents[3]
+    root = Path(__file__).resolve().parents[4]
     anchors = {}
     for name, review in reasons.items():
         if not review.get('reason', '').strip() or not review.get('evidence', '').strip():
@@ -212,7 +212,7 @@ def review(report, snapshot, *, qualification=None):
         raise ValueError(f'Reviewed bin no longer reported unhit: {next(iter(rules.keys() - seen))}')
     for count in counts.values():
         count['open'] = count['measured'] - count['hit'] - count.get('waived', 0)
-    required = set(Path(__file__).with_name('tests.list').read_text().splitlines())
+    required = set((Path(__file__).resolve().parents[2] / 'plans/dut.list').read_text().splitlines())
     data.update(snapshot=digest, merged_database=fingerprint, reasons=reasons, missing_tests=sorted(required - tests),
                 assertions=assertion_coverage(assertions, channels),
                 functional=functional_coverage(report / 'dma', channels))

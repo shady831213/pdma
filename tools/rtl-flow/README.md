@@ -73,16 +73,16 @@ old source-bound reviews cannot silently cover new inputs.
 
 ## Contract layout
 
-`bash tools/rtl-flow/layout.sh --write` runs the contract's `pdma-rtl-layout`
+`bash tools/rtl-flow/contract/veryl-layout.sh --write` runs the contract's `pdma-rtl-layout`
 binary and writes `rtl/src/dma/layout.veryl`. `--check` rejects absent or stale
 output without overwriting it. The generators consume registry schema 0.3.0
 without a local override. Generated packages use `#[fmt(skip)]`; handwritten RTL
 uses normal Veryl formatting.
 
-`bash tools/rtl-flow/sv-layout.sh --write|--check` handles the plain-SV counterpart
+`bash tools/rtl-flow/contract/sv-layout.sh --write|--check` handles the plain-SV counterpart
 at `verification/dma/tb/generated/register_layout.sv`. Its generator uses schema's
-optional `export-sv` backend and preserves 64-bit layout parameters. `records.sh`
-uses the same feature for byte-record types; `registers.sh` uses `export-uvm-regs`
+optional `export-sv` backend and preserves 64-bit layout parameters. `sv-records.sh`
+uses the same feature for byte-record types. `uvm-registers.sh` uses `export-uvm-regs`
 for RAL. These outputs serve independent consumers.
 
 ## Maintenance boundary

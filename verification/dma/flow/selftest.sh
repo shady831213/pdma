@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 flow=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+reports="$flow/../coverage/report"
+plans="$flow/../plans"
 evidence=$(realpath -m "${1:?Usage: selftest.sh NEW_EVIDENCE}")
 source "$flow/../../../tools/rtl-flow/environment.sh"
 pdma_new_run "$evidence"
@@ -93,7 +95,7 @@ read -r active maximum < "$FIXTURE_STATE/count"
 [[ $(grep -c '^PASS test=' "$evidence/parallel/results.txt") == 4 ]]
 [[ $(grep -c '^REJECTED mutation=' "$evidence/parallel/results.txt") == 9 ]]
 (cd "$evidence/parallel/negative-data" && sha256sum --check --status rejection.sha256 && [[ ! -e artifacts.sha256 ]])
-PYTHONPATH="$flow" python3 - "$evidence/parallel" "$fixture/build" <<'PY'
+PYTHONPATH="$reports" python3 - "$evidence/parallel" "$fixture/build" <<'PY'
 from pathlib import Path
 import sys
 from unittest import TestCase
@@ -119,8 +121,8 @@ fi
 cp "$FIXTURE_STATE/events" "$evidence/parallel-events.txt"
 printf 'PASS concurrency maximum=%s limit=2 active_at_end=%s positive=4 negative=9\n' "$maximum" "$active" > "$evidence/assertions.txt"
 
-PDMA_SUITE=tb-selftest PDMA_TESTS="$(cat "$flow/tb-selftests.list")" bash "$flow/regression.sh" "$fixture/build" "$evidence/tb" 1 > "$evidence/tb.log" 2>&1
-[[ $(grep -c '^PASS test=' "$evidence/tb/results.txt") == $(wc -l < "$flow/tb-selftests.list") ]]
+PDMA_SUITE=tb-selftest PDMA_TESTS="$(cat "$plans/tb-selftests.list")" bash "$flow/regression.sh" "$fixture/build" "$evidence/tb" 1 > "$evidence/tb.log" 2>&1
+[[ $(grep -c '^PASS test=' "$evidence/tb/results.txt") == $(wc -l < "$plans/tb-selftests.list") ]]
 if grep -q 'mutation=' "$evidence/tb/results.txt"; then
     echo "Unexpected checker mutation in TB-only results" >&2
     exit 1
@@ -213,7 +215,7 @@ grep -Fxq 'Group : pdma_vip_pkg::complete' "$evidence/coverage/dma/functional.tx
 grep -Fxq 'Group : pdma_vip_top.control::maintenance_results' "$evidence/coverage/dma/functional.txt"
 mkdir "$evidence/missing-control"
 for input in merge merge-result.json; do ln -s "$evidence/coverage/$input" "$evidence/missing-control/$input"; done
-if FIXTURE_MISSING_CONTROL=1 python3 "$flow/dut_coverage.py" "$evidence/missing-control" \
+if FIXTURE_MISSING_CONTROL=1 python3 "$reports/generate_report.py" "$evidence/missing-control" \
     --tool "$fixture/urg" --metrics line+cond+tgl+branch > "$evidence/missing-control.log" 2>&1; then exit 1; fi
 grep -Fq "no measured coverage for ['control']" "$evidence/missing-control.log"
 printf 'PASS coverage rejects a report missing the control subtree\n' >> "$evidence/assertions.txt"
@@ -254,6 +256,6 @@ while read -r group; do
     printf 'group=%s live_members=0\n' "$group" >> "$evidence/cancel-observed.txt"
 done < <(cat "$evidence/cancel/pdma_aligned_copy_test"/seed-*/group.txt)
 printf 'PASS cancellation exit=143 all simulator/TERM-resistant descendant processes stopped\n'  >> "$evidence/assertions.txt"
-sha256sum "$flow"/*.sh "$flow"/*.py "$flow"/*.list > "$evidence/source.sha256"
+sha256sum "$flow"/*.sh "$reports"/*.py "$plans"/*.list "$plans/mutations.tsv" > "$evidence/source.sha256"
 printf 'PDMA_FLOW_SELFTEST_PASS\n'
 cat "$evidence/assertions.txt"

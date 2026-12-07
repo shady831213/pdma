@@ -83,7 +83,7 @@ Regenerate layout metadata from the Rust contract, then run the native checks:
 
 ```sh
 # Repository root; use --write after intentional contract changes.
-bash tools/rtl-flow/layout.sh --check
+bash tools/rtl-flow/contract/veryl-layout.sh --check
 cd rtl
 bash ../tools/rtl-flow/veryl.sh fmt --check
 bash ../tools/rtl-flow/veryl.sh build

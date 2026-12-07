@@ -1,39 +1,3 @@
-function automatic Command_t timestamp_record(longint unsigned id,addr,bit [31:0] selector);
-    CommandHeader_t header='0;
-    TimestampCommand_t cmd='0;
-    CommandHeader_set_opcode(header,COMMANDHEADER_OPCODE_TIMESTAMP);
-    TimestampCommand_set_header(cmd,header); TimestampCommand_set_id(cmd,id);
-    TimestampCommand_set_address(cmd,addr); TimestampCommand_set_context(cmd,selector);
-    return Command_t'(cmd);
-endfunction
-
-class pdma_timestamp_task extends pdma_task;
-    function new();
-        super.new("timestamp_task");
-        opcode=COMMANDHEADER_OPCODE_TIMESTAMP; payload_alignment=8; length=8;
-    endfunction
-    virtual function Command_t command_record();
-        return timestamp_record(id,dest_address,dest_context);
-    endfunction
-endclass
-
-// Attached only by scenarios which must synchronize with an operand read.
-class pdma_read_witness extends svt_axi_port_monitor_callback;
-    longint unsigned address;
-    bit accepted, observed, match_byte;
-    local function bit contains_address(svt_axi_transaction item);
-        return item.addr==address || (match_byte && item.addr<address &&
-            address-item.addr<item.burst_length*(1<<item.burst_size));
-    endfunction
-    virtual function void read_address_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);
-        if(contains_address(item)) accepted=1;
-    endfunction
-    function new(); super.new("read_witness"); endfunction
-    virtual function void read_data_phase_ended(svt_axi_port_monitor axi_monitor,svt_axi_transaction item);
-        if(contains_address(item)) observed=1;
-    endfunction
-endclass
-
 virtual class pdma_base_test extends uvm_test;
     protected int cases;
     protected bit interrupt_driven;

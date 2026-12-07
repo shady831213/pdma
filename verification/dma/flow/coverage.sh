@@ -43,7 +43,7 @@ main() {
     metrics=line+cond+tgl+branch
     if [[ -f $build/coverage-metrics.txt ]]; then metrics=$(<"$build/coverage-metrics.txt"); fi
     pdma_execute "${PDMA_COVERAGE_TIMEOUT:-300}" "$report/dma-report.log" \
-        python3 "$root/verification/dma/flow/dut_coverage.py" "$report" \
+        python3 "$root/verification/dma/coverage/report/generate_report.py" "$report" \
         --tool "${PDMA_COVERAGE_TOOL:-urg}" --metrics "$metrics"
     printf 'PDMA_COVERAGE_COMPLETE\n'
 }

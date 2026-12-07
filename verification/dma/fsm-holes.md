@@ -24,14 +24,14 @@ Software channel reset owes a response for each accepted transaction.
 Coordinated cold reset resets the AXI peer as well. Holding a read across
 these two boundaries therefore exercises different hardware behavior.
 
-- The [active power-cycle test](tests/dut/active_power_cycle.svh) observes
+- The [active power-cycle test](tests/dut/channel/active_power_cycle.svh) observes
   an accepted payload AR, holds its R, and admits a Drain before requesting
   cold reset. With independent assertions by the three testbench clock groups,
   seed 41 could reset one side of an asynchronous FIFO while the other side
   continued accepting traffic. The platform now asserts reset across the DUT
   and both AXI peers together. Each domain still releases on its own clock.
   The FIFO custody checker stays enabled.
-- The [SG reset test](tests/dut/sg_reset_receipt.svh) instead issues a channel
+- The [SG reset test](tests/dut/copy/sg_reset_receipt.svh) instead issues a channel
   reset through MMIO. On configurations with a second channel and a second
   read credit, the peer completes its first payload read and starts walking
   its next source entry while the original channel still owes a list read.
@@ -139,11 +139,11 @@ can report Success or ChannelStopped. Busy, Success, RingBound and
 ChannelStopped → Idle are cold-reset assignments. A software channel reset
 preserves the retained result. [Maintenance owner](../../rtl/src/dma/execution/maintenance.veryl)
 
-The [power-cycle scenario](tests/dut/maintenance_power_cycle.svh) reaches each
+The [power-cycle scenario](tests/dut/context/maintenance_power_cycle.svh) reaches each
 of the three terminal results on the platform port. It checks the result and
 failed bitmap after software resets and ring teardown, then re-enters the UVM
 reset phase. After each cold restart it checks ready, Idle, a clear bitmap
-and a new Copy/Fence. The [active-restart scenario](tests/dut/active_power_cycle.svh)
+and a new Copy/Fence. The [active-restart scenario](tests/dut/channel/active_power_cycle.svh)
 covers Busy → Idle separately. It observes an accepted payload AR, holds R,
 and submits Drain for that Copy's source context. The old allocation survives
 all three reset pulses. After reboot the test checks the maintenance port,
@@ -162,7 +162,7 @@ and Busy → Idle. Each burst row still hits the same 14/28 arcs, and each
 channel's separate error-code machine hits 4/4. This accounts for all 226
 two-channel misses and all 898 eight-channel misses.
 
-The [Fill test](tests/dut/fill_late_receipt.svh) holds responses until the
+The [Fill test](tests/dut/commands/fill_late_receipt.svh) holds responses until the
 first two writes have issued, faults the first and permits the second to
 succeed. After FaultStatus reports suspension, software verifies that the
 failed burst is unchanged and marks one byte of the successful burst.

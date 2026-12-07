@@ -4,6 +4,20 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Verification directory review, 2026-12-07
+
+Against the DMA RTL at `d6f03766`, freshly compiled 2- and 8-channel
+testbenches each passed all 135 DUT scenarios and five testbench selftests at
+seed 19. Each rejected all nine checker mutations. Moving the command builders
+and AXI read witness preserved all 195 declarations compared across the two
+SystemVerilog packages.
+
+The reorganized coverage tools reproduced the DMA and AXI qualification
+results from both full campaigns below. Each relocated waiver reference was
+checked against its original scenario. A separate nine-run native database
+sample exercised flat and hierarchical merge equivalence, report generation
+and hole extraction through the new entries.
+
 ## DMA core naming and hierarchy, 2026-12-07
 
 The configured top still instantiates one DMA core. Its datapath instance now
@@ -265,16 +279,16 @@ All seven functional covergroups reached their goals. The reports contain
 The two profiles had nonvacuous successes for 52/57 and 124/129 assertions,
 respectively, with zero failures. Five nominal stall antecedents on each
 profile have separate credit or ownership evidence. On each closed report the
-[review selftest](flow/review_selftest.py) rejected all seven damaged inputs,
+[review selftest](coverage/report/dma_review_selftest.py) rejected all seven damaged inputs,
 including a substituted seed, a lost functional cross and a stale waiver.
 
 ### Reset at the return boundary
 
-The [payload fault scenario](tests/dut/reset.svh) injects a read PageFault
+The [payload fault scenario](tests/dut/channel/reset.svh) injects a read PageFault
 on each physical channel. It issues channel reset at nine offsets relative
 to the observed AXI read response. It checks the old destination and Fence
 marker, then runs a fresh Copy to completion on the same channel. The
-[SG scenario](tests/dut/sg_reset_receipt.svh) places reset at fifteen offsets
+[SG scenario](tests/dut/copy/sg_reset_receipt.svh) places reset at fifteen offsets
 around the release of the first span's write response. The accepted span
 must have the expected bytes, the following Fence must stay clear, and a
 fresh SG command must finish. Both scenarios run through the register
@@ -325,7 +339,7 @@ for all 157 idle R cycles. W had the same total gap. Both spans sustained one
 beat per clock internally. The checker also verifies which entries were read
 during the transition. At the measured clock ratios and zero responder delay,
 `+PDMA_SG_SPAN_BUDGET=157` passed and a separate run with 156 failed at
-`SG_SPAN_LATENCY`. [SG scenario](tests/dut/sg_throughput.svh)
+`SG_SPAN_LATENCY`. [SG scenario](tests/dut/copy/sg_throughput.svh)
 
 The one-channel, 32-bit configuration with one burst row and one write credit
 did **not** meet the continuous-payload throughput check. The same 16 KiB SG
@@ -353,7 +367,7 @@ beats in each direction. The 157 idle cycles on each path occurred at the single
 checked the list bytes read for both walks, the descriptor start count and the
 destination at Fence. Descriptor start to Fence took 2,512 bus cycles at both
 seeds. The 157-cycle observation is specific to this list and clock profile.
-[SG scenario](tests/dut/sg_throughput.svh)
+[SG scenario](tests/dut/copy/sg_throughput.svh)
 
 The original stalled-handshake assertions remain enabled. Additional checks
 observe register request credit in the nominal synchronizer configuration,
@@ -411,7 +425,7 @@ results retain their original qualification date and physical SRAM limits.
 
 ## Event write ordering and recovery
 
-The [event scenarios](tests/dut/event.svh) place a 24-byte event across a 4 KiB
+The [event scenarios](tests/dut/recovery/event.svh) place a 24-byte event across a 4 KiB
 boundary and hold each write response in the memory VIP. While B is pending,
 frontdoor reads check the event producer and the event-non-empty cause; the
 successor Fence must remain untouched. An ordinary stopping error can already
@@ -606,8 +620,8 @@ component-level high-word contention test.
 Both reviews finished with zero unresolved findings. For the RDC
 unconnected-sink group, each of the 695 referenced bits had zero downstream
 sequential fanout in the respective flattened design. The exact
-[two-channel](../../impl/dma/reviews/copy-atomic64-2.tcl) and
-[eight-channel](../../impl/dma/reviews/copy-atomic64-8.tcl) policies bind to
+[two-channel](../../impl/dma/reviews/dual-atomic-2ch.tcl) and
+[eight-channel](../../impl/dma/reviews/dual-atomic-8ch.tcl) policies bind to
 those designs.
 
 ### Mapped synthesis with both atomic widths enabled

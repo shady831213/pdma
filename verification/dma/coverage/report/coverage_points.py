@@ -8,7 +8,7 @@ import re
 import sys
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools/rtl-flow'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'tools/rtl-flow'))
 from snapshot_sources import sources
 
 

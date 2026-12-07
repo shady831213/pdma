@@ -10,7 +10,7 @@ main() {
     trap pdma_stop_process EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    design=$(realpath "${1:?Usage: verify.sh DESIGN_VDB INPUT_LIST NEW_RUN}")
+    design=$(realpath "${1:?Usage: compare-merges.sh DESIGN_VDB INPUT_LIST NEW_RUN}")
     inputs=$(realpath "${2:?Supply 9..32 simulation databases}")
     out=$(realpath -m "${3:?Supply a fresh evidence directory}")
     count=$(awk 'NF {count++} END {print count+0}' "$inputs")

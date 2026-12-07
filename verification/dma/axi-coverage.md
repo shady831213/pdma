@@ -29,7 +29,7 @@ The subset uses no VIP coverage waivers.
 
 ## How a hit is counted
 
-`flow/review_axi.py` uses the instance page for the host master or memory slave
+`coverage/report/review_axi.py` uses the instance page for the host master or memory slave
 monitor in the native merged report. A bin passes when at least one shape of
 that monitor reaches its own `AT LEAST` count. Counts from different shapes or
 ports cannot be added to meet a threshold. The JSON preserves the raw counts
@@ -90,8 +90,8 @@ points use strict inequalities in both directions. Interface modes such as
 exclusive access and unrelated cache or protection attributes add no useful
 denominator to the current PDMA profiles.
 
-The [register stimulus](tests/dut/register_strobes.svh) checks response codes
+The [register stimulus](tests/dut/registers/register_strobes.svh) checks response codes
 and register readback. The [pin probe](env/coverage/axi_activity.sv) observes
-the external memory handshakes. Run `python3 verification/dma/flow/axi_review_selftest.py`
+the external memory handshakes. Run `python3 verification/dma/coverage/report/axi_review_selftest.py`
 to check port attribution, shape thresholds, profile selection, report provenance
 and pin witness integrity. [Measured results](results.md)

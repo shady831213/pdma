@@ -29,7 +29,7 @@ directory; no particular machine path is required.
 | `PDMA_COVERAGE_TOOL` | Coverage executable; defaults to `urg` |
 | `PDMA_TECH_CONFIG` | Private technology/library and timing-budget Tcl file |
 | `PDMA_CHANNEL_COUNT` | Optional channel override at DMA snapshot creation, 1..8; later stages reject disagreement with that snapshot |
-| `PDMA_DESIGN_PROFILE` | Optional top/clock/port profile; defaults to the DMA Copy slice |
+| `PDMA_DESIGN_PROFILE` | Optional top, clock and port profile. The DMA implementation launchers select `impl/dma/profiles/core.tcl` by default. |
 | `PDMA_STATIC_REVIEW` | Optional explicit source-bound CDC/RDC review policy; default raw findings remain failures |
 | `PDMA_SYNTH_STAGE` | Genus `prepare`, diagnostic `mapped`, or default full `map`; only full mapping and optimization run the qualification gates |
 | `PDMA_MEMORY_MODE` | Default `control-budget` binds inventoried RAM boundaries; `generic` maps behavioral arrays to standard cells |
@@ -77,7 +77,7 @@ metrics or source runs are discarded: every stage checks the original simulation
 identities and the final merge rechecks all input database fingerprints. Native
 arguments use short local aliases so caller paths may contain spaces; those
 aliases are removed after each invocation. Keep the per-stage manifests and logs
-alongside the final database and report. `coverage/verify.sh` compares direct and
+alongside the final database and report. `coverage/compare-merges.sh` compares direct and
 staged native metrics for the same diagnostic subset; it does not replace merging
 the complete regression. Tool failures, missing provenance and changed inputs
 remain failures. Native coverage warnings also fail the merge: the tool can skip

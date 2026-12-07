@@ -9,7 +9,7 @@ import tempfile
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-import review_coverage as review
+import review_dma as review
 from coverage_inputs import fingerprint, passing_log, verify_testbench
 
 

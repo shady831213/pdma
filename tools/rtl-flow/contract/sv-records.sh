@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 if [[ $# != 1 || ($1 != --write && $1 != --check) ]]; then
-    printf 'Usage: bash tools/rtl-flow/records.sh --write|--check\n' >&2
+    printf 'Usage: bash tools/rtl-flow/contract/sv-records.sh --write|--check\n' >&2
     exit 2
 fi
 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo run --locked --quiet \

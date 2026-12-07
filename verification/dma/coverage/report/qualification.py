@@ -7,7 +7,7 @@ import sys
 
 from coverage_inputs import native_invocations, run_artifacts
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'coverage'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from proof import content_digest, identity, inputs
 
 
@@ -15,7 +15,7 @@ def campaign(plan, controls, build, runs):
     pairs = [tuple(line.split()) for line in plan.read_text().splitlines()]
     if len(pairs) != len(set(pairs)) or set(pairs) != set(runs):
         raise ValueError('Planned test/seed pairs differ from the completed regression')
-    mutations = [line.split() for line in Path(__file__).with_name('mutations.tsv').read_text().splitlines()]
+    mutations = [line.split() for line in (Path(__file__).resolve().parents[2] / 'plans/mutations.tsv').read_text().splitlines()]
     if not mutations or len({name for name, _, _ in mutations}) != len(mutations):
         raise ValueError('Missing or duplicate checker mutation definitions')
     ledger = (controls / 'results.txt').read_text().splitlines()
@@ -54,7 +54,7 @@ def campaign(plan, controls, build, runs):
 def proofs(directory, snapshot, reasons, channels):
     programs = {Path(ref).stem for reason in reasons.values()
                 for ref in reason['evidence'].split('; ') if ref.endswith('.py')}
-    expected = json.loads((Path(__file__).resolve().parents[1] / 'coverage/proof-verdicts.json').read_text())
+    expected = json.loads((Path(__file__).resolve().parents[1] / 'proof-verdicts.json').read_text())
     validated = []
     for name in sorted(programs):
         result = json.loads((directory / name / 'result.json').read_text())

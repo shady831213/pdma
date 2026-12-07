@@ -16,6 +16,11 @@ or use a write counter as a software completion signal.
 The reproducible simulator flows are in `flow/`. Deployment configuration and
 raw logs stay outside version control.
 
+Regression selection lives in [plans/](plans/). It contains the DUT and
+testbench suites, checker mutations and the two-profile seed plan. The
+[coverage report tools](coverage/report/) read the native databases and check
+results against the reviewed points and formal evidence in [coverage/](coverage/).
+
 The DMA bench is under `tb/`, with protocol VIP agents and jarvisuk memory,
 clock and IRQ components assembled under `env/`. The device and channel drivers
 under `env/software/` service their respective interrupts through MMIO. Scenarios under
@@ -49,7 +54,11 @@ or device driver and must drain accepted traffic. See
 Measured checkpoints and their coverage gaps are in [results](results.md).
 
 `env/package.sv` owns reusable environment classes and includes no scenarios.
-`tests/package.sv` owns DUT scenarios and TB selftests; `tb/top.sv` imports both.
+`tests/package.sv` owns DUT scenarios and TB selftests. `tb/top.sv` imports both packages.
+Under [tests/dut/](tests/dut/), scenarios cover Copy and SG, command semantics,
+channel lifecycle, context maintenance, error recovery and register access.
+Shared software command builders live with the
+drivers in `env/software/`. Scenario-only AXI observations live in `tests/support/`.
 Generated contract packages live under `tb/generated/`, assembly and checker binds
 remain under `tb/`, and DMA lifecycle assertions live under `checkers/`.
 The software task owns payload/Fence allocation and descriptor construction;
@@ -102,7 +111,7 @@ For a full-metric report, export the individual unhit line, condition, branch,
 FSM and external port-toggle points with the matching RTL snapshot:
 
 ```sh
-python3 verification/dma/flow/coverage_points.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" > "$PDMA_RUN_ROOT/holes.json"
+python3 verification/dma/coverage/report/coverage_points.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" > "$PDMA_RUN_ROOT/holes.json"
 ```
 
 Each row names its physical instance and outcome. Logic points include the
@@ -124,7 +133,7 @@ mkdir -p "$proofs"
 for proof in register_credit register_frontend admission window_ownership; do
     python3 "verification/dma/coverage/$proof.py" "$snap" "$proofs/$proof" || exit 1
 done
-python3 verification/dma/flow/review_coverage.py --require-closure --proofs "$proofs" \
+python3 verification/dma/coverage/report/review_dma.py --require-closure --proofs "$proofs" \
     "$PDMA_RUN_ROOT/coverage" "$snap" > "$PDMA_RUN_ROOT/review.json"
 ```
 
@@ -139,7 +148,7 @@ check the original design database digest, and verify the log and exit status
 for every positive result at closure. Each new checker rejection has its own
 `rejection.sha256` receipt. Earlier negative-control runs use the original
 invocation from the native simulation database.
-`dut_coverage.py` records the hashes of the native pages and derived summaries
+`generate_report.py` records the hashes of the native pages and derived summaries
 with the merged database fingerprint. Archived merges can generate fresh detail
 pages for review. Use a new report directory to preserve earlier evidence.
 
@@ -152,7 +161,7 @@ review. [Review scope and evidence](coverage-holes.md#how-to-read-a-reviewed-poi
 To check the AMBA VIP subset on the same merged simulations, run:
 
 ```sh
-python3 verification/dma/flow/review_axi.py --require-closure "$PDMA_RUN_ROOT/coverage" > "$PDMA_RUN_ROOT/axi.json"
+python3 verification/dma/coverage/report/review_axi.py --require-closure "$PDMA_RUN_ROOT/coverage" > "$PDMA_RUN_ROOT/axi.json"
 ```
 
 The report lists each port's native bin counts and thresholds, the matched request-shape crosses, and
@@ -165,11 +174,11 @@ checks that a substituted seed, a mismatched database, a missing cross and
 stale waiver evidence are rejected. The test uses temporary copies.
 
 ```sh
-python3 verification/dma/flow/review_selftest.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" --proofs "$PDMA_RUN_ROOT/proofs"
+python3 verification/dma/coverage/report/dma_review_selftest.py "$PDMA_RUN_ROOT/coverage" "$PDMA_RUN_ROOT/snapshot" --proofs "$PDMA_RUN_ROOT/proofs"
 ```
 
 Run one case with `flow/run.sh BUILD NEW_RUN TEST SEED`. The independently
-selectable tests are listed in `flow/tests.list`. `PDMA_JOBS` bounds parallel runs
+selectable tests are listed in `plans/dut.list`. `PDMA_JOBS` bounds parallel runs
 (default 4); `PDMA_TESTS` optionally selects a space-separated subset.
 `PDMA_CLOCK_MODE=random|fixed|target` selects the ordinary clock profile. The
 throughput tests explicitly select constant-period target or half-core clocks,
@@ -319,12 +328,12 @@ real memory fault followed by Resume and a byte-checked Fence completion.
 `tb/generated/contract_records.sv` is generated directly from the contract's schema through
 the public export API. Typed byte images, field accessors, enum values, sizes and
 alignments replace handwritten descriptor offsets. Regenerate with
-`bash tools/rtl-flow/records.sh --write`; use `--check` for reproducibility.
+`bash tools/rtl-flow/contract/sv-records.sh --write`; use `--check` for reproducibility.
 Rust codec fixtures independently check Copy/Fence images and Event decoding in
 SystemVerilog.
 
 `tb/generated/register_model.sv` is the generated UVM register model. Regenerate with
-`bash tools/rtl-flow/registers.sh --write` and verify with `--check`. Its generator
+`bash tools/rtl-flow/contract/uvm-registers.sh --write` and verify with `--check`. Its generator
 selects the DMA roots in contract's `src/bin/uvm_regs`; its renderer is the optional
 schema `UvmRegisterBackend`. SV record rendering likewise uses schema's builtin
 `SvRecordBackend`. The contract wrappers own package/import/file assembly only.
@@ -332,7 +341,7 @@ The backends are supplied by registry schema 0.3.0, with no local override;
 see the model [schema review record](../../model/modeling/docs/schema-export-review.md).
 
 `tb/generated/register_layout.sv` is the separate plain-SV register metadata package set,
-with no UVM dependency. Generate/check it with `bash tools/rtl-flow/sv-layout.sh
+with no UVM dependency. Generate/check it with `bash tools/rtl-flow/contract/sv-layout.sh
 --write` / `--check`. It exposes the same symbolic layouts and fixed register facts
 as the Veryl packages for consumers that use SV directly. It contains no register
 storage or bus implementation.

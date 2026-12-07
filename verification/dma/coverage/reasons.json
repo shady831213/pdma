@@ -49,7 +49,7 @@
   },
   "axi-reset-valid": {
     "reason": "In this subsystem the AXI4-Lite manager deasserts AWVALID, WVALID and ARVALID during bus reset. The empty internal slice and free credit cannot make a transfer with VALID high and ARESETn low. Coordinated power-cycle scenarios run with VIP protocol checks enabled.",
-    "evidence": "verification/dma/tests/dut/active_power_cycle.svh; rtl/Veryl.lock"
+    "evidence": "verification/dma/tests/dut/channel/active_power_cycle.svh; rtl/Veryl.lock"
   },
   "bank-available": {
     "reason": "Each internal register request arrives after the previous bank response has left. The live acceptance assertion checks every request.",
@@ -95,7 +95,7 @@
   },
   "completed-span-owner": {
     "reason": "The actual window can assert done only when its active owner has no remaining bytes, reserved rows, bus debt, fault or protocol error. The source-bound induction proves that a live owner without the execution grant retains a nonfree row during suspension or recovery. It checks each physical channel, establishes that an uncancelled done implies the selected Copy phase, and admits a completed SG span as a positive witness. The peer and span-reset scenarios check the corresponding software-visible data and retirement.",
-    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/sg_reset_receipt.svh"
+    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/copy/sg_reset_receipt.svh"
   },
   "configuration": {
     "reason": "These initialization failures require a parameter mismatch. The elaborated register widths match, the FIFO depth is valid and the endpoint ID width covers both clients of every channel.",
@@ -110,11 +110,11 @@
   },
   "copy-cancel-during-load": {
     "reason": "With write credit withheld, a successful R cannot forward directly. WindowCancelTest cancels first while the returned row is being loaded from RAM, then repeats with a held prepared offer. In both cases restored credit issues no write from the cancelled owner. A fresh command using the same slot must write its distinct payload and retire. The integrated reset test checks unchanged old destination data and successful reuse.",
-    "evidence": "rtl/src/tests/execution/window_cancel.veryl; verification/dma/tests/dut/copy.svh"
+    "evidence": "rtl/src/tests/execution/window_cancel.veryl; verification/dma/tests/dut/copy/linear.svh"
   },
   "copy-sticky-protocol-error": {
     "reason": "The window test returns two good reads with write credit withheld, then a malformed tagged R. It removes the malformed input before restoring write credit. The sole local protocol flag suppresses the queued writes for five cycles, with no PageFault or command error; clear removes the retained rows. At the full engine, a malformed response also stops the device, so the local protocol term is tested independently at its physical window port.",
-    "evidence": "rtl/src/tests/execution/copy_window.veryl; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/fatal.svh"
+    "evidence": "rtl/src/tests/execution/copy_window.veryl; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
   },
   "cursor-owner": {
     "reason": "SOFTWARE_PRODUCER is an elaboration parameter. Software writes the command producer or event consumer, and hardware advances the opposite cursor.",
@@ -142,7 +142,7 @@
   },
   "event-protocol-stop": {
     "reason": "The event advance logic executes inside !globally_stopped. A control_return implies memory.returned, so a protocol_error on that receipt immediately asserts protocol_failure and globally_stopped. The final event-producer increment cannot see that combination. A malformed event response is tested at the bus and cannot advance the producer.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/fatal.svh"
+    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
   },
   "event-transfer-size": {
     "reason": "The control burst in these profiles holds more than the 24-byte event. Its offset starts at zero and only advances by bytes remaining in this event.",
@@ -158,15 +158,15 @@
   },
   "fetch-disable-between-fragments": {
     "reason": "A real MMIO disable and a Fetch reservation cross independent clocks. The per-channel integration tests cover published work, delayed R and disable/reset recovery. The FetchWindow component drives enable low with exactly the second fragment eligible: no request or partial head appears, debt is retained, and enabling restores the precise next address. This supplies directed edge coverage for the same Fetch implementation at every instantiated channel.",
-    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/multichannel.svh; verification/dma/tests/dut/descriptor.svh"
+    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/channel/multichannel.svh; verification/dma/tests/dut/commands/descriptor.svh"
   },
   "fetch-failed-fragment": {
     "reason": "The FetchWindow component returns a failed first R precisely while the next fragment would issue. It checks suppression on that cycle and subsequent cycles after R deasserts, a failed retained head and the absence of phantom debt. The integrated descriptor-failure test checks each physical channel, unchanged consumer and recovery. The edge coincidence is qualified at the Fetch port.",
-    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/descriptor.svh"
+    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh"
   },
   "fetch-failure-publication": {
     "reason": "The frontdoor failure-frontier test checks late producer publication and recovery on every channel. FetchWindow drives the harder coincidence directly: one reserved head has both fragments outstanding, there is another free row, and the producer grows on the edge returning the first failed R. The terminal reply drains the remaining debt and the successor never issues.",
-    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/descriptor.svh"
+    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh"
   },
   "fetch-range": {
     "reason": "Enabling an immutable ring bounds base + capacity * entry_size. The masked slot is below capacity, so a reserved entry cannot overflow. The per-channel range assertion has real reservations.",
@@ -201,7 +201,7 @@
   },
   "linear-copy-span": {
     "reason": "Both snapshot inductions retain the actual SG cursors, command descriptor, parked descriptors, grants and reset ownership. A selected, nonclosing Copy phase with segmented clear has span_last set. The proof equates the decoded cursor arithmetic to the emitted last port for each selected owner, and separately admits both a linear Copy and an intermediate SG span. Therefore a linear Copy cannot select an intermediate SG span at retirement.",
-    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/copy/segments.veryl; verification/dma/tests/dut/sg_throughput.svh"
+    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/copy/segments.veryl; verification/dma/tests/dut/copy/sg_throughput.svh"
   },
   "lite-id": {
     "reason": "The testbench ties the optional AXI-Lite request IDs to zero. A successful read and write response must echo zero whenever valid.",
@@ -213,7 +213,7 @@
   },
   "live-list-owner": {
     "reason": "An accepted metadata return names a channel with an outstanding list read. The invariant requires that it owns the grant in WalkSegments/Receive or is closing or device-fatal. For an uncancelled reply the latter two are excluded. Thus a foreign reply cannot be both accepted and uncancelled in the scratch write guard.",
-    "evidence": "verification/dma/coverage/admission.py; verification/dma/tests/dut/sg_reset_receipt.svh"
+    "evidence": "verification/dma/coverage/admission.py; verification/dma/tests/dut/copy/sg_reset_receipt.svh"
   },
   "mailbox-ack": {
     "reason": "One request toggle can be outstanding. It clears source ready and only the returned acknowledgement edge restores it. The destination cannot see another source toggle while its valid is set, since accepting the current item generates the acknowledgement. Both sides release reset through the handshake reset synchronizer.",
@@ -245,7 +245,7 @@
   },
   "payload-global-stop": {
     "reason": "Device fatal and an incoming protocol error both drive copy_cancel, which suppresses payload.valid in the window. During global reset each still-enabled channel is closing or sees reset_all. An enabled window therefore cannot offer valid payload while globally_stopped. The reset/drain tests retain already-issued transfers.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl; verification/dma/tests/dut/reset.svh"
+    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl; verification/dma/tests/dut/channel/reset.svh"
   },
   "phase-encoding": {
     "reason": "The SG phase field is three bits and has an explicit arm for each of its eight encodings.",
@@ -257,7 +257,7 @@
   },
   "publish-credit": {
     "reason": "EventPublicationTest holds publication without credit, verifies the offered address, write direction and stalled producer, and intervenes with reset, disabled geometry or fatal before restoring credit. After credit returns, it checks the suppressed write, unchanged producer and precise channel/device fault scope. The full-device publication/reset test separately checks accepted events and Fence markers.",
-    "evidence": "rtl/src/tests/execution/event_publication.veryl; verification/dma/tests/dut/return_pressure.svh"
+    "evidence": "rtl/src/tests/execution/event_publication.veryl; verification/dma/tests/dut/recovery/return_pressure.svh"
   },
   "read-burst": {
     "reason": "The read endpoint issues INCR, encoded as 01.",
@@ -338,7 +338,7 @@
   },
   "semaphore-update": {
     "reason": "Only a successful first Semaphore Signal/Wait load advances WordReturn directly to WordIssue for a compare-update. A false ordinary Wait takes RetryWait; success, PageFault, bus error, shutdown and protocol failure select other destinations.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/atomic.svh"
+    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "sg-payload-hold": {
     "reason": "The empty Payload arm holds walker state. Offer advances the walker to Payload and the owning engine to Copy on the same core edge. A nonfinal span completion advances the walker before returning the engine to WalkSegments. The independently observed subsystem case had zero core edges in walk/Payload on both profiles, with three zero-time entries on eight channels.",

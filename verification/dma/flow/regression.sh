@@ -16,8 +16,8 @@ if (($#==0)); then set -- 1 7 19 41 97 211 503 997; fi
 seeds=("$@")
 suite=${PDMA_SUITE:-dut}
 case "$suite" in
-    dut) test_list="$root/verification/dma/flow/tests.list" ;;
-    tb-selftest) test_list="$root/verification/dma/flow/tb-selftests.list" ;;
+    dut) test_list="$root/verification/dma/plans/dut.list" ;;
+    tb-selftest) test_list="$root/verification/dma/plans/tb-selftests.list" ;;
     *) printf 'PDMA_SUITE must be dut or tb-selftest\n' >&2; exit 2 ;;
 esac
 tests=()
@@ -97,7 +97,7 @@ done
 if [[ $suite == dut ]]; then
     while read -r mutation diagnostic mutation_test; do
         launch "$mutation_test" 1 "$run/negative-$mutation" "$diagnostic" "$mutation" </dev/null
-    done < "$root/verification/dma/flow/mutations.tsv"
+    done < "$root/verification/dma/plans/mutations.tsv"
 fi
 while ((head<tail)); do collect; done
 if ((failed)); then printf 'PDMA_REGRESSION_FAILED\n'; exit 1; fi

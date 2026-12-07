@@ -8,6 +8,6 @@ if [[ $# -ge 2 ]]; then args=(--profile "$2"); fi
 python3 "$root/rtl/flow/configuration.py" "${args[@]}" --project "$project"
 bash "$root/tools/rtl-flow/snapshot.sh" "$output" "$project"
 cp "$project/"configuration.{json,tcl,svh} "$output/"
-python3 "$root/rtl/flow/verification.py" "$output"
+python3 "$root/rtl/flow/dut_binding.py" "$output"
 (cd "$output" && sha256sum configuration.json configuration.tcl configuration.svh dut_binding.svh >> snapshot.sha256)
 printf 'PDMA_CONFIGURED_SNAPSHOT_COMPLETE\n'

@@ -20,7 +20,7 @@ are private inputs; target frequency is not a timing-closure claim.
 | `tools/rtl-flow/implementation/genus/` | Genus units, mapping/library policy, constraints, reports and setup gate |
 | `tools/rtl-flow/implementation/memory-model.tcl` | Shared capacitance-only RAM boundary library serialization |
 | `tools/rtl-flow/implementation/vc/` | VC SpyGlass constraint translation, CDC/RDC analysis and unresolved-finding gate |
-| `impl/dma/reviews/copy-atomic64-{2,8}.tcl` | Exact dispositions for the current 2/8-channel DMA core profiles with both atomic widths enabled |
+| `impl/dma/reviews/dual-atomic-{2,8}ch.tcl` | Exact dispositions for the current 2/8-channel DMA core profiles with both atomic widths enabled |
 | `impl/dma/tests/{genus,vc}/` | Backend-specific qualification fixtures; profile/runner tests remain directly under `tests/` |
 
 The Copy profile consumes the DMA snapshot's resolved configuration, including
@@ -129,17 +129,17 @@ unused sinks are reviewed separately in the
 with Atomic32 and Atomic64 enabled, select its reviewed policy:
 
 ```sh
-PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy-atomic64-2.tcl" \
+PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/dual-atomic-2ch.tcl" \
     bash impl/dma/flow/crossings.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/cdc-reviewed" cdc
 ```
 
 For the eight-channel profile with the same capabilities, select
-`copy-atomic64-8.tcl`. The SG snapshot took
+`dual-atomic-8ch.tcl`. The SG snapshot took
 about 18 minutes to enumerate raw RDC paths. Set the wall-clock limit on
 that invocation, for example:
 
 ```sh
-PDMA_STATIC_TIMEOUT=3600 PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy-atomic64-8.tcl" \
+PDMA_STATIC_TIMEOUT=3600 PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/dual-atomic-8ch.tcl" \
     bash impl/dma/flow/crossings.sh "$PDMA_RUN_ROOT/snapshot-8" "$PDMA_RUN_ROOT/rdc-8-reviewed" rdc
 ```
 

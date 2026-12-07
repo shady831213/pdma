@@ -10,7 +10,7 @@ expand against the elaborated dimensions. Each expanded row must match exactly
 one unhit native point. The [reasons](coverage/reasons.json) cite the source
 or test and identify any required assertion witnesses.
 
-The [review command](flow/review_coverage.py) reports raw hits, reviewed waivers
+The [review command](coverage/report/review_dma.py) reports raw hits, reviewed waivers
 and outstanding points separately. It binds the review to the RTL snapshot,
 DUT wrapper, completed merge and native database fingerprint. A changed design,
 a previously waived point that now hits, or a missing witness requires review.
@@ -37,7 +37,7 @@ the register clock. Other sequential outputs were unconstrained. The
 inductive conditions equate each busy bit to an active request or a held
 response of its direction, exclude simultaneous ownership and require empty
 input slices for a busy direction. Both opposite-direction overlaps were
-satisfiable. The [frontdoor contention test](tests/dut/register_strobes.svh)
+satisfiable. The [frontdoor contention test](tests/dut/registers/register_strobes.svh)
 checks the returned values as well as progress.
 
 Run the [frontend induction](coverage/register_frontend.py) with the snapshot
@@ -104,7 +104,7 @@ draining. Every channel awaiting acknowledgement must be closing. Once
 acknowledged, it remains idle without a grant or list debt until global reset
 finishes. These properties make the induction hold for arbitrary unretained
 state and arbitrary inputs. The check also requires a satisfiable locked-idle
-case. The [late-response scenarios](tests/dut/sg_reset_receipt.svh) exercise
+case. The [late-response scenarios](tests/dut/copy/sg_reset_receipt.svh) exercise
 the ownership boundary through the AXI pins and software-visible recovery.
 
 Two additional properties distinguish a span ending from a channel being
@@ -199,7 +199,7 @@ its stored bit as full. An empty slice always has storage available, and the
 frontend only offers the slice a fresh address or data beat while it is empty.
 The pin can still see VALID held while READY is low. This disposition applies
 to the internal slice input and its allocated slot. The
-[overlap test](tests/dut/register_strobes.svh) checks acceptance and ordering
+[overlap test](tests/dut/registers/register_strobes.svh) checks acceptance and ordering
 at the bus pins. The cell revision is in the [Veryl lockfile](../../rtl/Veryl.lock).
 
 ### EXOKAY and malformed atomic returns
@@ -234,7 +234,7 @@ eight-channel run saw three entries and zero sampled edges. The two-channel
 run saw zero of each. Both copies completed with the checked data and Fence.
 The review covers the two-channel empty arm only. The nonempty `Read` arm with
 its downstream stalled has a separate frontdoor test.
-[SG stall scenario](tests/dut/scatter_gather.svh)
+[SG stall scenario](tests/dut/copy/scatter_gather.svh)
 
 The baseline is the [live-reset and address-decoding regression](results.md#live-reset-response-ownership-and-address-decoding). The two-channel merge contains 175 positive runs and the eight-channel merge contains 286. Both reached the goals of all seven declared functional coverage groups. The eight-channel analysis below uses URG **instance** counts. A hit on one channel can fill a module-definition bin while leaving its peers untested.
 
@@ -274,7 +274,7 @@ The [FSM analysis](fsm-holes.md#reset-during-live-traffic) accounts for all 833 
 
 1. Reset clears both cursors. The event producer has one writer. It advances on the final successful write response. A software consumer update can advance by at most the current occupancy. Until the first publication that occupancy is zero, including on a one-entry ring. [Ring registers](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)
 2. Every transition into `PrepareEvent` sets the channel's stopped bit. Arbitration excludes stopped channels. The owner can finish publishing this error, but consuming it or toggling enable cannot admit a second command. Reset clears both the stop and the ring. A one-entry ring **can** be full after publication. An architecturally submitted second stopping command cannot encounter that occupancy in the same reset interval. [Engine](../../rtl/src/dma/execution/engine.veryl)
-3. Enabling the channel latches `configured` until reset. Writes changing the event base or capacity are rejected even after disabling the channel. Invalid initial geometry is reachable because enable checks the command ring. Once event preparation accepts valid geometry, each masked slot's exclusive end is bounded by the validated ring end. Software cannot invalidate that geometry between the event fragments. [Channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl), [MMIO checks](tests/dut/ring.svh)
+3. Enabling the channel latches `configured` until reset. Writes changing the event base or capacity are rejected even after disabling the channel. Invalid initial geometry is reachable because enable checks the command ring. Once event preparation accepts valid geometry, each masked slot's exclusive end is bounded by the validated ring end. Software cannot invalidate that geometry between the event fragments. [Channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl), [MMIO checks](tests/dut/channel/ring.svh)
 4. A low `event_ready` also covers blocked or cleared registers. Channel reset takes priority over preparation and publication. Global reset closes every owner and prevents regrant until all owners clear. A protocol-error receipt inhibits issue and releases the grant before the registered device fatal blocks the ring. If a write is already outstanding, its receipt still discharges reset debt. Disabling an otherwise healthy channel can stall issue without changing ring capacity. [Global control](../../rtl/src/dma/control/control.veryl), [event priority scenarios](results.md#event-write-ordering-and-recovery)
 
 These arguments cover legal software updates and the implemented bus failure paths. They assume the endpoint returns each accepted burst to its retained owner and row. An internal custody violation has its own device-fatal path. Evidence about legal occupancy alone cannot justify excluding every false-readiness bin under arbitrary internal corruption. Keep the integrated bins in the report.
@@ -295,9 +295,9 @@ For **each** case the checker required that fatal reason, zero event producer, a
 
 ### Regression follow-up
 
-- The [event geometry scenario](tests/dut/fatal.svh) now checks five independently programmed configurations on every channel: zero capacity, a non-power-of-two capacity, the capacity high bit, a misaligned base and an overflowing end. The software allocation keeps its real address and size throughout. Each trial checks MMIO readback, the fatal reason, the untouched backing and the absence of an event or successor Fence.
-- The [fault scenarios](tests/dut/fault.svh) repair the injected fault before writing `RESUME.request=0`. The channel must remain parked with the Fence untouched. Writing one must then allow the original task to complete. Repairing first ensures an erroneous resume cannot hide behind another fault.
-- The [AXI-Lite contention scenario](tests/dut/register_strobes.svh) gives the host VIP two outstanding transfers. It waits for the write address and write data to handshake independently before issuing the read. It observes the AR handshake and checks that the earlier write response is still pending one register clock later. It then checks both register values and completes a Copy/Fence. The original VIP limit of one prevented this overlap. The baseline eight-channel AR slice covered 4/5 branches. All three focused profiles covered 5/5.
+- The [event geometry scenario](tests/dut/recovery/fatal.svh) now checks five independently programmed configurations on every channel: zero capacity, a non-power-of-two capacity, the capacity high bit, a misaligned base and an overflowing end. The software allocation keeps its real address and size throughout. Each trial checks MMIO readback, the fatal reason, the untouched backing and the absence of an event or successor Fence.
+- The [fault scenarios](tests/dut/recovery/fault.svh) repair the injected fault before writing `RESUME.request=0`. The channel must remain parked with the Fence untouched. Writing one must then allow the original task to complete. Repairing first ensures an erroneous resume cannot hide behind another fault.
+- The [AXI-Lite contention scenario](tests/dut/registers/register_strobes.svh) gives the host VIP two outstanding transfers. It waits for the write address and write data to handshake independently before issuing the read. It observes the AR handshake and checks that the earlier write response is still pending one register clock later. It then checks both register values and completes a Copy/Fence. The original VIP limit of one prevented this overlap. The baseline eight-channel AR slice covered 4/5 branches. All three focused profiles covered 5/5.
 
 The focused suite ran six scenarios at seeds 19 and 41 on two and eight channels with 32-bit registers and on three channels with 64-bit registers. Each of the three builds has its own coverage database. The earlier whole-regression totals above retain their original source identities.
 
@@ -305,7 +305,7 @@ The focused suite ran six scenarios at seeds 19 and 41 on two and eight channels
 
 The eight-channel replay initially lost both directions of channel 2 Fetch address bit 4. In the previous geometry test at seed 41, the Fetch issued reads at page offsets `0xf98`, `0xfd8`, `0xff8` and then `0x000` on the next page. Keeping a correctly sized backing allocation during the new geometry test moved the first fetch to offset `0xf80`. The new trace still crossed the page but kept bit 4 low. The loss was confined to this internal Fetch output; the external memory address bus retained its coverage.
 
-The [command geometry scenario](tests/dut/registers.svh) allocates each channel's command ring and follows MMIO geometry rejection with a checked Copy/Fence. With eight channels, seed 45 issued channel 2 descriptor reads at page offsets `0xfb8`, `0xff8`, then `0x000`, `0x018` and `0x058` on the next page. Both toggle directions were recorded on the same executable. The full stress range was seeds 1 through 64, including the two seeds already in the regression.
+The [command geometry scenario](tests/dut/registers/model.svh) allocates each channel's command ring and follows MMIO geometry rejection with a checked Copy/Fence. With eight channels, seed 45 issued channel 2 descriptor reads at page offsets `0xfb8`, `0xff8`, then `0x000`, `0x018` and `0x058` on the next page. Both toggle directions were recorded on the same executable. The full stress range was seeds 1 through 64, including the two seeds already in the regression.
 
 ## Disposition for structural holes
 
@@ -313,8 +313,8 @@ The [command geometry scenario](tests/dut/registers.svh) allocates each channel'
 | --- | --- |
 | Eligible for a configuration-specific waiver | The opposite-direction cursor assignments are constant branches in each ring instance. Both directions run in their respective owners. The unused clear paths are tied low at the FIFO and mailbox integrations. The fixed external attributes and ID encodings below can likewise be reviewed by signal, bit, direction and profile. These facts concern the instantiated hardware; the shared cell retains its other uses. |
 | Credit a direct component or configuration test | Credit the split Atomic64 return in the 32-bit memory profile and the two same-cycle burst-row reuse arcs in the [directed window test](../../rtl/src/tests/execution/window_reallocation.veryl). Keep each witness attached to the configuration and interface that can generate it. Invalid elaboration checks belong in negative configuration tests, separately from successful traffic. |
-| Verify the invariant at its boundary | For command Fetch, let `i = cursor & (capacity - 1)`. Given accepted geometry, `i + 1 <= capacity`, so the exclusive entry end is at most the exclusive ring end already checked at enable. The [MMIO rejection test](tests/dut/registers.svh) exercises invalid geometry. The [bound assertion](tb/dut.sv) checks every reservation for address overflow; a separate cover property witnesses that each channel actually reserved. In the eight-channel focused suite these had **292 real successes, 292 witness matches and zero failures** across all eight channels. This is a simulation check of the invariant, not exhaustive formal proof. |
-| Unreachable with the current opcode set | An unknown opcode (e.g. `0xff`) fails [encoding validation](../../rtl/src/dma/execution/descriptor.veryl) and raises channel fatal `CommandRead`. A correctly encoded Timestamp with no timer raises an `Unsupported` event in the word-operation branch. Both have [frontdoor tests](tests/dut/descriptor.svh). The later [`opcode != COPY` fallback](../../rtl/src/dma/execution/engine.veryl) follows handlers for the eight other accepted opcodes. Only Copy can reach that comparison today. A future opcode accepted by the validator but omitted from dispatch could reach the fallback. |
+| Verify the invariant at its boundary | For command Fetch, let `i = cursor & (capacity - 1)`. Given accepted geometry, `i + 1 <= capacity`, so the exclusive entry end is at most the exclusive ring end already checked at enable. The [MMIO rejection test](tests/dut/registers/model.svh) exercises invalid geometry. The [bound assertion](tb/dut.sv) checks every reservation for address overflow; a separate cover property witnesses that each channel actually reserved. In the eight-channel focused suite these had **292 real successes, 292 witness matches and zero failures** across all eight channels. This is a simulation check of the invariant, not exhaustive formal proof. |
+| Unreachable with the current opcode set | An unknown opcode (e.g. `0xff`) fails [encoding validation](../../rtl/src/dma/execution/descriptor.veryl) and raises channel fatal `CommandRead`. A correctly encoded Timestamp with no timer raises an `Unsupported` event in the word-operation branch. Both have [frontdoor tests](tests/dut/commands/descriptor.svh). The later [`opcode != COPY` fallback](../../rtl/src/dma/execution/engine.veryl) follows handlers for the eight other accepted opcodes. Only Copy can reach that comparison today. A future opcode accepted by the validator but omitted from dispatch could reach the fallback. |
 | Credit the observation at its actual boundary | The register-owner test checks read-only producer, consumer credits and clear. At the engine port, a full ring produces EventFull and zero capacity produces EventConfiguration, at preparation and again with the offer stalled. Each case checks that releasing bus ready issues no write or publication. These inputs exercise the defensive hardware action separately from MMIO reachability. The model also tests internally preloaded full and corrupt rings. [Ring unit test](../../rtl/src/tests/registers/ring_registers.veryl), [engine test](../../rtl/src/tests/execution/event_publication.veryl), [model test](../../model/modeling/crates/dma/src/stages/tests.rs) |
 | Classify the remaining endpoint and walker branches | The SG walker handles all eight encodings of its three-bit phase. The eight-channel profile uses all eight encodings of the three-bit return channel. The ordinary read endpoint can saturate its beat counter if a slave withholds RLAST beyond the issued length. The [endpoint regression](../../rtl/src/tests/memory/errors.veryl) drives excess beats and requires a protocol error attributed to the original owner. |
 | Recheck row transitions on an ownership change | The [FSM review](fsm-holes.md#burst-rows) explains the eleven integration-unreachable arcs per row and exercises the two same-edge reuse arcs at the component boundary. The point table binds each disposition to its row and transition. |
@@ -329,7 +329,7 @@ In the original eight-channel baseline the scoped discard assertion fired on
 channels 0 and 7. The UVM maintenance scenario parked those two owners to check
 the combined failure bitmap. A subsequent scenario exercised Abort on each
 physical owner. All eight discard assertions now have nonvacuous hits.
-[Maintenance scenarios](tests/dut/maintenance.svh), [qualification results](results.md#whole-dma-regression-and-reviewed-holes)
+[Maintenance scenarios](tests/dut/context/maintenance.svh), [qualification results](results.md#whole-dma-regression-and-reviewed-holes)
 
 A separate native test parks all eight owners with **the same context
 selector** and then sends one-hot Abort requests. At each completion it checks

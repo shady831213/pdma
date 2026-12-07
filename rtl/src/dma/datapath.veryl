@@ -97,7 +97,7 @@ pub module DmaDatapath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 =
         if_reset {
             cursor = 0;
         } else if issue {
-            cursor = if (source as u32) + 1 == CHANNEL_COUNT ? 0 : source + 1;
+            cursor = common_cell::IndexMath::next(source as u32, CHANNEL_COUNT) as M::Channel;
         }
     }
 }

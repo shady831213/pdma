@@ -44,8 +44,8 @@ identifies the current owners.
 
 | Candidate | Public boundary | Evidence and qualification before extraction |
 | --- | --- | --- |
-| [AxiOutstanding](../../rtl/src/dma/memory/axi/outstanding.veryl) | A pool of rows shared among opaque keys. Issue allocates a free row. A lookup returns the oldest live row for its key. Retiring it leaves the order of all other keys intact. The AXI lanes own tags, payloads, beats and terminal-response decisions. | Both lanes already instantiate it. An isolated scoreboard using a FIFO per key passed 5,000 randomized cycles at each depth 1, 3 and 8, plus directed full and drain cases. Selecting the newest row instead failed at depth 3. Move the behavioral checks with the primitive and compare mapped slack, area and zero-delay throughput on both DMA profiles before adopting a new pin. |
-| Bounded index increment | A pure function on the existing `BoundedIndex<N>` package. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/channel/fetch.veryl) and the [Copy window](../../rtl/src/dma/execution/copy/window.veryl) implement this identically. The [channel grant cursor](../../rtl/src/dma/datapath.veryl) wraps at the configured channel count even when carried in a wider transport type. Test N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
+| `KeyedSlotPool` ([read](../../rtl/src/dma/memory/axi/read.veryl) and [write](../../rtl/src/dma/memory/axi/write.veryl) instances) | A pool of rows shared among opaque keys. Issue allocates a free row. A lookup returns the oldest live row for its key. Retiring it leaves the order of all other keys intact. The AXI lanes own tags, payloads, beats and terminal-response decisions. | Both lanes instantiate it. The library test checks each allocation against free capacity and each lookup against insertion timestamps. It exercises depths 1, 3 and 8 over 5,000 random cycles plus directed fill, retirement, reset and drain. Substituting newest for oldest fails the ordering check. |
+| Bounded index increment | The pure `IndexMath::next(index, entries)` function takes the configured count as an operand. Veryl can pass an instance parameter directly here. Specializing a package on that module parameter produced a cyclic type dependency. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/channel/fetch.veryl) and the [Copy window](../../rtl/src/dma/execution/copy/window.veryl) use the same function. The [channel grant cursor](../../rtl/src/dma/datapath.veryl) wraps at the configured channel count even when carried in a wider transport type. The execution grant cursor also advances on a valid grant. The library test checks every valid input at N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
 
 For the row pool, callers issue only when `available` and retire only when
 `found`. Both decisions observe pre-edge occupancy. A freed row becomes
@@ -54,6 +54,15 @@ occur together for equal or different keys. The allocation result matters
 only on admission; callers can use any free row. The existing shared
 `AgeOrder` cell tracks relative age among caller-owned entries. The row pool
 also owns allocation, occupancy and per-key ordering, which its consumers need.
+
+The local integration candidate uses the same 2- and 8-channel dual-atomic
+profiles as the accepted design. Both passed the long linear Copy at 2,048
+read and write beats in 2,048 cycles per direction and 2,113 cycles from
+descriptor to Fence. The two-span SG case retained its 157-cycle boundary
+gap. Reordered-return tests observed two partially returned read IDs and a
+later B completing before an earlier B. The odd-size profile used three
+channels, three prefetch entries and three Copy slots. It passed multichannel
+Copy, fetch pressure and SG recovery.
 
 Keep the complete AXI endpoint, Copy burst window, context maintenance and
 IRQ/reset decisions in PDMA. For example, [register leaf access](../../rtl/src/dma/control/registers/access.veryl)

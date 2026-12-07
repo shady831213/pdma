@@ -385,7 +385,7 @@
   },
   "write-fifo-credit": {
     "reason": "A write reserves one outstanding row and enqueues that same row into both FIFOs. The address FIFO releases it on AW, and the data FIFO on WLAST. The tracker retires a matched B only after both have completed. Both FIFOs have tracker depth, so either full FIFO accounts for every outstanding credit: available must be false. The endpoint test fills the capacity once with AW blocked and once with W blocked, checks that the independent side advances fully and checks every returned slot after B.",
-    "evidence": "rtl/src/dma/memory/axi/write.veryl; rtl/src/dma/memory/axi/outstanding.veryl; rtl/src/tests/memory/capacity.veryl"
+    "evidence": "rtl/src/dma/memory/axi/write.veryl; rtl/src/tests/memory/capacity.veryl"
   },
   "write-id": {
     "reason": "AWID is the channel number followed by a constant execution bit of one.",

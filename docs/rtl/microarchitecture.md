@@ -78,7 +78,7 @@ DmaConfigured                               由静态 profile 生成，无状态
 [channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl)、
 [ring owner](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)、[共享引擎][engine]、
 [burst window][window]、[内存端点][endpoint]、
-[每 channel 预取](../../rtl/src/dma/channel/fetch.veryl)和 [AXI 在途顺序跟踪](../../rtl/src/dma/memory/axi/outstanding.veryl)。
+[每 channel 预取](../../rtl/src/dma/channel/fetch.veryl)和 [AXI 读通道](../../rtl/src/dma/memory/axi/read.veryl)、[写通道](../../rtl/src/dma/memory/axi/write.veryl)各自实例化的 `common_cell::KeyedSlotPool`。
 
 协议与公共声明入口：
 [RegisterBus/RegisterPort][register-protocol]、[RegisterState][register-state]、

@@ -150,17 +150,17 @@ module DmaAxiWrite::<
             }
         },
     );
-    inst order: AxiOutstanding #(
-        DEPTH  : OUTSTANDING ,
-        ID_BITS: B::ID_LENGTH,
+    inst order: common_cell::KeyedSlotPool #(
+        DEPTH   : OUTSTANDING ,
+        KEY_BITS: B::ID_LENGTH,
     ) (
         clk                                                    ,
         rst_n                                                  ,
         issue     : accept                                     ,
-        issue_id  : {port.request.tag.channel, 1'b1} as B::id_t,
+        issue_key : {port.request.tag.channel, 1'b1} as B::id_t,
         available                                              ,
         allocation                                             ,
-        reply_id  : axi.bid                                    ,
+        lookup_key: axi.bid                                    ,
         found                                                  ,
         oldest                                                 ,
         retire    : response_complete && found,

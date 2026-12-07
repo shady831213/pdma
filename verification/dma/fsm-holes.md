@@ -129,7 +129,7 @@ carry over to the current integration. This is a source-level reachability
 argument. The raw integrated denominator retains both arcs for every row.
 See the [window and row arbitration](../../rtl/src/dma/execution/copy/window.veryl),
 [execution grant](../../rtl/src/dma/execution/engine.veryl) and
-[per-ID response tracker](../../rtl/src/dma/memory/axi/outstanding.veryl).
+[`KeyedSlotPool` instance in the write lane](../../rtl/src/dma/memory/axi/write.veryl).
 
 ## Context maintenance
 

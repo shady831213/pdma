@@ -61,17 +61,17 @@ module DmaAxiRead::<
     assign axi.arregion = 0;
     assign axi.rready   = atomic_r || (found && !axi.rlast) || receipt_ready;
     let issue: logic = axi.arvalid && axi.arready;
-    inst order: AxiOutstanding #(
-        DEPTH  : OUTSTANDING ,
-        ID_BITS: B::ID_LENGTH,
+    inst order: common_cell::KeyedSlotPool #(
+        DEPTH   : OUTSTANDING ,
+        KEY_BITS: B::ID_LENGTH,
     ) (
         clk                          ,
         rst_n                        ,
         issue                        ,
-        issue_id  : axi.arid         ,
+        issue_key : axi.arid         ,
         available                    ,
         allocation                   ,
-        reply_id  : axi.rid          ,
+        lookup_key: axi.rid          ,
         found                        ,
         oldest                       ,
         retire    : terminal && found,

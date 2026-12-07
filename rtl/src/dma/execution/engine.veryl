@@ -510,7 +510,7 @@ pub module DmaExecutionEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS
             }
             if !locked && (|choice) {
                 owner  = chosen;
-                cursor = if (chosen as u32) + 1 >= CHANNEL_COUNT ? 0 : chosen + 1;
+                cursor = common_cell::IndexMath::next(chosen as u32, CHANNEL_COUNT) as M::Channel;
                 locked = 1;
             } else if locked {
                 locked = !release_owner;

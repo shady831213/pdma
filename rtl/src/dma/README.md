@@ -46,11 +46,11 @@ memory/
   crossing.veryl                   DmaMemoryCrossing: request and receipt CDC queues
   axi/{endpoint,read,write}.veryl  DmaAxiMaster: DMA AXI lanes and response classification
   axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
-  axi/outstanding.veryl            Global rows linked in issue order per ID
 ```
 
 `DmaCore` connects the `common_cell` register frontend, control, engine, memory crossing
-and memory endpoint. `DmaChannels` carries control/engine wires.
+and memory endpoint. Each AXI lane uses a `common_cell::KeyedSlotPool` to
+retire its physical rows in issue order per ID. `DmaChannels` carries control/engine wires.
 Each channel's registers remain in `control.csr.owners.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
 belong to the execution engine. One shared RAM is banked across channels; there

@@ -64,6 +64,22 @@ later B completing before an earlier B. The odd-size profile used three
 channels, three prefetch entries and three Copy slots. It passed multichannel
 Copy, fetch pressure and SG recovery.
 
+The pre-extraction RTL and local candidate were mapped with the same hierarchy,
+clock constraints, library selection, RAM model and synthesis settings. Both
+met 1 GHz on core and bus and 500 MHz on registers with zero violating setup
+endpoints. The mapped databases passed the RAM boundary audit.
+
+| Channels | Logic area before | Logic area after | Area change | Vectorless power before / after (mW) |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 43,316.896 | 42,018.951 | -3.00% | 81.606 / 77.719 |
+| 8 | 97,714.852 | 98,397.499 | +0.70% | 161.003 / 158.850 |
+
+In the eight-channel map, datapath area increased by 729.723 library units
+and AXI endpoint area decreased by 88.584. These are whole-design mapping
+results with hierarchy optimization enabled. The estimates exclude physical
+SRAM area and power. Both candidate profiles passed source-bound CDC/RDC
+reviews with zero unresolved findings.
+
 Keep the complete AXI endpoint, Copy burst window, context maintenance and
 IRQ/reset decisions in PDMA. For example, [register leaf access](../../rtl/src/dma/control/registers/access.veryl)
 accepts an aligned zero-strobe write even to a read-only leaf and rejects

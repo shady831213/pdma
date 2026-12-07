@@ -4,13 +4,13 @@
 module WindowCancelTest {
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var start: logic;
     var cancel: logic;
     var clear: logic;
     var done: logic;
     var drained: logic;
-    var slot: CopyMemory::Tag;
+    var slot: DmaMemory::Tag;
     inst dut: CopyWindow (
         clk, rst_n: rst, selected: 0, selected_valid: 1, start, cancel, clear, resume: 0,
         source: 64'h1000, destination: 64'h2000, length: 64, source_context: 0, destination_context: 0,

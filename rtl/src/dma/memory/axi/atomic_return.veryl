@@ -5,7 +5,7 @@ module AtomicWordReturn::<B: $std::axi4_prototype, BURST_BEATS: u32, SLOTS: u32>
     clk: input clock,
     rst_n: input reset_async_low,
     reserve: input logic,
-    tag: input CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Tag,
+    tag: input DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Tag,
     address: input u64,
     word64: input logic,
     vacant: output logic,
@@ -18,13 +18,13 @@ module AtomicWordReturn::<B: $std::axi4_prototype, BURST_BEATS: u32, SLOTS: u32>
     r_user: input B::ruser_t,
     take_r: output logic,
     b_valid: input logic,
-    b_receipt: input CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
+    b_receipt: input DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
     take_b: output logic,
     returned: output logic,
     accepted: input logic,
-    receipt: output CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
+    receipt: output DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::Receipt,
 ) {
-    alias package M = CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     var owner: M::Tag;
     var lane: logic<M::DATA_SIZE>;
     var live: logic;

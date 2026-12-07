@@ -1,11 +1,11 @@
 #[test(abort_releases_only_the_scoped_parked_owner)]
 module ParkedAbortScopeTest {
-    const COUNT   : u32 = CopyMemory::MAX_CHANNELS;
+    const COUNT   : u32 = DmaMemory::MAX_CHANNELS;
     const SELECTOR: u32 = 9;
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
     inst channels: DmaChannels #( CHANNEL_COUNT: COUNT );
-    inst memory  : CopyMemoryPort;
+    inst memory  : DmaMemoryPort;
     var heads  : CommandState::Entry        [COUNT];
     var rings  : RegisterState::Ring        [COUNT];
     var valid  : logic              <COUNT>        ;
@@ -23,7 +23,7 @@ module ParkedAbortScopeTest {
     assign channels.reset_all      = 0;
     assign channels.event_geometry = '1;
     assign channels.event_ready    = '1;
-    inst engine: CopyEngine #(
+    inst engine: DmaExecutionEngine #(
         CHANNEL_COUNT: COUNT,
     ) (
         clk                     ,

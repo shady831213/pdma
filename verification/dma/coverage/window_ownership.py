@@ -6,7 +6,7 @@ from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
-ENGINE = 'dma.commands.execution.'
+ENGINE = 'dma.datapath.execution.'
 WINDOW = ENGINE + 'copy.'
 
 

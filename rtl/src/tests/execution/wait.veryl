@@ -3,7 +3,7 @@ module WaitOrderTest {
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
     inst channels: DmaChannels #(CHANNEL_COUNT: 2);
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var heads: CommandState::Entry [2];
     var valid: logic<2>;
     let enabled: RegisterState::ChannelConfig = RegisterState::ChannelConfig'{
@@ -19,7 +19,7 @@ module WaitOrderTest {
     assign channels.fatal_in = 0;
     assign channels.event_geometry = '1;
     assign channels.event_ready = '1;
-    inst engine: CopyEngine #(CHANNEL_COUNT: 2) (
+    inst engine: DmaExecutionEngine #(CHANNEL_COUNT: 2) (
         clk, rst_n: rst, heads, head_valid: valid, fetching: 0, channels, memory,
     );
     initial {

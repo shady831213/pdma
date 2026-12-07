@@ -99,7 +99,7 @@
   },
   "configuration": {
     "reason": "These initialization failures require a parameter mismatch. The elaborated register widths match, the FIFO depth is valid and the endpoint ID width covers both clients of every channel.",
-    "evidence": "rtl/src/dma/copy.veryl; rtl/Veryl.lock"
+    "evidence": "rtl/src/dma/core.veryl; rtl/Veryl.lock"
   },
   "consumed-core-receipt": {
     "reason": "In this else-if the previous empty && !empty_next arm already failed. Therefore !empty_next implies a nonempty FIFO here. The AsyncQueue presents !empty as d_valid and id_pop is d_valid && d_ready. A missing pop would be a stalled core receipt. The bound ownership assertion requires every presented receipt to be accepted, including late returns during reset, with real successful matches.",
@@ -177,7 +177,7 @@
   },
   "fetch-read-only": {
     "reason": "Slot zero is reserved for Fetch and its request has write tied low. Every engine operand and control write uses a distinct slot.",
-    "evidence": "rtl/src/dma/channel/path.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/execution/engine.veryl"
   },
   "fifo-ram-enable": {
     "reason": "Both FIFO instances tie RAM port A enable high. A write with port A disabled cannot occur.",
@@ -193,11 +193,11 @@
   },
   "global-reset-scope": {
     "reason": "reset_all is a term of global_blocked. During the remaining global busy interval every channel is either closing, or has cleared its registers and therefore its enable. The register bank rejects changes to enable until global busy retires. The two reported term combinations exclude both possibilities.",
-    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/channel/path.veryl; rtl/src/dma/control/registers/bank/channel/channel.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/datapath.veryl; rtl/src/dma/control/registers/bank/channel/channel.veryl; rtl/src/dma/execution/engine.veryl"
   },
   "head-on-grant": {
     "reason": "An idle execution grant retains a valid Fetch head. The selected head is consumed only on acceptance; an idle terminal command releases the grant, and a nonterminal acceptance leaves Idle. The reset/step proof retains both owners and checks the head implication per channel.",
-    "evidence": "verification/dma/coverage/admission.py; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; rtl/src/dma/channel/path.veryl"
+    "evidence": "verification/dma/coverage/admission.py; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; rtl/src/dma/datapath.veryl"
   },
   "linear-copy-span": {
     "reason": "Both snapshot inductions retain the actual SG cursors, command descriptor, parked descriptors, grants and reset ownership. A selected, nonclosing Copy phase with segmented clear has span_last set. The proof equates the decoded cursor arithmetic to the emitted last port for each selected owner, and separately admits both a linear Copy and an intermediate SG span. Therefore a linear Copy cannot select an intermediate SG span at retirement.",
@@ -354,7 +354,7 @@
   },
   "tagged-return": {
     "reason": "Only the client which issued the request supplies channel and slot. Fetch selects a physical channel, execution uses its registered owner, and the endpoint retains that tag until RLAST/B. Orphan responses export a zero tag. A valid return outside the channel range would violate the sampled receipt-owner assertion. Payload when RETURNED is low carries no transaction.",
-    "evidence": "rtl/src/dma/channel/path.veryl; rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tb/dut.sv",
+    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tb/dut.sv",
     "witnesses": [
       "unnamed$$_1"
     ]

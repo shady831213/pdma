@@ -176,7 +176,7 @@ if '-metric' in args and args[args.index('-metric')+1]=='group':
 if '-hier' in args:
     result=Path(args[args.index('-report')+1])
     result.mkdir()
-    instances=['cfg','memory'] if result.name=='bus-ports' else ['dma','frontend','control','commands','transport','endpoint']
+    instances=['cfg','memory'] if result.name=='bus-ports' else ['dma','frontend','control','datapath','transport','endpoint']
     if os.getenv('FIXTURE_MISSING_CONTROL') and result.name=='rtl':
         instances.remove('control')
     root_count=2 if result.name=='bus-ports' else 1

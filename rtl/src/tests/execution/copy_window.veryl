@@ -2,7 +2,7 @@
 module CopyWindowTest {
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var start         : logic                      ;
     var cancel        : logic                      ;
     var clear         : logic                      ;
@@ -14,8 +14,8 @@ module CopyWindowTest {
     var error_prefix  : logic              <64> [1];
     var error_ready   : logic                      ;
     var protocol_error: logic                      ;
-    var reads         : CopyMemory::Request     [3];
-    var writes        : CopyMemory::Request     [3];
+    var reads         : DmaMemory::Request     [3];
+    var writes        : DmaMemory::Request     [3];
     inst dut: CopyWindow (
         selected           : 0       ,
         selected_valid     : 1       ,
@@ -192,7 +192,7 @@ module CopyWindowTest {
 module CopyWindowForwardTest {
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var start         : logic        ;
     var cancel        : logic        ;
     var clear         : logic        ;
@@ -280,7 +280,7 @@ module CopyWindowForwardTest {
 module CopyWindowReuseTest {
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var start         : logic        ;
     var cancel        : logic        ;
     var clear         : logic        ;

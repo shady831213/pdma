@@ -1,4 +1,4 @@
-module CopyWriteEndpoint::<
+module DmaAxiWrite::<
     B          : $std::axi4_prototype = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>,
     BURST_BEATS: u32                  = 8                  ,
     SLOTS      : u32                  = 8                  ,
@@ -10,10 +10,10 @@ module CopyWriteEndpoint::<
     rst_n: input   reset_async_low                                                 ,
     word64: input logic = 0,
     awatop: output logic<6>,
-    port : modport CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
+    port : modport DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
     axi  : modport $std::axi4_if::<B>::write_master                                ,
 ) {
-    alias package M = CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     struct WritePayload {
         data  : logic<M::BURST_BITS> ,
         lane  : logic<M::DATA_SIZE>  ,

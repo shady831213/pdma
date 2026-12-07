@@ -16,7 +16,8 @@ for the actual instance tree, arbitration owners, state machines and pipeline cu
 Directory nesting does not add Veryl namespaces, wrappers, registers or latency.
 
 ```text
-copy.veryl                         DmaCopy: static composition, no private controller
+core.veryl                         DmaCore: static composition, no private controller
+datapath.veryl                     DmaDatapath: channel fetchers, shared engine and memory issue arbitration
 layout.veryl                       Generated contract constants
 control/
   control.veryl                    DmaControl: registers, IRQ delivery, reset collection
@@ -31,9 +32,8 @@ control/
       channel/ring.veryl           RingRegisters: command/event ring state
 channel/
   fetch.veryl                      ChannelFetch: private descriptor reservations, ordered assembly and outstanding fetches
-  path.veryl                       DmaCommandPath: channel fetchers feeding one engine
 execution/
-  engine.veryl                     CopyEngine: shared arbitration/command execution
+  engine.veryl                     DmaExecutionEngine: shared arbitration/command execution
   command.veryl                    Accepted command context and phases
   descriptor.veryl                 Command encoding validation and context reference checks
   atomic.veryl                     Atomic operation and operand translation
@@ -44,12 +44,12 @@ execution/
 memory/
   interface.veryl                  Typed memory requests/receipts
   crossing.veryl                   DmaMemoryCrossing: request and receipt CDC queues
-  axi/{endpoint,read,write}.veryl  CopyMemoryEndpoint: DMA AXI lanes and response classification
+  axi/{endpoint,read,write}.veryl  DmaAxiMaster: DMA AXI lanes and response classification
   axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
   axi/outstanding.veryl            Global rows linked in issue order per ID
 ```
 
-`DmaCopy` connects the `common_cell` register frontend, control, engine, memory crossing
+`DmaCore` connects the `common_cell` register frontend, control, engine, memory crossing
 and memory endpoint. `DmaChannels` carries control/engine wires.
 Each channel's registers remain in `control.csr.owners.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
@@ -71,7 +71,7 @@ constraints use this actual instance tree.
 ## Implemented register path
 
 `DmaRegisterInterface` connects `common_cell::DuplexMailbox` to `DmaRegisterBank`.
-`DmaCopy` places the AXI4-Lite frontend upstream of the mailbox. The frontend pairs independent AW/W and retains B/R responses;
+`DmaCore` places the AXI4-Lite frontend upstream of the mailbox. The frontend pairs independent AW/W and retains B/R responses;
 the CDC uses the standard library's acknowledged mailboxes. The bank routes
 accesses to `ChannelRegisters`, which composes two `RingRegisters`. Each ring
 owns its configuration and cursors; the bank has no shadow channel storage.
@@ -121,13 +121,13 @@ the top level and drives the separate gated device-fatal IRQ.
   priority over a simultaneous ACK.
 
 The register interface's reg/core cold resets must assert together and release
-synchronously to their respective clocks. `DmaCopy` includes the bus reset in the
+synchronously to their respective clocks. `DmaCore` includes the bus reset in the
 same assertion group. Reset synchronization belongs to the enclosing reset
 tree. A released source may buffer before its peer starts. Independently resetting one live domain
 is unsupported. Software channel/DMA reset must leave the transport running.
 The memory endpoint has independent read/write lanes and ordered return tracking.
 
-`DmaCopy` supplies one shared memory endpoint and one engine across 1..8 channels.
+`DmaCore` supplies one shared memory endpoint and one engine across 1..8 channels.
 The engine executes linear/SG Copy, Write, Fill, Wait, Timestamp, Fence32/64 and
 Trap. AXI5 profiles can enable Atomic and Semaphore at each supported operand
 width. See the [configuration](../../../docs/rtl/configuration.md). Software reset

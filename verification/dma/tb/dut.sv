@@ -47,8 +47,8 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
     pdma_pipeline_timing #(.CHANNELS(`PDMA_CHANNEL_COUNT),.SLOTS(`PDMA_COPY_SLOTS)) timing_probe(
         .core_clk(control.core_clk),.core_rst_n(control.core_rst_n),
         .bus_clk(control.bus_clk),.bus_rst_n(control.bus_rst_n),
-        .grant(!integration.dma.commands.execution.locked && |integration.dma.commands.execution.choice),.chosen(integration.dma.commands.execution.chosen),
-        .copy_start(integration.dma.commands.execution.copy_start),
+        .grant(!integration.dma.datapath.execution.locked && |integration.dma.datapath.execution.choice),.chosen(integration.dma.datapath.execution.chosen),
+        .copy_start(integration.dma.datapath.execution.copy_start),
         .issued(integration.dma.requests.valid && integration.dma.requests.ready),
         .issue_channel(integration.dma.requests.request.tag.channel),.issue_slot(integration.dma.requests.request.tag.slot),
         .issue_write(integration.dma.requests.request.write),
@@ -61,7 +61,7 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
         .return_channel(integration.dma.transactions.receipt.tag.channel),.return_slot(integration.dma.transactions.receipt.tag.slot)
     );
     for(genvar c=0;c<`PDMA_CHANNEL_COUNT;c++) begin: channels
-        `define PDMA_FETCH integration.dma.commands.producers[c].active.fetch
+        `define PDMA_FETCH integration.dma.datapath.producers[c].active.fetch
         fetch_within_address_space: assert property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
             `PDMA_FETCH.reserve |-> !`PDMA_FETCH.end_address[64])
             else $fatal(1,"DMA_FETCH_ADDRESS_OVERFLOW channel=%0d",c);
@@ -69,7 +69,7 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
             `PDMA_FETCH.reserve);
         `undef PDMA_FETCH
         // Follow this channel's stored context even while a peer owns the engine.
-        `define PDMA_EXEC integration.dma.commands.execution
+        `define PDMA_EXEC integration.dma.datapath.execution
         pdma_vip_pkg::pdma_execution_coverage phases;
         pdma_rtl_CommandState::Phase prior_command;
         int unsigned prior_segment;
@@ -100,7 +100,7 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
             .request(integration.dma.requests.valid && integration.dma.requests.request.tag.channel==c),.ready(integration.dma.requests.ready),
             .returned(integration.dma.requests.returned && !integration.dma.requests.receipt.orphan && integration.dma.requests.receipt.tag.channel==c),.accepted(integration.dma.requests.accepted),
             .request_slot(integration.dma.requests.request.tag.slot),.receipt_slot(integration.dma.requests.receipt.tag.slot),
-            .closing(integration.dma.commands.execution.shutdown[c]),.clear(integration.dma.channels.clear[c]),
+            .closing(integration.dma.datapath.execution.shutdown[c]),.clear(integration.dma.channels.clear[c]),
             .enabled(integration.dma.channels.configuration[c].enable),.has_commands(integration.dma.channels.command[c].producer!=integration.dma.channels.command[c].consumer),
             .irq(control.irq[c]),
             .irq_source(integration.dma.channels.configuration[c].irq_enable && (
@@ -110,13 +110,13 @@ module pdma_vip_dut(svt_axi_if host_bus, svt_axi_if memory_bus, pdma_control_if 
                 (!integration.dma.channels.configuration[c].irq_mask[pdma_rtl_ChannelIrqMaskLayout::VALUE_EVENT_NON_EMPTY_LSB] &&
                     integration.dma.channels.events[c].producer!=integration.dma.channels.events[c].consumer))),
             .parked(integration.dma.channels.status[c].faulted),.resume_request(integration.dma.channels.actions[c].resume_request),
-            .discard(integration.dma.commands.execution.discard_saved[c]),
+            .discard(integration.dma.datapath.execution.discard_saved[c]),
             .scoped_abort(control.maint_valid && control.maint_ready && control.maint_abort && control.maint_channels[c]),
             .maintenance_busy(!control.maint_ready),
-            .parked_state({(integration.dma.commands.execution.locked && integration.dma.commands.execution.selected==c ?
-                integration.dma.commands.execution.descriptor : integration.dma.commands.execution.parked_descriptor[c]),
-                integration.dma.commands.execution.copy.next_source[c],integration.dma.commands.execution.copy.next_destination[c],
-                integration.dma.commands.execution.copy.remaining[c],integration.dma.commands.execution.copy.committed[c]})
+            .parked_state({(integration.dma.datapath.execution.locked && integration.dma.datapath.execution.selected==c ?
+                integration.dma.datapath.execution.descriptor : integration.dma.datapath.execution.parked_descriptor[c]),
+                integration.dma.datapath.execution.copy.next_source[c],integration.dma.datapath.execution.copy.next_destination[c],
+                integration.dma.datapath.execution.copy.remaining[c],integration.dma.datapath.execution.copy.committed[c]})
         );
     end
     assert property(@(posedge control.core_clk) disable iff(!control.core_rst_n)

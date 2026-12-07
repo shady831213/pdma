@@ -1,5 +1,34 @@
 # Scenario-level verification checkpoints
 
+The checkpoints identify the RTL and verification sources used for each
+measurement. Replay a historical checkpoint with the corresponding revision
+so that the generated hierarchy, testbench bindings and reviewed points match.
+
+## DMA core naming and hierarchy, 2026-12-07
+
+The configured top still instantiates one DMA core. Its datapath instance now
+owns the channel fetchers and shared execution engine under `dma.datapath`.
+The RAM inventory, passive probes, formal queries and coverage dispositions
+follow the renamed hierarchy. See the [current instance tree](../../docs/rtl/microarchitecture.md#12-实际实例树与源码).
+
+Compared with the December 4 dual-atomic snapshots, every emitted module,
+interface and package matched token for token after accounting for the
+declared identifier changes and ignoring whitespace and comments. The
+comparison covered 211 declarations at 2 channels and 226 at 8. Both native
+Veryl backends passed all 51 tests. The static reviews matched 37 CDC findings
+per profile and 2,386 / 4,498 RDC findings respectively, with zero unresolved.
+Synthesis preparation resolved the single physical RAM binding in each profile.
+The [December 4 acceptance](#dma-core-acceptance-2026-12-04) remains the
+reference for mapped area and timing.
+
+The 2- and 8-channel regressions passed all 269 and 428 scenario/seed
+combinations and rejected all nine checker mutations per profile. The fresh
+databases reproduced the December 4 raw code counts and assertion results.
+All 125 and 233 functional bins were hit, respectively. Each profile hit all
+80 required AXI VIP bins and passed the same four formal waiver proofs.
+Line, condition, branch, FSM and external port toggle each had zero open
+points after review.
+
 ## DMA core acceptance, 2026-12-04
 
 Source `ecf071e883ee0fe1f5ec62815ba7efdecce6c6f9`. Both profiles started with

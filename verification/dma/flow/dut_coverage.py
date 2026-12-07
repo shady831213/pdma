@@ -75,7 +75,7 @@ def main():
     metrics = args.metrics.split('+')
     rtl_metrics = [metric for metric in metrics if metric != 'assert']
     report(tool, output, 'rtl', RTL, ['-metric', '+'.join(rtl_metrics)],
-           ['dma', 'control', 'frontend', 'commands', 'transport', 'endpoint'])
+           ['dma', 'control', 'frontend', 'datapath', 'transport', 'endpoint'])
     logic = '+'.join(metric for metric in rtl_metrics if metric != 'tgl')
     generate(tool, output, 'logic-holes',
              ['-hier', 'rtl.hier', '-metric', logic, '-show', 'brief', logic])

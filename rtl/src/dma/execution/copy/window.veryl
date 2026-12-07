@@ -7,7 +7,7 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
 ) (
     clk                : input   clock                                             ,
     rst_n              : input   reset_async_low                                   ,
-    selected           : input   CopyMemory::Channel                               ,
+    selected           : input   DmaMemory::Channel                               ,
     selected_valid     : input   logic                                             ,
     start              : input   logic              <CHANNEL_COUNT>                ,
     cancel             : input   logic              <CHANNEL_COUNT>                ,
@@ -27,9 +27,9 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     error_prefix       : output  logic              <64>            [CHANNEL_COUNT],
     error_ready        : output  logic              <CHANNEL_COUNT>                ,
     protocol_error     : output  logic              <CHANNEL_COUNT>                ,
-    memory             : modport CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
+    memory             : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     function next_slot (
         slot: input logic<M::INDEX_BITS>,
     ) -> logic<M::INDEX_BITS> {

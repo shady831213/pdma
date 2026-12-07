@@ -9,13 +9,18 @@ technology/electrical budgets belong to the integrating platform.
 | `common_cell::constraints/duplex_mailbox.tcl` | Reusable instance-scoped handshake timing API; no clock creation or global exceptions |
 | `common_cell::constraints/async_queue.tcl` | Reusable FIFO data/Gray-pointer budgets and synchronizer-chain metadata |
 | `common_cell::constraints/ip.tcl` | Veryl metadata entry exporting the package's contracts; no automatic constraint or waiver application |
-| `impl/dma/profiles/copy.tcl` | Copy integration: port ownership, clocks, reset contract, provider/instance bindings, depths and maximum delays |
+| `impl/dma/profiles/core.tcl` | DMA core integration: port ownership, clocks, reset contract, provider/instance bindings, depths and maximum delays |
 | `tools/rtl-flow/implementation/constraints-common.tcl` | Standalone clock SDC and explicit provider invocation |
 | `tools/rtl-flow/implementation/genus/{timing,cdc}.tcl` | Electrical constraints and mapped timing/structure audit |
 | `tools/rtl-flow/implementation/vc/constraints.tcl` | RTL clock/reset/interface intent and structural-analysis setup |
 | `impl/dma/reviews/copy.tcl` | Reviewed findings for one exact design/configuration; not a reusable whole-IP waiver |
 | `impl/dma/reviews/copy-atomic32-{2,8}.tcl` | Reviewed findings for the corresponding AXI5 Atomic32 snapshots identified in the [verification results](../../verification/dma/results.md#optional-two-channel-axi5-atomic32-and-semaphore) |
 | `impl/dma/reviews/copy-atomic64-{2,8}.tcl` | Reviewed findings for the two- and eight-channel profiles with both atomic widths enabled, identified in the [verification results](../../verification/dma/results.md#native-axi5-atomic64-and-semaphore) |
+
+The current `DmaCore` reviews bind to the 2- and 8-channel profiles with
+both atomic widths enabled. The earlier non-atomic and Atomic32 policies
+identify snapshots with the original hierarchy. Replay historical reviews
+with the design profile and tooling from the corresponding revision.
 
 `common_cell::` paths are relative to the resolved my-veryl-cells package;
 other paths are repository-relative. Native Veryl metadata resolves

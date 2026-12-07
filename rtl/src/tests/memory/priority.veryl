@@ -3,12 +3,12 @@ module FetchArbitrationTest {
     alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
     inst clk : $tb::clock_gen #( period: 10 );
     inst rst : $tb::reset_gen ( clk );
-    inst port: CopyMemoryPort;
+    inst port: DmaMemoryPort;
     inst axi : $std::axi4_if::<B>;
     var fetch_valid: logic                   ;
     var fetch_ready: logic                   ;
-    var fetch      : CopyMemory::FetchAddress;
-    inst dut: CopyMemoryEndpoint::<B> (
+    var fetch      : DmaMemory::FetchAddress;
+    inst dut: DmaAxiMaster::<B> (
         clk             ,
         rst_n      : rst,
         port            ,

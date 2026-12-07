@@ -1,4 +1,4 @@
-// Proof boundary: the register mailbox and actual CSR payload types used by DmaCopy.
+// Proof boundary: the register mailbox and actual CSR payload types used by DmaCore.
 module PdmaMailboxProof (
     input logic s_clk, s_rst_n, d_clk, d_rst_n,
     input logic s_valid, s_response_ready, d_ready, d_response_valid,

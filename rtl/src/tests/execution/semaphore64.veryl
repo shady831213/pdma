@@ -5,7 +5,7 @@ module Semaphore64ContentionTest {
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
     inst channels: DmaChannels #(CHANNEL_COUNT: 1);
-    inst port: CopyMemoryPort;
+    inst port: DmaMemoryPort;
     var head: CommandState::Entry;
     var head_valid: logic;
     var config_value: RegisterState::ChannelConfig;
@@ -19,7 +19,7 @@ module Semaphore64ContentionTest {
     assign channels.fatal_in = channels.internal_fatal;
     assign channels.event_geometry = 1;
     assign channels.event_ready = 1;
-    inst engine: CopyEngine #(ATOMIC64: true) (clk, rst_n: rst,
+    inst engine: DmaExecutionEngine #(ATOMIC64: true) (clk, rst_n: rst,
         heads: '{head}, head_valid, fetching: 0, channels, memory: port);
 
     const INITIAL: u64 = 64'h100000000;
@@ -54,11 +54,11 @@ module Semaphore64ContentionTest {
                     clk.next();
                 }
                 $assert(port.valid && port.request.address == 64'h408 && port.request.write == update
-                    && port.request.size == 3 && port.request.length == (update as CopyMemory::LENGTH_BITS),
+                    && port.request.size == 3 && port.request.length == (update as DmaMemory::LENGTH_BITS),
                     "SEMAPHORE64_LOAD_OR_CAS");
                 port.receipt = '0;
                 port.receipt.tag = port.request.tag;
-                port.receipt.data = count as CopyMemory::BURST_BITS;
+                port.receipt.data = count as DmaMemory::BURST_BITS;
                 if update {
                     let expected: u64 = if attempt == 0 ? INITIAL : CHANGED;
                     $assert(port.request.rmw == MemoryOperation::Rmw::Compare

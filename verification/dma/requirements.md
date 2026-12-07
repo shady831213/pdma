@@ -1,6 +1,6 @@
 # DMA RTL verification obligations
 
-The DUT is `DmaCopy`, with 1..8 channels and a default AXI4-Lite 32-bit register
+The DUT is `DmaCore`, with 1..8 channels and a default AXI4-Lite 32-bit register
 port / 64-bit ordinary memory port. The testbench obtains channel count, data
 widths and resource dimensions from the same immutable integration profile as
 the DUT; see [static configuration](../../docs/rtl/configuration.md).

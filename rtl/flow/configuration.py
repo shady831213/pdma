@@ -126,7 +126,7 @@ def project(destination, values):
 pub module DmaConfigured (
     {ports}
 ) {{
-    inst dma: DmaCopy::<{r}, {b}, {values['burst_beats']}, {values['slots']}> #(
+    inst dma: DmaCore::<{r}, {b}, {values['burst_beats']}, {values['slots']}> #(
         {parameters},
     ) (
         reg_clk, reg_rst_n, core_clk, core_rst_n, bus_clk, bus_rst_n,

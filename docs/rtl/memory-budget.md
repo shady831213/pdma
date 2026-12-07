@@ -13,7 +13,7 @@ It imports no technology library, installation setting or qualification result.
 
 ## Ownership and current inventory
 
-`impl/dma/profiles/copy.tcl` owns the selected instances, provider contracts,
+`impl/dma/profiles/core.tcl` owns the selected instances, provider contracts,
 geometry and clock domains. Shared serialization, binding and audits live in
 `tools/rtl-flow/implementation`. RAM behavior and ports remain with the native
 Veryl providers; there is no replacement simulation model or generated RTL stub.

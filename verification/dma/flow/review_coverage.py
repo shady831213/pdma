@@ -19,13 +19,8 @@ from qualification import campaign, identity, proofs
 REVIEWS = Path(__file__).resolve().parents[1] / 'coverage'
 # Hardware identities cover ordered emitted sources, bindings, profile and package resources.
 HARDWARE = {
-    2: '21bfd1df8134e19c54d05bab618ef0de7c04de178a2bbf38d0381e9355b12a5a',
-    8: 'fb6f05ce4f8f5dd11e2cd86829e25132f4985b3a42e8e7ed7814f8c7ebaf0c00',
-}
-# Previously qualified binaries recorded only their original snapshot manifests.
-ARCHIVED_MANIFEST = {
-    2: 'f5d148647e3452c471b451a981e1c22894d8cf69242e55d752b066d5d30bf0e0',
-    8: '8e29911bafdd68e9c6dcdd8fbc9b55e621491a856017ee8cb4593ece53461c04',
+    2: 'd9080685eb3622e93c4e85bf890739d1528bfcbd98aad4e4041fa205e023df72',
+    8: 'e93ddb435c5694c4461ec479f945873964e76983172046f1142b9396c728edd7',
 }
 
 
@@ -39,11 +34,9 @@ def bound_inputs(report, snapshot, *, verify_logs=False):
     if HARDWARE.get(channels) != hardware:
         raise ValueError('RTL snapshot requires a new coverage review')
     records = build_digests(build)
-    if 'hardware.txt' in records:
-        binding = build / 'hardware.txt'
-        if sha256(binding.read_bytes()).hexdigest() != records['hardware.txt'] or binding.read_text().strip() != hardware:
-            raise ValueError('Coverage executable and reviewed snapshot do not match')
-    elif records.get('snapshot.sha256') != ARCHIVED_MANIFEST[channels]:
+    binding = build / 'hardware.txt'
+    if ('hardware.txt' not in records or sha256(binding.read_bytes()).hexdigest() != records['hardware.txt']
+            or binding.read_text().strip() != hardware):
         raise ValueError('Coverage executable and reviewed snapshot do not match')
     verify_testbench(build, records)
     return channels, hardware, database, build, pairs

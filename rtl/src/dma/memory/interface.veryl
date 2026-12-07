@@ -4,7 +4,7 @@
 pub package MemoryOperation {
     enum Rmw: logic<3> { Ordinary, Add, Clear, Xor, Set, Exchange, Compare }
 }
-pub package CopyMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
+pub package DmaMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
     const MAX_CHANNELS: u32                 = 8;
     const CHANNEL_BITS: u32                 = $clog2(MAX_CHANNELS);
     const CONTEXT_BITS: u32                 = 32;
@@ -50,8 +50,8 @@ pub package CopyMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 =
         protocol_error: logic            ,
     }
 }
-pub interface CopyMemoryPort::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+pub interface DmaMemoryPort::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     var valid   : logic     ;
     var ready   : logic     ;
     var request : M::Request;

@@ -2,10 +2,10 @@
 // before the head; the DUT must retain that completion until the head retires.
 #[test(completed_row_reallocated_for_copy_and_fill)]
 module WindowStoredCompletionTest {
-    alias package M = CopyMemory::<8, 8, 2>;
+    alias package M = DmaMemory::<8, 8, 2>;
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
-    inst memory: CopyMemoryPort::<8, 8, 2>;
+    inst memory: DmaMemoryPort::<8, 8, 2>;
     var start: logic;
     var fill: logic;
     var done: logic;

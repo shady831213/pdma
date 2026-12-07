@@ -3,7 +3,7 @@ module TrapExecutionTest {
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
     inst channels: DmaChannels;
-    inst memory  : CopyMemoryPort;
+    inst memory  : DmaMemoryPort;
     var head : CommandState::Entry;
     var valid: logic              ;
     assign channels.command        = '{'0};
@@ -18,7 +18,7 @@ module TrapExecutionTest {
     assign channels.fatal_in       = 0;
     assign channels.event_geometry = 1;
     assign channels.event_ready    = 1;
-    inst engine: CopyEngine (
+    inst engine: DmaExecutionEngine (
         clk                ,
         rst_n     : rst    ,
         heads     : '{head},

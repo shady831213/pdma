@@ -2,7 +2,7 @@
 module SegmentResetTest {
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
-    inst mem     : CopyMemoryPort;
+    inst mem     : DmaMemoryPort;
     inst channels: DmaChannels #( CHANNEL_COUNT: 1 );
     var action: RegisterState::ChannelActions;
     var head  : CommandState::Entry          ;
@@ -23,7 +23,7 @@ module SegmentResetTest {
     let clear    : logic = channels.clear;
     let resetting: logic = channels.status[0].resetting;
     let trap     : logic = channels.trap_executed;
-    inst dut: CopyEngine (
+    inst dut: DmaExecutionEngine (
         clk                ,
         rst_n     : rst    ,
         heads     : '{head},

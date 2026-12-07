@@ -3,7 +3,7 @@ module ChannelResetTest {
     const CHANNEL_COUNT: u32 = 3;
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var commands     : RegisterState::Ring                          [CHANNEL_COUNT];
     var configuration: RegisterState::ChannelConfig                 [CHANNEL_COUNT];
     var actions      : RegisterState::ChannelActions                [CHANNEL_COUNT];
@@ -13,7 +13,7 @@ module ChannelResetTest {
     var event_advance: logic                        <CHANNEL_COUNT>                ;
     var reset_all    : logic                                                       ;
     var fatal        : logic                                                       ;
-    var tag          : CopyMemory::Tag                                             ;
+    var tag          : DmaMemory::Tag                                             ;
     inst channels: DmaChannels #( CHANNEL_COUNT: CHANNEL_COUNT );
     assign channels.command        = commands;
     assign channels.events         = '{default: '0};
@@ -30,7 +30,7 @@ module ChannelResetTest {
     assign advance                 = channels.command_advance;
     assign event_advance           = channels.event_advance;
     assign fatal                   = channels.internal_fatal;
-    inst dut: DmaCommandPath #(
+    inst dut: DmaDatapath #(
         CHANNEL_COUNT  ,
     ) (
         clk          ,

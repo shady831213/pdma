@@ -1,6 +1,6 @@
 // Independent ordered AXI lanes. Each accepted internal request owns one receipt;
 // software reset closes the producer but never retracts accepted AW/W/AR or R/B.
-pub module CopyMemoryEndpoint::<
+pub module DmaAxiMaster::<
     B          : $std::axi4_prototype = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>,
     BURST_BEATS: u32                  = 8                  ,
     SLOTS      : u32                  = 8                  ,
@@ -15,13 +15,13 @@ pub module CopyMemoryEndpoint::<
     awatop: output logic<6>,
     fetch_valid: input   logic                                                              ,
     fetch_ready: output  logic                                                              ,
-    fetch      : input   CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
-    port       : modport CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave   ,
+    fetch      : input   DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
+    port       : modport DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave   ,
     axi        : modport $std::axi4_if::<B>::master                                         ,
 ) {
-    alias package M = CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
-    inst reads : CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
-    inst writes: CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst reads : DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst writes: DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     inst lanes : $std::axi4_if::<B>;
     // A full interface joins disjoint read/write views. Passing the already
     // restricted master modport as a different modport is illegal SystemVerilog.
@@ -75,7 +75,7 @@ pub module CopyMemoryEndpoint::<
         writes.request.rmw = if ATOMIC32 || ATOMIC64 ? port.request.rmw : MemoryOperation::Rmw::Ordinary;
     }
     assign port.ready     = if port.request.write ? writes.ready && write_allowed : reads.ready && !choose_fetch;
-    inst reader: CopyReadEndpoint::<B, BURST_BEATS, SLOTS> #(
+    inst reader: DmaAxiRead::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: READ_OUTSTANDING,
     ) (
         clk         ,
@@ -84,7 +84,7 @@ pub module CopyMemoryEndpoint::<
         port : reads,
         axi  : lanes,
     );
-    inst writer: CopyWriteEndpoint::<B, BURST_BEATS, SLOTS> #(
+    inst writer: DmaAxiWrite::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: WRITE_OUTSTANDING,
     ) (
         clk          ,

@@ -2,7 +2,7 @@
 module CopyFaultTest {
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var command        : RegisterState::Ring                 ;
     var configuration  : RegisterState::ChannelConfig        ;
     var actions        : RegisterState::ChannelActions       ;
@@ -28,7 +28,7 @@ module CopyFaultTest {
     assign command_advance         = channels.command_advance;
     assign event_advance           = channels.event_advance;
     assign internal_fatal          = channels.internal_fatal;
-    inst dut: DmaCommandPath (
+    inst dut: DmaDatapath (
         clk          ,
         rst_n   : rst,
         memory       ,

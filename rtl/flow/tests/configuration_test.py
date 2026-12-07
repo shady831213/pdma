@@ -82,7 +82,7 @@ class ConfigurationTest(unittest.TestCase):
             c = configuration.resolve({'channels': 8, 'register_bits': 64, 'memory_bits': 128, 'slots': 3})
             configuration.project(dst, c)
             native = (dst / 'src/profile.veryl').read_text()
-            self.assertIn('DmaCopy::<', native)
+            self.assertIn('DmaCore::<', native)
             self.assertIn('CHANNEL_COUNT: 8', native)
             self.assertIn('64, 16, 4, 35, 1, 2, 35, 2', native)
             self.assertIn('32, 8, 1', native)

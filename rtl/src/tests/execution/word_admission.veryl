@@ -5,7 +5,7 @@ module WordAdmissionTest {
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
     inst channels: DmaChannels;
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var head: CommandState::Entry;
     var valid: logic;
     var action: RegisterState::ChannelActions;
@@ -21,7 +21,7 @@ module WordAdmissionTest {
     assign channels.reset_all = 0;
     assign channels.event_geometry = 1;
     assign channels.event_ready = 1;
-    inst dut: CopyEngine (clk, rst_n: rst, heads: '{head}, head_valid: valid, fetching: 0, channels, memory);
+    inst dut: DmaExecutionEngine (clk, rst_n: rst, heads: '{head}, head_valid: valid, fetching: 0, channels, memory);
     enum Intervention { BeforeAccept, ResetWrite, FatalWrite, ReturnCredit }
     initial {
         for trial in 0..4 {

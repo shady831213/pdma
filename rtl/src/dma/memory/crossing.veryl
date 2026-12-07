@@ -6,13 +6,13 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
     core_rst_n  : input   'core reset_async_low                                           ,
     bus_clk     : input   'bus  clock                                                     ,
     bus_rst_n   : input   'bus  reset_async_low                                           ,
-    requests    : modport 'core CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::slave   ,
+    requests    : modport 'core DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::slave   ,
     fetch_valid : output  'bus  logic                                                     ,
     fetch_ready : input   'bus  logic                                                     ,
-    fetch       : output  'bus  CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
-    transactions: modport 'bus  CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master  ,
+    fetch       : output  'bus  DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
+    transactions: modport 'bus  DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master  ,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     var engine_ready: 'core logic;
     var fetch_space : 'core logic;
     let descriptor  : 'core logic = !requests.request.write && requests.request.tag.slot == 0;

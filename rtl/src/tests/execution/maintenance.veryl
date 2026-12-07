@@ -3,7 +3,7 @@ module ContextMaintenanceTest {
     inst clk: $tb::clock_gen #(period: 10);
     inst rst: $tb::reset_gen (clk);
     inst channels: DmaChannels #(CHANNEL_COUNT: 2);
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var rings: RegisterState::Ring [2];
     var configs: RegisterState::ChannelConfig [2];
     var actions: RegisterState::ChannelActions [2];
@@ -23,7 +23,7 @@ module ContextMaintenanceTest {
     assign channels.fatal_in = 0;
     assign channels.event_geometry = '1;
     assign channels.event_ready = '1;
-    inst engine: CopyEngine #(CHANNEL_COUNT: 2) (
+    inst engine: DmaExecutionEngine #(CHANNEL_COUNT: 2) (
         clk, rst_n: rst, heads, head_valid: valid, fetching: 0, channels, memory,
         maint_valid: request, maint_abort: abort_op, maint_context: selector, maint_channels: scope,
     );

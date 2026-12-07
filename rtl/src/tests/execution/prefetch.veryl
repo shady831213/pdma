@@ -6,8 +6,8 @@ module IndependentFetchTest {
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
     inst channels: DmaChannels #( CHANNEL_COUNT: COUNT );
-    inst memory  : CopyMemoryPort;
-    inst dut: DmaCommandPath #(
+    inst memory  : DmaMemoryPort;
+    inst dut: DmaDatapath #(
         CHANNEL_COUNT: COUNT,
     ) (
         clk          ,
@@ -19,8 +19,8 @@ module IndependentFetchTest {
     var configs     : RegisterState::ChannelConfig  [COUNT];
     var actions     : RegisterState::ChannelActions [COUNT];
     var pending     : logic                                ;
-    var old_tag     : CopyMemory::Tag                      ;
-    var reply       : CopyMemory::Receipt                  ;
+    var old_tag     : DmaMemory::Tag                      ;
+    var reply       : DmaMemory::Receipt                  ;
     var peer_retired: logic                                ;
     var captured    : u32                                  ;
     assign channels.command        = rings;

@@ -1,6 +1,6 @@
-// Independent descriptor producers feed one shared execution grant. The
-// execution owner has first choice of the core-to-bus issue port each cycle.
-pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
+// Per-channel descriptor fetchers feed one shared command execution engine.
+// The core issue port gives execution priority over round-robin prefetch.
+pub module DmaDatapath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param CHANNEL_COUNT : u32 = 1,
     param PREFETCH_DEPTH: u32 = 2,
     param ATOMIC32: bbool = false,
@@ -8,6 +8,7 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
 ) (
     clk     : input   clock                                                   ,
     rst_n   : input   reset_async_low                                         ,
+    // Platform time in the core domain, sampled by Timestamp at command acceptance.
     timer_available: input logic = 0,
     timer_value: input logic<64> = 0,
     maint_valid: input logic = 0,
@@ -15,9 +16,9 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     maint_context: input u32 = 0,
     maint_channels: input logic<CHANNEL_COUNT> = 0,
     channels: modport DmaChannels::engine                                     ,
-    memory  : modport CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
+    memory  : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     var heads     : CommandState::Entry                  [CHANNEL_COUNT];
     var head_valid: logic              <CHANNEL_COUNT>                  ;
     var fetching  : logic              <CHANNEL_COUNT>                  ;
@@ -26,13 +27,13 @@ pub module DmaCommandPath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u3
     var lengths   : logic              <M::LENGTH_BITS>  [CHANNEL_COUNT];
     var cursor    : M::Channel                                          ;
     let grant     : logic              <M::MAX_CHANNELS>                 = common_cell::RoundRobin::<
-        CopyMemory::MAX_CHANNELS,
+        DmaMemory::MAX_CHANNELS,
     >::select(requests, cursor);
     let source    : M::Channel                                           = common_cell::BoundedIndex::<
-        CopyMemory::MAX_CHANNELS,
+        DmaMemory::MAX_CHANNELS,
     >::encode_onehot(grant);
-    inst execution_port: CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
-    inst execution: CopyEngine::<DATA_BYTES, BURST_BEATS, SLOTS> #(
+    inst execution_port: DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    inst execution: DmaExecutionEngine::<DATA_BYTES, BURST_BEATS, SLOTS> #(
         CHANNEL_COUNT, ATOMIC32, ATOMIC64,
     ) (
         clk                       ,

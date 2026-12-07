@@ -1,6 +1,6 @@
 // Static composition: control resources, one execution engine and bus transport.
 // Geometry is derived from independent profile inputs; no runtime engine mux.
-pub module DmaCopy::<
+pub module DmaCore::<
     R          : $std::axi4_lite_prototype = $std::axi4_lite_pkg::<32, 4, 1>,
     B          : $std::axi4_prototype      = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>,
     BURST_BEATS: u32                       = 8                       ,
@@ -43,12 +43,12 @@ pub module DmaCopy::<
         }
     }
     inst channels     : 'core      DmaChannels #( CHANNEL_COUNT );
-    inst requests     : 'core      CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst requests     : 'core      DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     inst register_port: 'registers common_cell::RegisterPort;
-    inst transactions : 'bus       CopyMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst transactions : 'bus       DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     var fetch_valid: 'bus       logic                                                              ;
     var fetch_ready: 'bus       logic                                                              ;
-    var fetch      : 'bus       CopyMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress;
+    var fetch      : 'bus       DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress;
     assign maint_ready = channels.maint_status != MaintenanceState::Status::Busy;
     assign maint_status = channels.maint_status;
     assign maint_failed = channels.maint_failed;
@@ -71,7 +71,7 @@ pub module DmaCopy::<
         fatal_irq                     ,
         fatal                         ,
     );
-    inst commands: DmaCommandPath::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
+    inst datapath: DmaDatapath::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
         CHANNEL_COUNT   ,
         PREFETCH_DEPTH, ATOMIC32, ATOMIC64,
     ) (
@@ -95,7 +95,7 @@ pub module DmaCopy::<
         fetch_ready           ,
         fetch                 ,
     );
-    inst endpoint: CopyMemoryEndpoint::<B, BURST_BEATS, SLOTS> #(
+    inst endpoint: DmaAxiMaster::<B, BURST_BEATS, SLOTS> #(
         READ_OUTSTANDING   ,
         WRITE_OUTSTANDING, ATOMIC32, ATOMIC64,
     ) (

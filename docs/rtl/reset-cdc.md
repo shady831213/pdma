@@ -148,7 +148,7 @@ Timestamp 消费一次一致的 u64 外部时间样本，单位由平台决定�
 ## VC SpyGlass CDC/RDC 检查门槛
 
 2026-11-11 确认：DMA 必须使用 **VC SpyGlass** 分别运行 CDC 和 RDC。首个检查
-对象是实际生成的 `DmaCopy` 及其引用的 common cells；随后随 DMA 实现扩展覆盖。
+对象是实际生成的 `DmaCore` 及其引用的 common cells；随后随 DMA 实现扩展覆盖。
 首轮及收敛检查均已执行：冗余启动门控已移除；剩余 3 条协议重汇聚与 12 条
 reset-to-data setup warning 已完成逐项审查并提供源码绑定的精确例外。raw 报告保留，
 CDC/RDC reviewed gate 的 unresolved 均为 0；这不是物理签核。见

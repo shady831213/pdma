@@ -4,7 +4,7 @@
 module ScatterGatherCopyTest {
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
-    inst mem     : CopyMemoryPort;
+    inst mem     : DmaMemoryPort;
     inst channels: DmaChannels #( CHANNEL_COUNT: 1 );
     var head    : CommandState::Entry;
     var valid   : logic              ;
@@ -22,7 +22,7 @@ module ScatterGatherCopyTest {
     assign channels.event_geometry = 1;
     assign channels.event_ready    = 1;
     assign accepted                = channels.command_advance;
-    inst dut: CopyEngine (
+    inst dut: DmaExecutionEngine (
         clk                ,
         rst_n     : rst    ,
         heads     : '{head},
@@ -74,7 +74,7 @@ module ScatterGatherCopyTest {
             clk.next();
             valid = 0;
             for tick in 0..350 {
-                var response : CopyMemory::Receipt;
+                var response : DmaMemory::Receipt;
                 response  = '0;
                 mem.ready = 1;
                 if empty {

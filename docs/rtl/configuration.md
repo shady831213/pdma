@@ -1,6 +1,6 @@
 # DMA elaboration configuration
 
-`DmaCopy` connects the register frontend, `DmaControl`, `DmaCommandPath`, clock crossing and memory endpoint. Within the command path, each channel owns descriptor reservations and the shared engine selects a ready head.
+`DmaCore` connects the register frontend, `DmaControl`, `DmaDatapath`, clock crossing and memory endpoint. Within the datapath, each channel owns descriptor reservations and the shared engine selects a ready head.
 An alternative engine implements the same channel-resource and memory protocols;
 it does not have to reproduce the register bridge, notifications or CDC queues.
 Channel registers remain owned by the channel register modules. Engine-private
@@ -23,7 +23,7 @@ An alternative engine preserves these obligations:
   has discharged every accepted transaction and retained responsibility for that
   channel. The control plane collects those acknowledgements for global reset;
   it does not inspect private engine state or manufacture a drain completion.
-- `CopyMemoryPort` accepts a complete bounded request on `valid && ready` and
+- `DmaMemoryPort` accepts a complete bounded request on `valid && ready` and
   returns one terminal receipt on `returned && accepted`. Identity survives CDC
   and external transaction completion. Acceptance creates the drain obligation,
   even when the AXI address has not yet left the queue.
@@ -61,10 +61,10 @@ preserve byte lanes and access status. The existing mailbox and register owners
 then perform the operation and its side effects exactly once.
 
 The memory clock crossing carries DMA requests and receipts. In the bus domain
-`CopyMemoryEndpoint` packs the channel and context selector into address
+`DmaAxiMaster` packs the channel and context selector into address
 attributes and classifies response USER. The DMA-local read and write endpoints
 own AXI handshakes, beat assembly, directional credits and receipt merging.
-A replacement in the bus clock domain services the descriptor address port and the execution `CopyMemoryPort`, and merges their terminal receipts. It must retain the caller's tag and return the terminal outcome
+A replacement in the bus clock domain services the descriptor address port and the execution `DmaMemoryPort`, and merges their terminal receipts. It must retain the caller's tag and return the terminal outcome
 even when the channel enters reset after admission. The clock crossing retains custody in independent descriptor and execution request FIFOs and one return FIFO.
 
 ## Inputs and dependencies
@@ -148,7 +148,7 @@ bash impl/dma/flow/genus.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/synthesis"
 
 The DMA wrapper creates a native integration project that references the real
 RTL sources and existing lockfile. Its `DmaConfigured` module selects native
-Veryl type arguments and contains only one `DmaCopy` instance. Veryl still owns
+Veryl type arguments and contains only one `DmaCore` instance. Veryl still owns
 source discovery, dependency resolution and emitted file ordering. No emitted RTL
 is rewritten, and the design sources are not copied into an alternate tree.
 

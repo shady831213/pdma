@@ -24,9 +24,9 @@ module FenceOrderScenario::<DATA_BYTES: u32 = 8, BEATS: u32 = 8, SLOTS: u32 = 8>
     rst_n   : input  reset_async_low,
     finished: output logic          ,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BEATS, SLOTS>;
     const FENCE64: u32 = if DATA_BYTES == 4 ? 1 : 0;
-    inst memory: CopyMemoryPort::<DATA_BYTES, BEATS, SLOTS>;
+    inst memory: DmaMemoryPort::<DATA_BYTES, BEATS, SLOTS>;
     var command        : RegisterState::Ring             ;
     var configuration  : RegisterState::ChannelConfig    ;
     var status         : RegisterState::ChannelStatus [1];
@@ -51,7 +51,7 @@ module FenceOrderScenario::<DATA_BYTES: u32 = 8, BEATS: u32 = 8, SLOTS: u32 = 8>
     assign command_advance         = channels.command_advance;
     assign event_advance           = channels.event_advance;
     assign internal_fatal          = channels.internal_fatal;
-    inst dut: DmaCommandPath::<DATA_BYTES, BEATS, SLOTS> ( clk, rst_n, memory, channels );
+    inst dut: DmaDatapath::<DATA_BYTES, BEATS, SLOTS> ( clk, rst_n, memory, channels );
 
     function descriptor (
         index: input u32,

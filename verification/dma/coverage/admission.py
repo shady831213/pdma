@@ -6,7 +6,7 @@ from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
-ENGINE = 'dma.commands.execution.'
+ENGINE = 'dma.datapath.execution.'
 
 
 def admission_state(snapshot, output, channels):
@@ -17,7 +17,7 @@ def admission_state(snapshot, output, channels):
     state.append('dma.control.global_pending')
     for channel in range(channels):
         state.append(ENGINE + f'parked_descriptor[{channel}]')
-        state.extend(f'dma.commands.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
+        state.extend(f'dma.datapath.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
 
     observed = [ENGINE + name for name in ('current', 'head_valid', 'span_last', 'segmented',
                                                'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error')]

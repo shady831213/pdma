@@ -2,11 +2,11 @@
 #[test(copy_window_single_slots)]
 module WindowSingleTest {
     const SLOTS: u32 = 1;
-    alias package M = CopyMemory::<8, 8, 1>;
+    alias package M = DmaMemory::<8, 8, 1>;
     const BYTES: u32 = M::BURST_BYTES * (SLOTS + 3);
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort::<8, 8, 1>;
+    inst memory: DmaMemoryPort::<8, 8, 1>;
     var start         : logic        ;
     var done          : logic        ;
     var drained       : logic        ;
@@ -102,11 +102,11 @@ module WindowSingleTest {
 #[test(copy_window_three_slots)]
 module WindowThreeTest {
     const SLOTS: u32 = 3;
-    alias package M = CopyMemory::<8, 8, 3>;
+    alias package M = DmaMemory::<8, 8, 3>;
     const BYTES: u32 = M::BURST_BYTES * (SLOTS + 3);
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort::<8, 8, 3>;
+    inst memory: DmaMemoryPort::<8, 8, 3>;
     var start         : logic        ;
     var done          : logic        ;
     var drained       : logic        ;

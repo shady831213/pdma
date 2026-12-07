@@ -6,7 +6,7 @@ module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
 ) (
     clk        : input   clock                                                                  ,
     rst_n      : input   reset_async_low                                                        ,
-    selected   : input   CopyMemory::Channel                                                    ,
+    selected   : input   DmaMemory::Channel                                                    ,
     walk       : input   logic                                                                  ,
     start      : input   logic                                                                  ,
     cancel     : input   logic                                                   <CHANNEL_COUNT>,
@@ -21,9 +21,9 @@ module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
     last       : output  logic                                                                  ,
     prefix     : output  u64                                                                    ,
     error_code : output  u32                                                                    ,
-    memory     : modport CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master               ,
+    memory     : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master               ,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     enum Phase: logic<3> {
         SelectSide,
         Locate,

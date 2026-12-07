@@ -24,7 +24,7 @@ module CopyEngineTest {
     var unaligned       : 'bus       logic          ;
     var completed_writes: 'bus       logic<32>      ;
     var observed        : 'bus       logic<64> [128];
-    inst dut: DmaCopy (
+    inst dut: DmaCore (
         fatal_irq      : _       ,
         reg_clk                  ,
         reg_rst_n      : reg_rst ,

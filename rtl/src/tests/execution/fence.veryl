@@ -2,7 +2,7 @@
 module FenceTest {
     inst clk   : $tb::clock_gen #( period: 10 );
     inst rst   : $tb::reset_gen ( clk );
-    inst memory: CopyMemoryPort;
+    inst memory: DmaMemoryPort;
     var command        : RegisterState::Ring              ;
     var configuration  : RegisterState::ChannelConfig     ;
     var actions        : RegisterState::ChannelActions    ;
@@ -29,7 +29,7 @@ module FenceTest {
     assign internal_fatal          = channels.internal_fatal;
     var timer_available: logic;
     var timer_value    : u64  ;
-    inst dut: DmaCommandPath (
+    inst dut: DmaDatapath (
         clk                 ,
         rst_n          : rst,
         memory              ,
@@ -128,7 +128,7 @@ module FenceTest {
                     $assert(status[0].resetting && !clear && !memory.valid, "RESET_DRAINS_WORD");
                 }
                 memory.receipt            = '0;
-                memory.receipt.tag.slot   = CopyMemory::CONTROL_SLOT as CopyMemory::SLOT_BITS;
+                memory.receipt.tag.slot   = DmaMemory::CONTROL_SLOT as DmaMemory::SLOT_BITS;
                 memory.receipt.failed     = scenario == 2 || scenario == 3;
                 memory.receipt.page_fault = scenario == 2;
                 memory.returned           = 1;
@@ -156,7 +156,7 @@ module FenceTest {
                     );
                     clk.next();
                     memory.receipt          = '0;
-                    memory.receipt.tag.slot = CopyMemory::CONTROL_SLOT as CopyMemory::SLOT_BITS;
+                    memory.receipt.tag.slot = DmaMemory::CONTROL_SLOT as DmaMemory::SLOT_BITS;
                     memory.returned         = 1;
                     clk.next();
                     memory.returned = 0;
@@ -180,7 +180,7 @@ module FenceTest {
                 );
                 clk.next();
                 memory.receipt          = '0;
-                memory.receipt.tag.slot = CopyMemory::CONTROL_SLOT as CopyMemory::SLOT_BITS;
+                memory.receipt.tag.slot = DmaMemory::CONTROL_SLOT as DmaMemory::SLOT_BITS;
                 memory.returned         = 1;
                 $assert(event_advance, "WORD_ERROR_PUBLICATION");
                 clk.next();

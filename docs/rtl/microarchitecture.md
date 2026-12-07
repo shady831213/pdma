@@ -1,6 +1,6 @@
 # DMA 执行通路微架构
 
-本文描述 `DmaCopy` 的当前源码组织。2026-11-25，带独立源、目的 SG 的默认
+本文描述 `DmaCore` 的当前源码组织。2026-11-25，带独立源、目的 SG 的默认
 2、8 通道整颗 DMA 均达到综合 setup 目标。core 和 AXI 为 1 GHz，寄存器为
 500 MHz。此结论对应 64-bit 内存口的标准配置，使用 SRAM 边界负载模型。
 配置、源码标识、CDC/RDC 与回归数据见[验证记录](../../verification/dma/results.md)。
@@ -38,14 +38,14 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 
 上一次目录图只展示了部分包含关系，不能替代这里的协议、状态和共享资源关系。
 现在不为每个算法函数再加一个 wrapper module，也不把所有 arbitration 收进一个
-跨职责的 controller。进一步拆分 `CopyEngine` 时应以真实寄存器切点和状态归属为
+跨职责的 controller。进一步拆分 `DmaExecutionEngine` 时应以真实寄存器切点和状态归属为
 依据；当前 admission/decode/控制请求状态机确实还在同一模块中。
 
 ### 1.2 实际实例树与源码
 
 ```text
 DmaConfigured                               由静态 profile 生成，无状态
-└─ dma: DmaCopy                              copy.veryl
+└─ dma: DmaCore                               core.veryl
    ├─ channels: DmaChannels                  control/interface.veryl，连线接口
    ├─ frontend: common_cell::AxiLiteRegisterFrontend
    ├─ control: DmaControl                    control/control.veryl
@@ -55,9 +55,10 @@ DmaConfigured                               由静态 profile 生成，无状态
    │        └─ channels[i].owner: ChannelRegisters
    │           ├─ command_ring: RingRegisters
    │           └─ event_ring: RingRegisters
-   ├─ commands: DmaCommandPath                channel/path.veryl
+   ├─ datapath: DmaDatapath                   datapath.veryl
    │  ├─ producers[c].active.fetch           ChannelFetch，私有描述符 FIFO
-   │  └─ execution: CopyEngine               execution/engine.veryl
+   │  └─ execution: DmaExecutionEngine        execution/engine.veryl
+   │     ├─ maintenance: DmaContextMaintenance  context Drain/Abort
    │     ├─ segments: CopySegments            execution/copy/segments.veryl
    │     └─ copy: CopyWindow                 execution/copy/window.veryl
    │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
@@ -65,9 +66,10 @@ DmaConfigured                               由静态 profile 生成，无状态
    │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
    │  ├─ request_crossing: AsyncQueue        执行请求
    │  └─ response_crossing: AsyncQueue       完整 burst 回执
-   └─ endpoint: CopyMemoryEndpoint           memory/axi/endpoint.veryl
-      ├─ reader: CopyReadEndpoint            AR/R、按 ID 组装数据
-      ├─ writer: CopyWriteEndpoint           AW/W/B、按 ID 归还写回执
+   └─ endpoint: DmaAxiMaster                  memory/axi/endpoint.veryl
+      ├─ reader: DmaAxiRead                   AR/R、按 ID 组装数据
+      ├─ writer: DmaAxiWrite                  AW/W/B、按 ID 归还写回执
+      ├─ native_atomic.collect: AtomicWordReturn  启用原子操作时合并 R/B
       └─ result: ReadyValidSlice
 ```
 
@@ -80,7 +82,7 @@ DmaConfigured                               由静态 profile 生成，无状态
 
 协议与公共声明入口：
 [RegisterBus/RegisterPort][register-protocol]、[RegisterState][register-state]、
-[RegisterAccess][access]、[CommandState][command]、[CopyMemory/CopyMemoryPort][memory]、
+[RegisterAccess][access]、[CommandState][command]、[DmaMemory/DmaMemoryPort][memory]、
 [生成的 layout][layout]。package 提供类型、常量和函数，不创建 module 实例；
 interface 则有真实连线实例，例如 `source_port/target_port`、`requests/transactions`。
 这些 interface 本身不增加存储或仲裁。Veryl package 的名字不等同于源文件目录。
@@ -98,10 +100,11 @@ flowchart LR
     FE --> MB["csr.crossing：请求/响应 mailbox"]
     subgraph CORE["core_clk：核心域"]
         BANK["csr.owners：全局与 channel/ring 寄存器"]
-        CTX["engine.contexts：每 channel 一个命令上下文"]
+        CTX["execution.contexts：每 channel 一个命令上下文"]
         FETCH["各 channel：描述符预取和私有 FIFO"]
-        FETCH --> ENG["engine：就绪队头 RR 授权、Decode/Fence/Event"]
-        WIN["engine.copy：8 行/channel 的 burst window"]
+        FETCH -->|"就绪队头"| ENG["execution：仲裁、执行、退休"]
+        TIME["平台 timer_available / timer_value"] -->|"Timestamp 采样"| ENG
+        WIN["execution.copy：8 行/channel 的 burst window"]
         RAM["共享 1R1W RAM + 一个 prepared cache"]
         LIFE["DmaControl：global reset 收集、通知保持"]
         BANK -->|"配置、游标、动作"| ENG
@@ -111,18 +114,20 @@ flowchart LR
         ENG -->|"advance、clear、状态"| BANK
         ENG --> LIFE
         BANK --> LIFE
+        FETCH -->|"预取请求，channel 间 RR"| ISSUE["datapath：每拍选一笔，执行优先"]
+        ENG -->|"执行请求（含 burst window）"| ISSUE
     end
     MB <--> BANK
-    FETCH --> FQ["fetch_crossing：深度 8"]
-    FQ --> RD
-    ENG -->|"slot SLOTS+1：Fence/Event"| QREQ["request_crossing：深度 8"]
-    WIN -->|"slot 1..8：payload"| QREQ
+    ISSUE -->|"slot 0"| FQ["fetch_crossing：深度 8"]
+    FQ --> AR
+    ISSUE -->|"执行 slot"| QREQ["request_crossing：深度 8"]
     subgraph BUS["bus_clk：内存接口域"]
         DEMUX["endpoint：按 write 分流"]
         RD["reader：AR tracker + R burst assembly"]
         WR["writer：AW / W / B 独立队列"]
         MERGE["R/B receipt RR + result register"]
-        DEMUX --> RD
+        DEMUX -->|"执行读"| AR["endpoint：选择 AR，背压时保持已发出的地址"]
+        AR --> RD
         DEMUX --> WR
         RD --> MERGE
         WR --> MERGE
@@ -132,6 +137,7 @@ flowchart LR
     MEM <--> WR
     MERGE --> QRET["response_crossing：深度 8"]
     QRET -->|"channel、slot 路由回执"| ENG
+    QRET -->|"slot 0：描述符回执"| FETCH
     LIFE --> IRQ["每 channel 通知 + 独立 device fatal 通知"]
 ```
 
@@ -145,7 +151,7 @@ core 每拍可发一笔请求。执行请求优先，预取请求在 channel 间
 | --- | --- | --- | --- |
 | channel enable、configured、ring_context、IRQ 配置 | ChannelRegisters | 每 channel 一份 | channel clear |
 | ring base/capacity/producer/consumer | 两个 RingRegisters | 每 channel 一对 | channel clear；正常按各自软/硬件游标推进 |
-| phase、control_address、错误前缀/状态 | `engine.contexts[c]` | 每 channel 一个 `CommandState::Context` | 终态转 Idle 或 clear；park 保留 |
+| phase、control_address、错误前缀/状态 | `datapath.execution.contexts[c]` | 每 channel 一个 `CommandState::Context` | 终态转 Idle 或 clear；park 保留 |
 | 执行中的描述符及操作数 | `engine.descriptor` | 共享执行器一份；获 grant 时装入 | 终态释放；park 交给本 channel |
 | 暂停命令的描述符及操作数 | `engine.parked_descriptor[c]` | 每 channel 一份；让出引擎时写入 | Resume 后获 grant 时读回；reset 清除 phase 后旧值失效 |
 | 当前执行授权 | `engine.locked/owner/cursor` | 全机一份 | 命令终态、安全 park、shutdown/fatal |
@@ -158,7 +164,7 @@ core 每拍可发一笔请求。执行请求优先，预取请求在 channel 间
 | global reset 收集集合 | `DmaControl.global_pending` | C bit | 每 channel clear；集合归零才 global clear |
 | IRQ 输出 | channel 寄存器及全局 fatal | C+1 根线 | 由当前 cause、enable 和 mask 组合产生 |
 
-`RegisterState` 是这些对象之间的 live view，不在 `DmaCopy` 再维护一份影子
+`RegisterState` 是这些对象之间的 live view，不在 `DmaCore` 再维护一份影子
 register bank。command consumer 的推进表示**描述符已接受**，不是命令已完成；
 完成仍由 Fence 或错误路径表达。
 
@@ -198,10 +204,12 @@ control-budget 综合只给 RAM 保留边界负载模型；不能把 placeholder
 | 位置/代码 | 候选 | 选择规则 | 何时前进/保持 |
 | --- | --- | --- | --- |
 | [AxiLiteRegisterFrontend][frontend]：`choose_write/dispatch/prefer_read` | 配对完成的 AW+W 与 AR | 双方都有时按 prefer_read 交替；单方就绪即可选 | dispatch 更新偏好；一次只推进一个内部 register operation |
-| [CopyEngine][engine]：`eligible/choice/chosen` | 合法 Idle 新任务、可运行 Copy、待重试的标量访问或条件等待 | `RoundRobin<8>::select(eligible,cursor)`；超出实例数的 bit 恒零 | grant 时锁存 owner，并按实际 C 回绕 cursor；健康 command 保持授权 |
+| [DmaDatapath][datapath] 的 core 请求入口 | 执行请求与各 channel 的描述符预取 | 执行请求优先；预取之间按 channel 轮询 | 只有预取实际入队才推进预取游标。执行队列满且引擎保持 valid 时，即使预取队列有空间，本拍也不能发起新预取 |
+| [DmaExecutionEngine][engine]：`eligible/choice/chosen` | 合法 Idle 新任务、可运行 Copy、待重试的标量访问或条件等待 | `RoundRobin<8>::select(eligible,cursor)`；超出实例数的 bit 恒零 | grant 时锁存 owner，并按实际 C 回绕 cursor；健康 command 保持授权 |
 | [CopyWindow][window]：`read_choice/write_choice` | 当前 channel 的 Read/Write 行 | 从退休 head 起找第一个对应状态行 | head 只在按序写退休时前进；这是有序优先选择，不是每 cycle 轮换 slot |
 | [CopyWindow][window]：`selected_slot/memory.valid` | prepared write、可直接转发的 R、候选读 | prepared write 优先；可用返回直通其次；然后发读 | 写数据尚在同步 RAM 加载中时，可继续发其它读；stop_issue 关闭所有新发射 |
-| `CopyMemoryEndpoint`：`selected/write_deferred/result` | reader receipt、writer receipt | 首次竞争选 R；若 B 因这次握手等待，下一个可用 grant 给 B | 两路持续有效时交替；合并入口停顿时保留优先权，result 寄存器保持已选回执 |
+| [DmaAxiMaster][endpoint] 的 AR | 已跨域的执行读与预取读 | 新竞争时执行读优先 | 已经拉高 ARVALID 的预取遇到背压时保持地址和 ID，直到握手。执行写可独立走 AW/W |
+| `DmaAxiMaster`：`selected/write_deferred/result` | reader receipt、writer receipt | 首次竞争选 R；若 B 因这次握手等待，下一个可用 grant 给 B | 两路持续有效时交替；合并入口停顿时保留优先权，result 寄存器保持已选回执 |
 
 寄存器 bank 的 `matched` 选择是**地址译码**，地址窗口互斥，不是多个请求者争抢
 一个资源，因此不应叫仲裁。
@@ -269,7 +277,7 @@ sequenceDiagram
 
 ## 5. Channel 命令状态机
 
-状态定义在 [CommandState][command]，组合 next 和顺序更新在 [CopyEngine][engine]。
+状态定义在 [CommandState][command]，组合 next 和顺序更新在 [DmaExecutionEngine][engine]。
 以下状态在 `contexts[c]` 内逐 channel 保存，计算资源由 selected owner 共享。
 
 ```mermaid
@@ -649,7 +657,7 @@ formal signoff。既有 setup 收敛是控制预算下的实现证据，不替�
 
 ## 12. 当前值得继续审视的结构与性能限制
 
-* `CopyEngine` 仍集中保存共享 admission、decode、控制事务和 channel 生命周期。
+* `DmaExecutionEngine` 仍集中保存共享 admission、decode、控制事务和 channel 生命周期。
   文档把逻辑边界分开描述，但不能假称它们已是独立 module。
 * 授权按整个 command 保持，不是 burst-level fairness；长命令、未返回的内存事务会
   延迟其它 channel。Fence 也作为独立命令重新参加 RR。
@@ -659,7 +667,8 @@ formal signoff。既有 setup 收敛是控制预算下的实现证据，不替�
 * 当前 DMA 合同的九类命令均有执行路径。Atomic 和 Semaphore 依赖所启用位宽的
   AXI5 原生原子操作。AXI4 exclusive 仍是可选的后续实现。管理子系统的 RTL 独立规划。
 
-[top]: ../../rtl/src/dma/copy.veryl
+[top]: ../../rtl/src/dma/core.veryl
+[datapath]: ../../rtl/src/dma/datapath.veryl
 [engine]: ../../rtl/src/dma/execution/engine.veryl
 [command]: ../../rtl/src/dma/execution/command.veryl
 [window]: ../../rtl/src/dma/execution/copy/window.veryl

@@ -12,6 +12,7 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    '9aa428b9a2c4af273ad160c5b80a1cf4cb87233b50009168c066a84e5516fe03',
     '16e6ee7201853fafd4b4e2d3d31769964f8d43468ac1754c0677e631232174d9',
     'f4260d64400807465d3bf152a2106e466b03236c8a3c17e99916ba547e4de1d0',
     '5c9900775d0e420a4ce22e9b57d24bc29e9d5d0cc7b49fd4e99e55dcee00ef08',

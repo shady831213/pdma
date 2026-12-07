@@ -1,6 +1,6 @@
 // Shared DMA execution engine; private accepted-command and retained-data state.
 // Another execution engine can implement the same channel and memory ports.
-pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
+pub module DmaExecutionEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param CHANNEL_COUNT: u32 = 1,
     param ATOMIC32: bbool = false,
     param ATOMIC64: bbool = false,
@@ -17,9 +17,9 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
     head_valid: input   logic                                                   <CHANNEL_COUNT>                ,
     fetching  : input   logic                                                   <CHANNEL_COUNT>                ,
     channels  : modport DmaChannels::engine                                                                    ,
-    memory    : modport CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master                               ,
+    memory    : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master                               ,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     alias package Op = CommandEncoding;
     const CONTROL_SIZE   : u32                                                    = if M::DATA_SIZE <: 3 ?
         M::DATA_SIZE
@@ -151,7 +151,7 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
         referenced, selector, capturing, aborting, unread, locked_scope: channels.maint_lock,
         status: channels.maint_status, failed: channels.maint_failed,
     );
-    inst payload: CopyMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    inst payload: DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
     let copying: logic = selected_valid && current.phase == CommandState::Phase::Copy;
     let segmented: logic = opcode == Op::COPY && descriptor[9:8] != 0;
     let filling: logic = opcode == Op::FILL;
@@ -164,7 +164,7 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
     var span_length: u64;
     var span_prefix: u64;
     var segment_error: u32;
-    inst metadata: CopyMemoryPort::<DATA_BYTES,BURST_BEATS,SLOTS>;
+    inst metadata: DmaMemoryPort::<DATA_BYTES,BURST_BEATS,SLOTS>;
     let walking: logic = selected_valid && current.phase == CommandState::Phase::WalkSegments
         && !shutdown[selected] && !globally_stopped;
     assign metadata.ready = memory.ready && channels.configuration[selected].enable;
@@ -236,8 +236,8 @@ pub module CopyEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
                     || contexts[channel].phase == CommandState::Phase::WordIssue
                     || contexts[channel].phase == CommandState::Phase::RetryWait);
         }
-        choice = common_cell::RoundRobin::<CopyMemory::MAX_CHANNELS>::select(eligible, cursor);
-        chosen = common_cell::BoundedIndex::<CopyMemory::MAX_CHANNELS>::encode_onehot(choice);
+        choice = common_cell::RoundRobin::<DmaMemory::MAX_CHANNELS>::select(eligible, cursor);
+        chosen = common_cell::BoundedIndex::<DmaMemory::MAX_CHANNELS>::encode_onehot(choice);
         // Arbitration hands off a registered owner before address/decode work.
         selected        = owner;
         selected_valid  = locked;

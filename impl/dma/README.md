@@ -10,7 +10,7 @@ are private inputs; target frequency is not a timing-closure claim.
 
 | Location | Responsibility |
 | --- | --- |
-| `impl/dma/profiles/copy.tcl` | Top parameters, clocks, port ownership, RAM inventory and coordinated cold-reset assertion |
+| `impl/dma/profiles/core.tcl` | Top parameters, clocks, port ownership, RAM inventory and coordinated cold-reset assertion |
 | `impl/dma/flow/` | DMA entrypoints selecting the profile before delegating to generic adapters |
 | `tools/rtl-flow/implementation/profile.tcl` | Tool-independent profile validation and traversal |
 | `tools/rtl-flow/implementation/constraints-common.tcl` | Standalone clock SDC and provider/instance traversal |
@@ -20,7 +20,7 @@ are private inputs; target frequency is not a timing-closure claim.
 | `tools/rtl-flow/implementation/genus/` | Genus units, mapping/library policy, constraints, reports and setup gate |
 | `tools/rtl-flow/implementation/memory-model.tcl` | Shared capacitance-only RAM boundary library serialization |
 | `tools/rtl-flow/implementation/vc/` | VC SpyGlass constraint translation, CDC/RDC analysis and unresolved-finding gate |
-| `impl/dma/reviews/copy.tcl`, `copy-8.tcl` | Explicit source-bound dispositions for 2 and 8 channels respectively; never generic block waivers |
+| `impl/dma/reviews/copy-atomic64-{2,8}.tcl` | Exact dispositions for the current 2/8-channel DMA core profiles with both atomic widths enabled |
 | `impl/dma/tests/{genus,vc}/` | Backend-specific qualification fixtures; profile/runner tests remain directly under `tests/` |
 
 The Copy profile consumes the DMA snapshot's resolved configuration, including
@@ -122,22 +122,24 @@ fixture verifies this is not blanket exclusion of resetless storage. CDC and RDC
 retain raw and unresolved reports; unresolved errors or warnings return failure.
 See [reset/CDC obligations](../../docs/rtl/reset-cdc.md#vc-spyglass-cdcrdc-检查门槛).
 
-The Copy profile retains the register mailbox and uses FIFOs for memory traffic.
+The DMA core uses a register mailbox and separate FIFOs for memory traffic.
 Gray-pointer decode, independent protocol credits, resetless payloads and exact
 unused sinks are reviewed separately in the
-[throughput review](../../docs/rtl/throughput-review.md). Select that review deliberately:
+[throughput review](../../docs/rtl/throughput-review.md). For the 2-channel snapshot
+with Atomic32 and Atomic64 enabled, select its reviewed policy:
 
 ```sh
-PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy.tcl" \
+PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy-atomic64-2.tcl" \
     bash impl/dma/flow/crossings.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/cdc-reviewed" cdc
 ```
 
-For the eight-channel profile, select `copy-8.tcl`. The SG snapshot took
+For the eight-channel profile with the same capabilities, select
+`copy-atomic64-8.tcl`. The SG snapshot took
 about 18 minutes to enumerate raw RDC paths. Set the wall-clock limit on
 that invocation, for example:
 
 ```sh
-PDMA_STATIC_TIMEOUT=3600 PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy-8.tcl" \
+PDMA_STATIC_TIMEOUT=3600 PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/copy-atomic64-8.tcl" \
     bash impl/dma/flow/crossings.sh "$PDMA_RUN_ROOT/snapshot-8" "$PDMA_RUN_ROOT/rdc-8-reviewed" rdc
 ```
 

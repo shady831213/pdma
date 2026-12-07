@@ -13,10 +13,10 @@ module FetchWindowTest {
     var pending : logic                                       ;
     var request : logic                                       ;
     var address : logic              <64>                     ;
-    var length  : logic              <CopyMemory::LENGTH_BITS>;
+    var length  : logic              <DmaMemory::LENGTH_BITS>;
     var returned: logic                                       ;
     var failed  : logic                                       ;
-    var data    : logic              <CopyMemory::BURST_BITS> ;
+    var data    : logic              <DmaMemory::BURST_BITS> ;
     inst dut: ChannelFetch #(
         DEPTH: 2,
     ) (

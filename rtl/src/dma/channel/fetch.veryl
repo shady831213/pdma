@@ -15,13 +15,13 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
     pending : output logic                                                                  ,
     request : output logic                                                                  ,
     address : output logic              <64>                                                ,
-    length  : output logic              <CopyMemory::<DATA_BYTES, BURST_BEATS>::LENGTH_BITS>,
+    length  : output logic              <DmaMemory::<DATA_BYTES, BURST_BEATS>::LENGTH_BITS>,
     issue   : input  logic                                                                  ,
     returned: input  logic                                                                  ,
     failed  : input  logic                                                                  ,
     data    : input  logic              <DATA_BYTES * BURST_BEATS * 8>                      ,
 ) {
-    alias package M = CopyMemory::<DATA_BYTES, BURST_BEATS>;
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS>;
     const SIZE       : u32 = if M::DATA_SIZE <: 3 ? M::DATA_SIZE : 3;
     const BYTES      : u32 = (1 << SIZE) * BURST_BEATS;
     const OFFSET_BITS: u32 = $clog2(CommandLayout::EXTENT + 1);

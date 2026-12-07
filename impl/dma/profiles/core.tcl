@@ -19,7 +19,7 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
     cold {reg_rst_n core_rst_n bus_rst_n}
 } memories {
     copy_buffer {
-        instance dma/commands/execution/copy/buffers/u_ram provider tech_cell_generic_Ram1R1W
+        instance dma/datapath/execution/copy/buffers/u_ram provider tech_cell_generic_Ram1R1W
         kind Ram1R1W clock core_clk
     }
 } crossings {

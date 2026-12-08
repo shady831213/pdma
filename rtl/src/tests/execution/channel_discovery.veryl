@@ -40,12 +40,12 @@ module ChannelDiscoveryTest {
     assign memory.rid     = 0;
     assign memory.bid     = 0;
     assign memory.rdata   = 0;
-    assign memory.bresp   = '0;
+    assign memory.bresp   = $std::axi4_config::resp_variants::OKAY;
     assign memory.buser   = 0;
     initial {
         memory.arready   = 0;
         memory.rvalid    = 0;
-        memory.rresp     = '0;
+        memory.rresp     = $std::axi4_config::resp_variants::OKAY;
         memory.ruser     = 0;
         memory.rlast     = 0;
         cfg.awvalid      = 0;

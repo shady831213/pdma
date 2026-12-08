@@ -174,6 +174,26 @@ class PackageResources(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(Path(result.stdout.strip()).read_text(), "// independent checker\n")
 
+    def test_checker_sources_follow_the_bundled_package(self):
+        directory = self.package("cells", 1)
+        names = ["verification/legacy.sv", "verification/cdc/queue.sv"]
+        for name in names:
+            file = directory / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(name)
+        self.metadata["dependencies"][0]["metadata"]["rtl_flow"]["files"] = names
+        self.invoke()
+        output = self.root / "output"
+        package = json.loads((output / "ip-manifest.json").read_text())["cells"]
+        base = output / package["directory"]
+        (base / "verification/unlisted.sv").touch()
+        cmd = [sys.executable, str(TOOL), "checkers", str(output), "cells"]
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), sorted(str(base / n) for n in names))
+        (base / names[0]).unlink()
+        self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+
     def test_derived_snapshot_keeps_resources_and_rejects_replacement(self):
         self.package("cells", 1)
         self.invoke()

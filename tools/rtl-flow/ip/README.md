@@ -11,7 +11,7 @@ An IP package may opt in through its own `Veryl.toml`:
 ```toml
 [metadata.rtl_flow]
 entry = "constraints/ip.tcl"
-files = ["verification/cdc_custody.sv"]
+files = ["verification/cdc/async_queue.sv"]
 ```
 
 The entry's parent is a dedicated resource directory; all its ordinary files are
@@ -26,10 +26,11 @@ Snapshots carry `ip/`, `ip-manifest.tcl` and `ip-manifest.json` with checksums. 
 derived simulation or qualification snapshot inherits those resources with
 `bundle.py copy`. Reusing an output directory or replacing existing resources
 fails. Resource consumers use the snapshot copy even if the original checkout
-has disappeared. A consumer can locate a declared passive checker:
+has disappeared. Use `locate` for one declared file. Use `checkers` for the package’s declared SystemVerilog verification sources, including subdirectories:
 
 ```sh
-python3 tools/rtl-flow/ip/bundle.py locate "$snapshot" common_cell verification/cdc_custody.sv
+python3 tools/rtl-flow/ip/bundle.py locate "$snapshot" common_cell verification/cdc/async_queue.sv
+python3 tools/rtl-flow/ip/bundle.py checkers "$snapshot" common_cell
 ```
 
 ## Constraint provider contract

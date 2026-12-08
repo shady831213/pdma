@@ -32,8 +32,9 @@ main() {
     bash "$root/verification/dma/flow/prepare-jarvisuk.sh" "$JVSUK_HOME" "$build/jarvisuk"
     export JVSUK_HOME="$build/jarvisuk"
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
-    custody=$(python3 "$root/tools/rtl-flow/ip/bundle.py" locate "$snapshot" common_cell verification/cdc_custody.sv)
-    transfer=$(python3 "$root/tools/rtl-flow/ip/bundle.py" locate "$snapshot" common_cell verification/ready_valid.sv)
+    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" common_cell > "$build/checkers.f"
+    local -a checkers
+    mapfile -t checkers < "$build/checkers.f"
     export PDMA_TB_ROOT="$root/verification/dma"
     (cd "$PDMA_TB_ROOT" && find tb env tests checkers -type f -print0 | sort -z | xargs -0 sha256sum) > "$build/testbench.sha256"
     if [[ -f $snapshot/simulation-only.json ]]; then
@@ -56,7 +57,7 @@ main() {
         "${vip_options[@]}" \
         "+define+DESIGNWARE_INCDIR=$DESIGNWARE_HOME" \
         -cm "$metrics" -cm_dir "$build/coverage.vdb" \
-        -f "$build/sources.f" "$custody" "$transfer" -f "$PDMA_TB_ROOT/tb/vip.f" -top pdma_vip_top \
+        -f "$build/sources.f" "${checkers[@]}" -f "$PDMA_TB_ROOT/tb/vip.f" -top pdma_vip_top \
         -Mdir="$build/csrc" -o "$build/simv" -l "$build/compile.log"
     (cd "$PDMA_TB_ROOT" && sha256sum --check --status "$build/testbench.sha256")
     sha256sum --check --status "$build/jarvisuk.sha256"

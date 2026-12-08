@@ -6,12 +6,12 @@ module DmaAxiWrite::<
     param OUTSTANDING: u32 = 8                                            ,
     const INDEX_BITS : u32 = if OUTSTANDING >: 1 ? $clog2(OUTSTANDING) : 1,
 ) (
-    clk  : input   clock                                                           ,
-    rst_n: input   reset_async_low                                                 ,
-    word64: input logic = 0,
-    awatop: output logic<6>,
-    port : modport DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave,
-    axi  : modport $std::axi4_if::<B>::write_master                                ,
+    clk   : input   clock                                                                 ,
+    rst_n : input   reset_async_low                                                       ,
+    word64: input   logic                                                              = 0,
+    awatop: output  logic                                                          <6>    ,
+    port  : modport DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave       ,
+    axi   : modport $std::axi4_if::<B>::write_master                                      ,
 ) {
     alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     struct WritePayload {
@@ -21,22 +21,22 @@ module DmaAxiWrite::<
         length: logic<M::LENGTH_BITS>,
     }
     struct Address {
-        wrap: logic,
-        rmw: MemoryOperation::Rmw,
-        channel : M::Channel                ,
-        address : logic     <64>            ,
-        selector: logic     <32>            ,
-        size    : logic     <3>             ,
-        length  : logic     <M::LENGTH_BITS>,
+        wrap    : logic                               ,
+        rmw     : MemoryOperation::Rmw                ,
+        channel : M::Channel                          ,
+        address : logic               <64>            ,
+        selector: logic               <32>            ,
+        size    : logic               <3>             ,
+        length  : logic               <M::LENGTH_BITS>,
     }
     struct AddressEntry {
         row  : logic  <INDEX_BITS>,
         value: Address            ,
     }
-    var address_entry: AddressEntry            ;
+    var address_entry: AddressEntry;
     struct WritePayloadEntry {
-        row          : logic       <INDEX_BITS>,
-        value        : WritePayload            ,
+        row  : logic       <INDEX_BITS>,
+        value: WritePayload            ,
     }
     var payload_entry: WritePayloadEntry                              ;
     var address_full : logic                                          ;
@@ -53,7 +53,7 @@ module DmaAxiWrite::<
     var address_row  : logic            <INDEX_BITS>                  ;
     var data_row     : logic            <INDEX_BITS>                  ;
     var tags         : M::Tag                            [OUTSTANDING];
-    var available    : logic                                          ;
+    var issue_ready  : logic                                          ;
     var found        : logic                                          ;
     var receipt_ready: logic                                          ;
     assign address     = address_entry.value;
@@ -63,20 +63,24 @@ module DmaAxiWrite::<
     let accept           : logic = port.valid && port.ready;
     let data_complete    : logic = axi.wvalid && axi.wready && axi.wlast;
     let response_complete: logic = axi.bvalid && axi.bready;
-    assign port.ready   = !(address_full || data_full) && available;
-    assign axi.awvalid  = !address_empty;
-    assign axi.awaddr   = address.address;
-    assign axi.awlen    = address.length as 8;
-    assign axi.awsize   = address.size as B::size_t;
-    assign awatop       = if address_empty ? 0 : case address.rmw {
-        MemoryOperation::Rmw::Add:      6'h10,
-        MemoryOperation::Rmw::Clear:    6'h11,
-        MemoryOperation::Rmw::Xor:      6'h12,
-        MemoryOperation::Rmw::Set:      6'h13,
-        MemoryOperation::Rmw::Exchange: 6'h30,
-        MemoryOperation::Rmw::Compare:  6'h31,
-        default: 0,
-    };
+    assign port.ready  = !(address_full || data_full) && issue_ready;
+    assign axi.awvalid = !address_empty;
+    assign axi.awaddr  = address.address;
+    assign axi.awlen   = address.length as 8;
+    assign axi.awsize  = address.size as B::size_t;
+    assign awatop      = if address_empty ?
+        0
+    :
+        case address.rmw {
+            MemoryOperation::Rmw::Add     : 6'h10,
+            MemoryOperation::Rmw::Clear   : 6'h11,
+            MemoryOperation::Rmw::Xor     : 6'h12,
+            MemoryOperation::Rmw::Set     : 6'h13,
+            MemoryOperation::Rmw::Exchange: 6'h30,
+            MemoryOperation::Rmw::Compare : 6'h31,
+            default                       : 0,
+        }
+    ;
     assign axi.awburst  = (if address.wrap ? 2'b10 : 2'b01) as B::burst_t;
     assign axi.awuser   = (address.selector as M::USER_BITS) | ((address.channel as M::USER_BITS) << M::CONTEXT_BITS);
     assign axi.awcache  = 0;
@@ -93,9 +97,9 @@ module DmaAxiWrite::<
     assign axi.wdata  = ((payload.data >> (((beat as u32) << payload.size) << 3)) as M::DATA_BITS) << (lane * 8);
     assign axi.wstrb  = (all_lanes >> (B::DATA_WIDTH_BYTES - (1 << payload.size))) << lane;
     assign axi.bready = receipt_ready && (!found || (addressed[oldest] && written[oldest]));
-    let compare: logic = port.request.rmw == MemoryOperation::Rmw::Compare;
-    let upper: logic = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
-    let pair: logic<128> = port.request.data as 128;
+    let compare: logic      = port.request.rmw == MemoryOperation::Rmw::Compare;
+    let upper  : logic      = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
+    let pair   : logic<128> = port.request.data as 128;
     inst addresses: $std::fifo #(
         TYPE         : AddressEntry,
         DEPTH        : OUTSTANDING ,
@@ -112,13 +116,14 @@ module DmaAxiWrite::<
         i_pop        : axi.awvalid && axi.awready,
         o_data       : address_entry             ,
         i_data       : AddressEntry'{
-            row     : allocation                                ,
+            row     : allocation,
             value   : Address'{
-                wrap: upper, rmw: port.request.rmw,
+                wrap    : upper    ,
+                rmw     : port.request.rmw        ,
                 channel : port.request.tag.channel,
-                address : port.request.address                      ,
-                selector: port.request.selector                     ,
-                size    : port.request.size                         ,
+                address : port.request.address    ,
+                selector: port.request.selector   ,
+                size    : port.request.size       ,
                 length  : port.request.length
             }
         },
@@ -139,13 +144,21 @@ module DmaAxiWrite::<
         i_pop        : data_complete,
         o_data       : payload_entry,
         i_data       : WritePayloadEntry'{
-            row   : allocation                           ,
-            value : WritePayload'{
-                data  : if !upper ? port.request.data : if word64 ?
-                    {pair[63:0], pair[127:64]} as M::BURST_BITS : {pair[31:0], pair[63:32]} as M::BURST_BITS,
-                lane  : (if compare ? port.request.address & (if word64 ? ~64'd15 : ~64'd7)
-                    : port.request.address) as M::DATA_SIZE,
-                size  : port.request.size                    ,
+            row  : allocation,
+            value: WritePayload'{
+                data : if !upper ?
+                    port.request.data
+                : if word64 ?
+                    {pair[63:0], pair[127:64]} as M::BURST_BITS
+                :
+                    {pair[31:0], pair[63:32]} as M::BURST_BITS
+                ,
+                lane: (if compare ?
+                    port.request.address & (if word64 ? ~64'd15 : ~64'd7)
+                :
+                    port.request.address
+                ) as M::DATA_SIZE,
+                size  : port.request.size                                                                                          ,
                 length: port.request.length
             }
         },
@@ -154,16 +167,16 @@ module DmaAxiWrite::<
         DEPTH   : OUTSTANDING ,
         KEY_BITS: B::ID_LENGTH,
     ) (
-        clk                                                    ,
-        rst_n                                                  ,
-        issue     : accept                                     ,
-        issue_key : {port.request.tag.channel, 1'b1} as B::id_t,
-        available                                              ,
-        allocation                                             ,
-        lookup_key: axi.bid                                    ,
-        found                                                  ,
-        oldest                                                 ,
-        retire    : response_complete && found,
+        clk                                                     ,
+        rst_n                                                   ,
+        issue_valid: accept                                     ,
+        issue_key  : {port.request.tag.channel, 1'b1} as B::id_t,
+        issue_ready                                             ,
+        allocation                                              ,
+        lookup_key : axi.bid                                    ,
+        found                                                   ,
+        oldest                                                  ,
+        retire     : response_complete && found,
     );
     inst receipt: common_cell::ReadyValidSlice #(
         TYPE: M::Receipt                                 ,

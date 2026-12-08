@@ -6,8 +6,8 @@ technology/electrical budgets belong to the integrating platform.
 
 | File | Role |
 | --- | --- |
-| `common_cell::constraints/duplex_mailbox.tcl` | Reusable instance-scoped handshake timing API; no clock creation or global exceptions |
-| `common_cell::constraints/async_queue.tcl` | Reusable FIFO data/Gray-pointer budgets and synchronizer-chain metadata |
+| `common_cell::duplex_mailbox` | Reusable instance-scoped handshake timing API; no clock creation or global exceptions |
+| `common_cell::async_queue` | Reusable FIFO data/Gray-pointer budgets and synchronizer-chain metadata |
 | `common_cell::constraints/ip.tcl` | Veryl metadata entry exporting the package's contracts; no automatic constraint or waiver application |
 | `impl/dma/profiles/core.tcl` | DMA core integration: port ownership, clocks, reset contract, provider/instance bindings, depths and maximum delays |
 | `tools/rtl-flow/implementation/constraints-common.tcl` | Standalone clock SDC and explicit provider invocation |

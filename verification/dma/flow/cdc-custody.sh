@@ -16,13 +16,15 @@ main() {
     pdma_new_run "$run"
     python3 "$root/tools/rtl-flow/snapshot_sources.py" "$snapshot" "$run/sources.f" --quoted
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
-    custody=$(python3 "$root/tools/rtl-flow/ip/bundle.py" locate "$snapshot" common_cell verification/cdc_custody.sv)
+    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" common_cell > "$run/checkers.f"
+    local -a checkers
+    mapfile -t checkers < "$run/checkers.f"
     cd "$run"
-    sha256sum sources.f "$snapshot/snapshot.sha256" "$custody" "$root/verification/dma/tb/bindings.sv" \
+    sha256sum sources.f "$snapshot/snapshot.sha256" "${checkers[@]}" "$root/verification/dma/tb/bindings.sv" \
         "$root/verification/dma/tests/cdc_custody.sv" > inputs.sha256
     pdma_execute 180 compile.log "${PDMA_SIM_COMPILER:-vcs}" -full64 -sverilog \
         -timescale=1ns/1ps -f "$run/sources.f" \
-        "$custody" "$root/verification/dma/tb/bindings.sv" \
+        "${checkers[@]}" "$root/verification/dma/tb/bindings.sv" \
         "$root/verification/dma/tests/cdc_custody.sv" -top "$top" \
         -o "$run/simv"
     : > results.txt

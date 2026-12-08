@@ -149,16 +149,20 @@ def main():
         for name in ("ip-manifest.tcl", "ip-manifest.json"):
             shutil.copyfile(source / name, target / name)
         return
-    if mode == "locate" and len(arguments) == 2:
-        provider, name = arguments
+    if (mode == "locate" and len(arguments) == 2) or (mode == "checkers" and len(arguments) == 1):
         root = Path(source).resolve()
-        package = json.loads((root / "ip-manifest.json").read_text())[provider]
-        if name not in package["files"]:
-            raise ValueError("undeclared package resource")
-        file = root / package["directory"] / name
-        if not file.is_file() or root not in file.resolve().parents:
-            raise ValueError("missing or external bundled resource")
-        print(file)
+        package = json.loads((root / "ip-manifest.json").read_text())[arguments[0]]
+        if mode == "locate":
+            names = [arguments[1]]
+            if names[0] not in package["files"]:
+                raise ValueError("undeclared package resource")
+        else:
+            names = [name for name in package["files"]
+                     if name.startswith("verification/") and name.endswith(".sv")]
+            if not names:
+                raise ValueError("package declares no verification sources")
+        for name in names:
+            print(resource_path(root, str(Path(package["directory"]) / name)))
         return
     entries = projects(json.loads(Path(source).read_text()))
     if mode == "bundle" and len(arguments) == 1:

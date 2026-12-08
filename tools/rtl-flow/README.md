@@ -15,13 +15,13 @@ bash tools/rtl-flow/veryl.sh --version
 export PATH="$(bash tools/rtl-flow/veryl.sh --print-bin-dir):$PATH"
 ```
 
-The selected recipe is `upstream-75c47070-generic-struct`. It builds post-0.22.1
-Veryl commit `75c47070ca1f89428390229c3502df409e139645` with Rust 1.97.0,
-locked Cargo dependencies and the `release-verylup` profile. This upstream
-revision includes the wide-array fix. The recipe still applies the
-generic-parameter and struct-member-width fixes. The submodule pins the
-launcher, source hash and ordered patches. See the
-[candidate comparison](../../external/my-veryl/CANDIDATE-75c47070.md).
+The selected recipe, `upstream-7e5c4e61-generic-struct`, builds Veryl commit
+`7e5c4e613bc79619148cab1350f5081719550838` with Rust 1.97.0, locked Cargo
+dependencies and the `release-verylup` profile. The compiler embeds the official
+standard library from that revision. Its three compiler patches correct generic
+module parameter overrides, nested interface widths and run-time struct member
+packing. The submodule pins the archive and ordered patch hashes.
+[Reproducers and upstream PRs](../../external/my-veryl/UPSTREAM.md#compiler-candidate-7e5c4e61).
 
 The upstream installer verifies source, patches and cached executable bytes and
 serializes installation. PDMA defaults its cache to `tools/rtl-flow/.run/tools`,
@@ -36,6 +36,19 @@ for this pin. Compiler regressions now live in the helper's `regressions/` nativ
 projects; run those with the selected compiler on PATH. DMA's native tests remain
 in `rtl/src/tests`. `node --test tools/rtl-flow/tests/veryl_test.mjs` checks PDMA's
 forwarding boundary; installer integrity tests belong to my-veryl.
+
+### PDMA qualification for upstream-7e5c4e61
+
+Both the 2- and 8-channel dual-atomic profiles built with the published cell
+dependencies. All 51 native tests passed on CC and Cranelift for each profile
+at seed 23 with DUT reuse disabled. The 64-byte Copy test observed 10 bus
+cycles between write responses with no stalls and 12 with backpressure,
+matching the previous compiler on that test.
+
+Fresh UVM builds of the two profiles each passed all 135 DUT scenarios at
+seed 19 with randomized clocks. Each build also rejected all nine checker
+mutations with their expected diagnostics. Timing, CDC and RDC results
+remain bound to their original snapshots.
 
 ### PDMA qualification for upstream-75c47070
 

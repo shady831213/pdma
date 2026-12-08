@@ -86,6 +86,36 @@ accepts an aligned zero-strobe write even to a read-only leaf and rejects
 changes to masked bits. Sharing its bus request type alone does not give
 other IPs the same CSR semantics.
 
+### Published cell integration, 2026-12-08
+
+The [package lock](../../rtl/Veryl.lock) selects `common_cell 0.3.0` and
+`tech_cell_generic 0.1.2` with my-veryl `3a83b697` and its upstream
+standard library. CC and Cranelift each passed all 51 DMA native tests on
+both dual-atomic profiles. Each profile also passed all 135 UVM scenarios
+at seed 19 and rejected all nine checker mutations with the expected
+diagnostics. The 3-channel profile with three prefetch entries and three
+Copy slots passed multichannel Copy, fetch backpressure and SG recovery at
+seed 41.
+
+On both the 2- and 8-channel profiles, the 16 KiB linear Copy took 2,048
+cycles for 2,048 beats in each direction and 2,113 cycles from descriptor
+AR to Fence B. Two-span SG retained its 157-cycle boundary gap and its
+2,512-cycle descriptor-to-Fence latency. CDC review resolved all
+33 findings on each profile. RDC review resolved all
+2,382 and 4,494 findings respectively.
+Both reviews checked the zero-fanout sinks against elaborated connectivity.
+
+| Channels | Mapped logic area | Change from local extraction candidate above | Vectorless power (mW) | Core / bus / register setup slack (ps) |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 41,963.213 | -0.13% | 78.473 | 0 / 0 / 307 |
+| 8 | 97,786.552 | -0.62% | 160.684 | 0 / 0 / 307 |
+
+The maps use the same clock targets, library selection, RAM budget and
+synthesis settings as the extraction candidate above. Both passed mapped
+CDC timing constraints and the restored RAM boundary audit. These figures
+exclude SRAM macro area, power and intrinsic timing. Routed timing and
+workload power require physical implementation and activity data.
+
 ### Formatting and regression upkeep
 
 The pinned Veryl formatter reports differences in 23 design and 28 native

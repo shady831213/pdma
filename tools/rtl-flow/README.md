@@ -49,6 +49,8 @@ Fresh UVM builds of the two profiles each passed all 135 DUT scenarios at
 seed 19 with randomized clocks. Each build also rejected all nine checker
 mutations with their expected diagnostics. Timing, CDC and RDC results
 remain bound to their original snapshots.
+The [cell integration qualification](../../docs/rtl/organization-review.md#published-cell-integration-2026-12-08)
+records the subsequent 0.3.0/0.1.2 package results with this compiler.
 
 ### PDMA qualification for upstream-75c47070
 

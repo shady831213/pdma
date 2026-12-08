@@ -40,22 +40,22 @@ identifies the current owners.
    [write lane](../../rtl/src/dma/memory/axi/write.veryl) ·
    [atomic return](../../rtl/src/dma/memory/axi/atomic_return.veryl)
 
-### Candidates for my-veryl-cells
+### Shared cells used by DMA
 
-| Candidate | Public boundary | Evidence and qualification before extraction |
+| Cell | Public boundary | Integration and verification |
 | --- | --- | --- |
 | `KeyedSlotPool` ([read](../../rtl/src/dma/memory/axi/read.veryl) and [write](../../rtl/src/dma/memory/axi/write.veryl) instances) | A pool of rows shared among opaque keys. Issue allocates a free row. A lookup returns the oldest live row for its key. Retiring it leaves the order of all other keys intact. The AXI lanes own tags, payloads, beats and terminal-response decisions. | Both lanes instantiate it. The library test checks each allocation against free capacity and each lookup against insertion timestamps. It exercises depths 1, 3 and 8 over 5,000 random cycles plus directed fill, retirement, reset and drain. Substituting newest for oldest fails the ordering check. |
 | Bounded index increment | The pure `IndexMath::next(index, entries)` function takes the configured count as an operand. Veryl can pass an instance parameter directly here. Specializing a package on that module parameter produced a cyclic type dependency. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/channel/fetch.veryl) and the [Copy window](../../rtl/src/dma/execution/copy/window.veryl) use the same function. The [channel grant cursor](../../rtl/src/dma/datapath.veryl) wraps at the configured channel count even when carried in a wider transport type. The execution grant cursor also advances on a valid grant. The library test checks every valid input at N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
 
-For the row pool, callers issue only when `available` and retire only when
-`found`. Both decisions observe pre-edge occupancy. A freed row becomes
-available on the next cycle. When capacity exists, issue and retirement can
-occur together for equal or different keys. The allocation result matters
-only on admission; callers can use any free row. The existing shared
+The AXI lanes hold `issue_valid` and `issue_key` while the pool stalls.
+They write the row payload at `allocation` on an `issue_valid && issue_ready`
+edge. A lookup can retire its head on the same edge if `found` was high
+before the edge. A full pool makes a retired row available in the following
+cycle. The existing shared
 `AgeOrder` cell tracks relative age among caller-owned entries. The row pool
 also owns allocation, occupancy and per-key ordering, which its consumers need.
 
-The local integration candidate uses the same 2- and 8-channel dual-atomic
+The initial extraction candidate used the same 2- and 8-channel dual-atomic
 profiles as the accepted design. Both passed the long linear Copy at 2,048
 read and write beats in 2,048 cycles per direction and 2,113 cycles from
 descriptor to Fence. The two-span SG case retained its 157-cycle boundary

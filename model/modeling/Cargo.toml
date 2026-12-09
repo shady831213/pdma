@@ -17,6 +17,13 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/shady831213/pdma"
 publish = false
 
+[workspace.dependencies]
+hw-model-io = { version = "0.1.1", default-features = false }
+hw-model-irq = "0.1.1"
+hw-model-pipeline = "0.2.1"
+hw-model-schema = "0.3.1"
+hw-model-swenv = "0.1.1"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unsafe_op_in_unsafe_fn = "deny"

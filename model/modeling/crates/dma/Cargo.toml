@@ -9,10 +9,10 @@ publish.workspace = true
 description = "Multi-channel DMA hardware with a shared staged execution engine"
 
 [dependencies]
-hw-model-io = "0.1.1"
+hw-model-io = { workspace = true, default-features = true }
 pdma-model-contract = { path = "../contract" }
-hw-model-pipeline = "0.2.1"
-hw-model-schema = "0.3.1"
+hw-model-pipeline.workspace = true
+hw-model-schema.workspace = true
 
 [lints]
 workspace = true

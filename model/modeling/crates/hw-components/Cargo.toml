@@ -9,8 +9,8 @@ publish.workspace = true
 description = "PDMA access windows, contexts and management interface hardware"
 
 [dependencies]
-hw-model-io = "0.1.1"
-hw-model-schema = "0.3.1"
+hw-model-io = { workspace = true, default-features = true }
+hw-model-schema.workspace = true
 pdma-model-contract = { path = "../contract" }
 pdma-model-dma = { path = "../dma" }
 
@@ -18,4 +18,4 @@ pdma-model-dma = { path = "../dma" }
 workspace = true
 
 [dev-dependencies]
-hw-model-pipeline = "0.2.1"
+hw-model-pipeline.workspace = true

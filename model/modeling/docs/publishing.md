@@ -1,6 +1,8 @@
 # Published Rust libraries
 
-PDMA consumes the six `hw-model-*` libraries from crates.io. Source, release
+PDMA consumes the six `hw-model-*` libraries from crates.io. The workspace
+[manifest](../Cargo.toml) selects the five direct dependencies. The schema
+facade pins its macro crate, and [Cargo.lock](../Cargo.lock) records all six checksums. Source, release
 instructions and standalone consumer fixtures are maintained in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
 
 The [PDMA release record](https://github.com/shady831213/pdma/blob/3b6aa98f8a2e8eab39a024344178b93fd5fa687a/model/modeling/docs/publishing.md)

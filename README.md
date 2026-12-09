@@ -11,7 +11,7 @@ outside the data path.
 
 | Layer | Responsibility | Current status |
 | --- | --- | --- |
-| Copy Engine core | Channel arbitration, command execution, completion, fault/resume and independent channel reset | Rust functional model and DMA RTL for Copy, Write, Fill, Wait, Timestamp, Fence, Trap and context Drain/Abort |
+| Copy Engine core | Channel arbitration, command execution, completion, fault/resume and independent channel reset | Rust functional model and DMA RTL for nine command families, plus context Drain/Abort |
 | Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Executable managed model implemented; corresponding RTL/subsystem integration deferred |
 | Integration platform | Trusted requester identity, memory backing/translation, interconnect and interrupt transport | Injected model capabilities; actual PCIe/IOMMU integration unimplemented |
 
@@ -39,8 +39,9 @@ scatter/gather Copy, Write32/64, patterned Fill, Wait32/64, Timestamp, Fence32/6
 and Trap. An unsatisfied Wait retains its place in the channel while peers can
 use the engine. The context maintenance port accepts Drain and Abort for a
 specified set of channels. The core has a 32/64-bit AXI4-Lite register
-port and uses ordinary AXI memory reads and writes. Atomic and Semaphore commands, CPU,
-peripheral hardware and firmware integration remain future RTL work.
+port. AXI5 profiles can enable native Atomic and Semaphore independently for
+32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
+CPU, peripheral hardware and firmware integration remain future RTL work.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 [verification results](verification/dma/results.md).
 

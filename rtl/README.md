@@ -66,8 +66,9 @@ mapped logic from excluded SRAM cost; the generic array mode remains available.
 
 Keep DMA in one native project, with reusable cells in their own library project;
 the Rust module tree is not a prescribed RTL hierarchy.
-The DMA project consumes [my-veryl-cells](https://github.com/shady831213/my-veryl-cells)
-through exact native package versions and a committed lockfile. Compiler recipes
+The registry indexes both releases. Veryl resolves their exact versions in
+`Veryl.toml` and fetches the revisions in `Veryl.lock` from
+[my-veryl-cells](https://github.com/shady831213/my-veryl-cells). Compiler recipes
 come from the pinned `external/my-veryl` submodule; see [tool setup](../tools/rtl-flow/README.md).
 Do not create empty pipeline controllers or one project per proposed module.
 Firmware stays software under `model/modeling/crates/firmware`; a hardware wrapper
@@ -75,9 +76,8 @@ does not own its policy or introduce another software runtime.
 
 Veryl is the design source. Generated SystemVerilog, dependency checkouts,
 filelists, simulator caches and waveforms are build artifacts. Use native
-Veryl source discovery and dependencies. The configured integration project selects
-type arguments and references the real source directory; it never copies the
-design or substitutes a hand-maintained source list for native discovery. `Veryl.lock` pins the resolved native project dependencies.
+Veryl source discovery and dependencies. The selected top binds the bus types
+and geometry to the DMA core. `Veryl.lock` pins the resolved dependencies.
 
 Regenerate layout metadata from the Rust contract, then run the native checks:
 
@@ -116,15 +116,27 @@ The helper owns the compiler regression tests; PDMA qualifies the generated DMA 
 
 ## Static integration profiles
 
-Install the configured-snapshot dependency in the flow's Python environment
-with `python3 -m pip install -r rtl/flow/requirements.txt` from the repository root.
-The generated project resolves each native source path relative to the original
-manifest and adds its own `src` for the configuration wrapper.
+Run `veryl build` from `rtl/` to build the default `pdma_rtl_DmaConfigured`
+top. The native [manifest](Veryl.toml) owns the independent properties and
+selects one physical port declaration in `build.sources`: `top/axi5` exposes
+AWATOP and `top/axi4` omits it. Both tops instantiate `DmaCore` directly as
+`dma`. To build another configuration natively, select its top source root and
+set its properties in the manifest.
 
-Use `bash rtl/flow/snapshot.sh NEW_OUTPUT [PROFILE_JSON]` for DMA-level simulation
-and implementation. The default profile is `rtl/profiles/default.json`; an override
-file supplies only independent inputs. `PDMA_CHANNEL_COUNT` may select a count
-when creating the snapshot. Subsequent VIP and implementation runs consume that
-snapshot's configuration; conflicting overrides fail before launching a tool.
-The generic `tools/rtl-flow/snapshot.sh` remains available for native projects.
+For verification or implementation, use
+`bash rtl/flow/snapshot.sh NEW_OUTPUT [PROFILE_JSON]`. A JSON override can supply
+any subset of the independent inputs, including `memory_axi_version`.
+`PDMA_CHANNEL_COUNT` may select the count during snapshot creation.
+The flow validates the inputs and keeps a private manifest, lockfile and output
+directory per run so configurations can build concurrently from the same tracked
+sources. VIP and implementation consume the resolved snapshot. Install
+`rtl/flow/requirements.txt` in the environment that prepares these snapshots.
+
+Synthesis constraints and testbench probes use the public top and source-level
+instance paths (for example `dma/transport`). Treat a generic SV type name as
+compiler output. The SV testbench binding reads the actual type of each AXI
+port from the emitted top. An upgrade or a change to generic arguments can
+change generated names and source lines. Recheck source-bound coverage and
+CDC/RDC dispositions when their input fingerprint changes. After synthesis
+ungrouping, the constraints resolve cells through their RTL origins.
 See [configuration and parameter dependencies](../docs/rtl/configuration.md).

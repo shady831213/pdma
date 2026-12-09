@@ -10,8 +10,33 @@ from pathlib import Path
 import re
 import shutil
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    tomllib = None
+
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT = ROOT / 'rtl/profiles/default.json'
+AXI_TOP = {4: 'top/axi4', 5: 'top/axi5'}
+
+
+def default_manifest():
+    source = (ROOT / 'rtl/Veryl.toml').read_text()
+    if tomllib is not None:
+        return tomllib.loads(source)
+    import tomlkit
+    return tomlkit.loads(source).unwrap()
+
+
+def top_version(sources):
+    if not isinstance(sources, list) or not all(isinstance(root, str) for root in sources):
+        raise ValueError('build.sources must be an array of paths')
+    rtl = ROOT / 'rtl'
+    tops = {(rtl / path).resolve(): version for version, path in AXI_TOP.items()}
+    paths = [(rtl / root).resolve() for root in sources]
+    versions = [tops[path] for path in paths if path in tops]
+    if len(versions) != 1:
+        raise ValueError('build.sources must select exactly one AXI top')
+    return versions[0]
 
 
 def inputs(value):
@@ -21,8 +46,9 @@ def inputs(value):
 
 
 def resolve(overrides=None):
-    with DEFAULT.open() as stream:
-        values = json.load(stream)
+    native = default_manifest()
+    values = native['properties'].copy()
+    values['memory_axi_version'] = top_version(native['build']['sources'])
     overrides = inputs({} if overrides is None else overrides)
     if set(overrides) - set(values):
         raise ValueError('only independent profile inputs may be configured')
@@ -68,8 +94,7 @@ def resolve(overrides=None):
 
 
 def selected(path=None):
-    with Path(path or DEFAULT).open() as stream:
-        overrides = inputs(json.load(stream))
+    overrides = inputs(json.loads(Path(path).read_text())) if path else {}
     if 'PDMA_CHANNEL_COUNT' in os.environ:
         count = os.environ['PDMA_CHANNEL_COUNT']
         if not re.fullmatch('[1-8]', count):
@@ -86,19 +111,16 @@ def project(destination, values):
     import tomlkit
 
     rtl = ROOT / 'rtl'
-    manifest = tomlkit.loads((rtl / 'Veryl.toml').read_text())
-    build = manifest.setdefault('build', tomlkit.table())
-    # Veryl resolves sources relative to the manifest and defaults to its directory.
-    legacy = build.pop('source', '')
-    if not isinstance(legacy, str):
-        raise ValueError('build.source must be a path')
-    roots = [legacy] if legacy else build.get('sources', ['.'])
-    if not isinstance(roots, list) or not all(isinstance(path, str) for path in roots):
-        raise ValueError('build.sources must be an array of paths')
-    build['sources'] = [str((rtl / path).resolve()) for path in roots] + ['src']
+    native = tomlkit.loads((rtl / 'Veryl.toml').read_text())
+    roots = native['build']['sources']
+    default_top = (rtl / AXI_TOP[top_version(roots)]).resolve()
+    selected_top = (rtl / AXI_TOP[values['memory_axi_version']]).resolve()
+    paths = [(rtl / root).resolve() for root in roots]
+    native['build']['sources'] = [str(selected_top if path == default_top else path) for path in paths]
+    for key in native['properties']:
+        native['properties'][key] = values[key]
     destination.mkdir(parents=True, exist_ok=False)
-    (destination / 'src').mkdir()
-    (destination / 'Veryl.toml').write_text(tomlkit.dumps(manifest))
+    (destination / 'Veryl.toml').write_text(tomlkit.dumps(native))
     shutil.copyfile(ROOT / 'rtl/Veryl.lock', destination / 'Veryl.lock')
     (destination / 'configuration.json').write_text(json.dumps(values, indent=2) + '\n')
     (destination / 'configuration.tcl').write_text(tcl(values))
@@ -107,43 +129,6 @@ def project(destination, values):
                'READ_OUTSTANDING': 'read_outstanding', 'WRITE_OUTSTANDING': 'write_outstanding'}
     (destination / 'configuration.svh').write_text('`ifndef PDMA_CONFIGURATION_SVH\n`define PDMA_CONFIGURATION_SVH\n'
         + ''.join(f'`define PDMA_{k} {values[v]}\n' for k, v in defines.items()) + '`endif\n')
-    r = f'$std::axi4_lite_pkg::<32, {values["register_bytes"]}, 1>'
-    b = f'$std::axi4_pkg::<64, {values["memory_bytes"]}, {values["id_bits"]}, 35, 1, 2, 35, 2>'
-    axi5 = values['memory_axi_version'] == 5
-    atop_port = "    awatop: output 'bus logic<6>,\n" if axi5 else ''
-    atop_connection = 'awatop' if axi5 else 'awatop: _'
-    ports = f'''reg_clk: input 'registers clock, reg_rst_n: input 'registers reset_async_low,
-    core_clk: input 'core clock, core_rst_n: input 'core reset_async_low,
-    timer_available: input 'core logic, timer_value: input 'core logic<64>,
-    maint_valid: input 'core logic, maint_abort: input 'core logic,
-    maint_context: input 'core logic<32>, maint_channels: input 'core logic<CHANNELS>,
-    maint_ready: output 'core logic, maint_status: output 'core MaintenanceState::Status,
-    maint_failed: output 'core logic<CHANNELS>,
-    bus_clk: input 'bus clock, bus_rst_n: input 'bus reset_async_low,
-    cfg: modport 'registers $std::axi4_lite_if::<REG>::slave,
-    memory: modport 'bus $std::axi4_if::<BUS>::master,
-{atop_port}    irq: output 'core logic<CHANNELS>,
-    fatal_irq: output 'core logic, fatal: output 'core logic,'''
-    ports = ports.replace('REG', r).replace('BUS', b).replace('CHANNELS', str(values['channels']))
-    knobs = {'CHANNEL_COUNT':'channels', 'PREFETCH_DEPTH':'prefetch_depth', 'READ_OUTSTANDING':'read_outstanding',
-             'WRITE_OUTSTANDING':'write_outstanding', 'REQUEST_DEPTH':'request_depth', 'RECEIPT_DEPTH':'receipt_depth'}
-    parameters = ',\n        '.join(f'{name}: {values[key]}' for name, key in knobs.items())
-    for key in ('atomic32', 'atomic64'):
-        parameters += f',\n        {key.upper()}: {str(bool(values[key])).lower()}'
-    native = f'''// Generated static integration binding; no added state or latency.
-pub module DmaConfigured (
-    {ports}
-) {{
-    inst dma: DmaCore::<{r}, {b}, {values['burst_beats']}, {values['slots']}> #(
-        {parameters},
-    ) (
-        reg_clk, reg_rst_n, core_clk, core_rst_n, bus_clk, bus_rst_n,
-        timer_available, timer_value, maint_valid, maint_abort, maint_context, maint_channels,
-        maint_ready, maint_status, maint_failed, cfg, memory, {atop_connection}, irq, fatal_irq, fatal,
-    );
-}}
-'''
-    (destination / 'src/profile.veryl').write_text(native)
 
 
 def main():

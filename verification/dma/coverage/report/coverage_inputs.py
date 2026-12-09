@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Checked-in SV integration wiring for the native Veryl tops.
+    '2d22f1744cee8390546bfcaba299106a5a43c6f8a8074d97b15d1fc4c4493cee',
     # Registry cell names in the DUT bindings and the CDC custody test.
     '3810a5d77c5d35816a0db4cb9cdbb2c659d2255b02eda3c6b07c1655ff4bd01b',
     '2d32839cb688e9c75b66abeb37f2093dc9436c4f421e291e66aab160e021638a',

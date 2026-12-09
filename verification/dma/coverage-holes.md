@@ -5,6 +5,8 @@
 The [review table](coverage/points.tsv) identifies the channel profile, instance,
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
+Where the native Veryl top changed the emitted SV, `old => native` records both
+exact coordinates or expressions. The reviewed hardware fingerprint selects one.
 Port records identify a bit and a direction. Channel and burst-row placeholders
 expand against the elaborated dimensions. Each expanded row must match exactly
 one unhit native point. The [reasons](coverage/reasons.json) cite the source

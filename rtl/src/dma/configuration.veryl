@@ -1,0 +1,9 @@
+// Constant inputs to the selected integration top and its AXI specializations.
+package DmaConfig {
+    const CHANNELS      : u32 = $prop::channels as u32;
+    const REGISTER_BYTES: u32 = ($prop::register_bits / 8) as u32;
+    const MEMORY_BYTES  : u32 = ($prop::memory_bits / 8) as u32;
+    const ID_BITS       : u32 = $clog2(2 * CHANNELS);
+    const BURST_BEATS   : u32 = $prop::burst_beats as u32;
+    const SLOTS         : u32 = $prop::slots as u32;
+}

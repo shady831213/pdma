@@ -1,34 +1,38 @@
-"""Bind the VIP to compiler-emitted interface types, without guessing mangling."""
+"""Export the native top's concrete SV interface names for external testbenches."""
 import json
 from pathlib import Path
 import re
+import shutil
 import sys
 
 
 def binding(snapshot):
-    sources = list(snapshot.glob('*_profile.sv'))
-    if len(sources) != 1:
-        raise ValueError('expected one native integration profile')
-    source = sources[0].read_text()
-    types = {}
-    for port, direction in (('cfg', 'slave'), ('memory', 'master')):
-        matches = re.findall(r'(\w+)\.' + direction + r'\s+' + port + r'\b', source)
-        if len(matches) != 1:
-            raise ValueError(f'missing unique compiler interface for {port}')
-        types[port] = matches[0]
-    text = f'{types["cfg"]} cfg();\n{types["memory"]} memory();\n'
+    tops = list(snapshot.glob('*_configured.sv'))
+    if len(tops) != 1:
+        raise ValueError('expected one emitted configured top')
+    module = re.search(r'^module pdma_rtl_DmaConfigured\s*\((.*?)\);', tops[0].read_text(), re.M | re.S)
+    if not module:
+        raise ValueError('missing public DMA top declaration')
+    header = module[1]
     axi5 = json.loads((snapshot / 'configuration.json').read_text())['memory_axi_version'] == 5
-    if not axi5:
-        text += "assign control.awatop = '0;\n"
-    text += 'pdma_rtl_DmaConfigured integration(\n'
-    ports = {name: f'control.{name}' for name in ('reg_clk', 'reg_rst_n', 'core_clk', 'core_rst_n',
-             'timer_available', 'timer_value', 'maint_valid', 'maint_abort', 'maint_context',
-             'maint_channels', 'maint_ready', 'maint_status', 'maint_failed', 'bus_clk', 'bus_rst_n', 'irq', 'fatal', 'fatal_irq')}
+    if bool(re.search(r'\bawatop\b', header)) != axi5:
+        raise ValueError('AXI top port list disagrees with the snapshot configuration')
+    # Define types at the use site. SV requires concrete interface names here.
+    defines = []
+    for port, modport, macro in [('cfg', 'slave', 'CFG'), ('memory', 'master', 'MEMORY')]:
+        names = re.findall(rf'\b(\w+)\.{modport}\s+{port}\b', header)
+        if len(names) != 1:
+            raise ValueError(f'missing unique native interface type for {port}')
+        defines.append(f'`define PDMA_{macro}_INTERFACE {names[0]}\n')
     if axi5:
-        ports['awatop'] = 'control.awatop'
-    ports.update(cfg='cfg', memory='memory')
-    text += ',\n'.join(f'    .{name}({value})' for name, value in ports.items()) + '\n);\n'
-    (snapshot / 'dut_binding.svh').write_text(text)
+        defines.append('`define PDMA_HAS_AWATOP\n')
+    template = Path(__file__).resolve().parents[2] / 'verification/dma/tb/bindings/configured.svh'
+    with (snapshot / 'dut_binding.svh').open('w') as output:
+        output.writelines(defines)
+        with template.open() as wiring:
+            shutil.copyfileobj(wiring, output)
+        for define in defines:
+            output.write(f'`undef {define.split()[1]}\n')
 
 
 if __name__ == '__main__':

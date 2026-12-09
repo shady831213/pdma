@@ -90,7 +90,7 @@ has its own zero-delay qualification; other profiles remain open. See
 `docs/rtl/minimal-copy.md`. Register reset action/clear ports alone remain
 integration boundaries, not evidence of transaction drain without that owner.
 `DmaCore` statically connects control, execution and transport owners through typed
-interfaces without adding storage or cycle cuts. `rtl/profiles/default.json` selects
+interfaces without adding storage or cycle cuts. `rtl/Veryl.toml` selects
 the development integration profile (32-bit registers, 64-bit memory, eight rows
 per channel). RTL, VIP and implementation consume one resolved snapshot profile;
 dependent widths and RAM dimensions are derived. See `docs/rtl/configuration.md`

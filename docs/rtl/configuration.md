@@ -69,8 +69,12 @@ even when the channel enters reset after admission. The clock crossing retains c
 
 ## Inputs and dependencies
 
-`rtl/profiles/default.json` defines the development integration profile. An override
-JSON supplies any subset of these independent inputs. None is software writable.
+The [native Veryl manifest](../../rtl/Veryl.toml) defines the default integration
+using project properties and one AXI top source root. Both protocol variants
+export `pdma_rtl_DmaConfigured`. The AXI version selects a physical port list,
+so selecting `top/axi4` removes AWATOP even at the SV module boundary. The
+snapshot flow accepts a JSON override for any subset of the inputs below.
+An empty object uses the native defaults. None is software writable.
 
 | Input | Meaning | Default |
 | --- | --- | --- |
@@ -146,8 +150,8 @@ bash verification/dma/flow/compile.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/
 bash impl/dma/flow/genus.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/synthesis"
 ```
 
-The DMA wrapper creates a native integration project that references the real
-RTL sources and existing lockfile. Its `DmaConfigured` module selects native
+For a custom profile the snapshot launcher creates a Veryl manifest that references
+the same RTL sources and uses the checked-in lockfile. The checked-in `DmaConfigured` module selects native
 Veryl type arguments and contains only one `DmaCore` instance. Veryl still owns
 source discovery, dependency resolution and emitted file ordering. No emitted RTL
 is rewritten, and the design sources are not copied into an alternate tree.

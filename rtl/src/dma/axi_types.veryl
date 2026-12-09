@@ -1,0 +1,2 @@
+alias package DmaRegBus = $std::axi4_lite_pkg::<32, DmaConfig::REGISTER_BYTES, 1>;
+alias package DmaMemBus = $std::axi4_pkg::<64, DmaConfig::MEMORY_BYTES, DmaConfig::ID_BITS, 35, 1, 2, 35, 2>;

@@ -1,6 +1,8 @@
 """One profile must determine RTL, verification and implementation geometry."""
 import importlib.util
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -51,8 +53,11 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
                 dst = Path(tmp) / 'project'
                 configuration.project(dst, configuration.resolve({'memory_axi_version': version}))
-                source = (dst / 'src/profile.veryl').read_text()
-                self.assertEqual("awatop: output" in source, version == 5)
+                native = tomlkit.loads((dst / 'Veryl.toml').read_text())
+                roots = list(map(Path, native['build']['sources']))
+                self.assertEqual([p.name for p in roots if (p / 'configured.veryl').is_file()],
+                                 [f'axi{version}'])
+                self.assertFalse(list(dst.rglob('*.veryl')))
         with self.assertRaises(ValueError):
             configuration.resolve({'memory_axi_version': 3})
         self.assertEqual(configuration.resolve()['atomic32'], 0)
@@ -68,9 +73,9 @@ class ConfigurationTest(unittest.TestCase):
                 with self.subTest(a32=a32, a64=a64), tempfile.TemporaryDirectory() as tmp:
                     dst = Path(tmp) / 'project'
                     configuration.project(dst, c)
+                    native = tomlkit.loads((dst / 'Veryl.toml').read_text())
                     for bits, enabled in ((32, a32), (64, a64)):
-                        self.assertIn(f'ATOMIC{bits}: {str(bool(enabled)).lower()}',
-                                      (dst / 'src/profile.veryl').read_text())
+                        self.assertEqual(native['properties'][f'atomic{bits}'], enabled)
                         self.assertIn(f'`define PDMA_ATOMIC{bits} {enabled}',
                                       (dst / 'configuration.svh').read_text())
         for profile in ({'atomic64': 2}, {'atomic64': True}, {'atomic64': 1, 'memory_axi_version': 4},
@@ -85,42 +90,57 @@ class ConfigurationTest(unittest.TestCase):
             rtl = root / 'rtl'
             rtl.mkdir()
             (rtl / 'Veryl.lock').touch()
-            for name, build, roots in [
-                ('multiple', '[build]\nsources = [\n "src", # first root\n "../shared cells",\n]\n',
-                 [rtl / 'src', root / 'shared cells']),
-                ('absolute', f'[build]\nsources = ["{root}/shared"]\n', [root / 'shared']),
-                ('legacy', '[build]\nsource = "design"\n', [rtl / 'design']),
-                ('default', '', [rtl]),
-            ]:
-                with self.subTest(name=name), patch.object(configuration, 'ROOT', root):
-                    (rtl / 'Veryl.toml').write_text(
-                        '[project]\nname = "demo"\nversion = "0.1.0"\n'
-                        + build + '[metadata.fixture]\nsources = ["leave here"]\n')
-                    dst = root / name
-                    configuration.project(dst, configuration.resolve())
-                    generated = tomlkit.loads((dst / 'Veryl.toml').read_text())
-                    self.assertEqual(generated['build']['sources'], [*map(str, roots), 'src'])
-                    self.assertEqual(generated['metadata']['fixture']['sources'], ['leave here'])
-
-            (rtl / 'Veryl.toml').write_text('[build]\nsources = "src"\n')
-            with patch.object(configuration, 'ROOT', root), self.assertRaises(ValueError):
-                configuration.project(root / 'invalid', configuration.resolve())
-            self.assertFalse((root / 'invalid').exists())
+            source = configuration.ROOT / 'rtl/Veryl.toml'
+            native = tomlkit.loads(source.read_text())
+            native['build']['sources'] = ['src', '../shared cells', str(root / 'external'), str(rtl / 'top/axi5')]
+            native['metadata'] = {'fixture': {'sources': ['leave here']}}
+            (rtl / 'Veryl.toml').write_text(tomlkit.dumps(native))
+            with patch.object(configuration, 'ROOT', root):
+                dst = root / 'project'
+                configuration.project(dst, configuration.resolve({'memory_axi_version': 4}))
+                generated = tomlkit.loads((dst / 'Veryl.toml').read_text())
+                self.assertEqual(list(map(Path, generated['build']['sources'])), [
+                    rtl / 'src', root / 'shared cells', root / 'external', rtl / 'top/axi4'])
+                self.assertEqual(generated['metadata']['fixture']['sources'], ['leave here'])
 
     def test_manifest_selects_real_sources_and_types(self):
         with tempfile.TemporaryDirectory() as tmp:
             dst = Path(tmp) / 'project'
             c = configuration.resolve({'channels': 8, 'register_bits': 64, 'memory_bits': 128, 'slots': 3})
             configuration.project(dst, c)
-            native = (dst / 'src/profile.veryl').read_text()
-            self.assertIn('DmaCore::<', native)
-            self.assertIn('CHANNEL_COUNT: 8', native)
-            self.assertIn('64, 16, 4, 35, 1, 2, 35, 2', native)
-            self.assertIn('32, 8, 1', native)
+            native = tomlkit.loads((dst / 'Veryl.toml').read_text())
+            self.assertEqual(dict(native['properties']),
+                             {key: c[key] for key in configuration.default_manifest()['properties']})
             self.assertIn('"channels": 8', (dst / 'configuration.json').read_text())
-            self.assertFalse((dst / 'src/dma').exists(), 'must not duplicate design sources')
+            self.assertFalse(list(dst.rglob('*.veryl')), 'the profile must not generate or copy design sources')
             with self.assertRaises(FileExistsError):
                 configuration.project(dst, c)
+
+    def test_native_build_exposes_the_selected_bus(self):
+        compiler = configuration.ROOT / 'tools/rtl-flow/veryl.sh'
+        common_ports = {}
+        for version in (4, 5):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                project = Path(tmp) / 'project'
+                configuration.project(project, configuration.resolve({'memory_axi_version': version}))
+                build = subprocess.run(['bash', str(compiler), 'build', '--quiet'], cwd=project,
+                                       env=dict(os.environ, GIT_MASTER='1'), capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stderr)
+                sources = (project / 'pdma_rtl.f').read_text().splitlines()
+                top, = [Path(path) for path in sources if Path(path).name == 'configured.sv']
+                header, body = top.read_text().split('module pdma_rtl_DmaConfigured (', 1)[1].split(');', 1)
+                self.assertRegex(header, r'\.slave\s+cfg\b')
+                self.assertRegex(header, r'\.master\s+memory\b')
+                self.assertEqual('awatop' in header, version == 5)
+                self.assertRegex(body, r'\)\s+dma\s*\(')
+                ports = [port.split() for port in header.split(',')]
+                common_ports[version] = [port for port in ports if port[-1] != 'awatop']
+        self.assertEqual(common_ports[4], common_ports[5])
+
+    def test_requires_one_native_top_source(self):
+        for roots in ('top/axi5', [], ['src'], ['top/axi4', 'top/axi5'], ['top/axi4', 'top/axi4']):
+            with self.subTest(roots=roots), self.assertRaises(ValueError):
+                configuration.top_version(roots)
 
 
 if __name__ == '__main__':

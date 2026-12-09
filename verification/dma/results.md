@@ -4,6 +4,40 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Native Veryl integration top, 2026-12-09
+
+The default project builds `pdma_rtl_DmaConfigured` directly. The AXI4
+and AXI5 tops expose the same ports apart from AXI5 AWATOP, and both retain
+the `dma` instance. Elaborated SV comparisons against the preceding checkpoint
+matched all 129 instance paths at two channels and all 153 at eight, including
+port widths and parameter values. Rebuilding the eight-channel profile in a
+second directory reproduced the same hardware fingerprint.
+
+Genus elaboration, clock and crossing constraints, and RAM inventory passed
+at two and eight channels. Fresh CDC/RDC checks used the existing endpoint
+rules and closed with 33 CDC findings per profile and 2,382 / 4,494 RDC
+findings respectively. Area, power and mapped timing refer to the earlier
+mapped snapshots.
+
+Some generic type names and generated SV line numbers changed when the top
+started supplying named Veryl constants. The compiler source maps identified
+the corresponding Veryl source locations for all 298 / 527 reviewed unhit
+line, branch and condition bins. The coverage table records the coordinates
+for both layouts and retains the same instance, outcome and rationale.
+
+| Channels | UVM scenario/seed passes | Functional bins hit | Required AXI VIP bins hit | Native Veryl tests (CC / Cranelift) |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 269/269 | 125/125 | 80/80 | 51/51 on each |
+| 8 | 428/428 | 233/233 | 80/80 | 51/51 on each |
+
+Both profiles closed line, branch, condition, FSM and external port toggle
+after the existing dispositions. Each passed four formal proofs, rejected
+all nine checker mutations and passed all 20 negative tests of the coverage
+review. The historical two- and eight-channel reports also passed with their
+original coordinates. A separate three-channel AXI4 profile with a 64-bit
+register bus and 128-bit memory bus passed multichannel Copy, reset with
+reordered B responses and Fetch pressure.
+
 ## Unpatched upstream compiler, 2026-12-09
 
 The dual-atomic configurations use upstream Veryl `6e3ab8ad` with an empty

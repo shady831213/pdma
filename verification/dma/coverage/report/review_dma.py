@@ -17,13 +17,19 @@ from qualification import campaign, identity, proofs
 
 
 REVIEWS = Path(__file__).resolve().parents[1]
-# Each profile accepts the two qualified compiler pins with identical emitted HDL and package resources.
+# Compiler-only updates retained identical SV. Native source tops have new SV coordinates.
+NATIVE_TOP = {
+    2: '2ba771205065e93078057922aba010638e871bc2cbca761889c7663ccc3317c0',
+    8: 'f62ce66aa2461a6b046eb2fc165c621afc948340a2f360bab4ed6b4419bd6423',
+}
 HARDWARE = {
     2: {
+        NATIVE_TOP[2],
         '6e6fe48dbe89c3ac66709b58f08aaf9e13568ae4f05483bfe9218cdc5ce518fb',
         'f96ea122fb931a707db7b00e324f9bd89369a7d441cdef07d1e2f08ee4bc0bcf',
     },
     8: {
+        NATIVE_TOP[8],
         '964d894f23fbeeb4ab489ac8b02e620b1135e08aeb8e7caa7083f326a552cb01',
         'b2de56276f3655506ceb09109a927ecd0e44d482216526494bc414caf18b270d',
     },
@@ -62,7 +68,7 @@ class Bin:
         return cls(point['metric'], point['owner'], point['site'], point['outcome'], detail)
 
 
-def dispositions(channels, rows):
+def dispositions(channels, rows, *, native_top=False):
     reasons = json.loads((REVIEWS / 'reasons.json').read_text())
     root = Path(__file__).resolve().parents[4]
     anchors = {}
@@ -88,6 +94,11 @@ def dispositions(channels, rows):
         for profiles, reason, metric, owner, site, outcome, detail in table:
             if str(channels) not in profiles.split(','):
                 continue
+            # A changed SV location or expression has one exact spelling per layout.
+            # Choose using the reviewed snapshot, never by trying both against a hole.
+            coordinate = -1 if native_top else 0
+            site = site.split(' => ')[coordinate]
+            detail = detail.split(' => ')[coordinate]
             if reason not in reasons:
                 raise ValueError(f'Unknown coverage rationale {reason}')
             ports = ('0->1', '1->0') if metric == 'port' and outcome == 'both' else (outcome,)
@@ -193,7 +204,8 @@ def review(report, snapshot, *, qualification=None):
     report_sources.verify(report / 'dma', fingerprint, [*report_sources.DMA_PAGES, report_sources.ASSERTIONS, report_sources.FSM])
     tests = {name for name, _ in runs}
     data = inventory(report / 'dma', snapshot)
-    rules, reasons = dispositions(channels, json.loads((snapshot / 'configuration.json').read_text())['rows'])
+    rows = json.loads((snapshot / 'configuration.json').read_text())['rows']
+    rules, reasons = dispositions(channels, rows, native_top=digest == NATIVE_TOP[channels])
     assertions = assertion_results(report / 'dma')
     counts = data['counts']
     seen = set()

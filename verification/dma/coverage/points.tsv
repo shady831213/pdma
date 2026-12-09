@@ -1,63 +1,63 @@
 profiles	reason	metric	owner	site	outcome	detail
-2,8	accepted-opcode	branch	integration.dma.datapath.execution	456	0 - 0 Phase_Idle 1 0 0 0 - - 0 - - 1 - - - - - - - - - - - - - - - - - - - - - - - - -	-
-2,8	accepted-opcode	condition	integration.dma.datapath.execution	496	1	EXPRESSION (opcode != pdma_rtl_CommandEncoding::COPY)
-2,8	accepted-opcode	line	integration.dma.datapath.execution	497	miss	-
-2,8	accepted-opcode	line	integration.dma.datapath.execution	498	miss	-
-2,8	accepted-opcode	line	integration.dma.datapath.execution	499	miss	-
+2,8	accepted-opcode	branch	integration.dma.datapath.execution	456 => 460	0 - 0 Phase_Idle 1 0 0 0 - - 0 - - 1 - - - - - - - - - - - - - - - - - - - - - - - - -	-
+2,8	accepted-opcode	condition	integration.dma.datapath.execution	496 => 500	1	EXPRESSION (opcode != pdma_rtl_CommandEncoding::COPY)
+2,8	accepted-opcode	line	integration.dma.datapath.execution	497 => 501	miss	-
+2,8	accepted-opcode	line	integration.dma.datapath.execution	498 => 502	miss	-
+2,8	accepted-opcode	line	integration.dma.datapath.execution	499 => 503	miss	-
 2,8	action-write	condition	integration.dma.control.csr.owners.channels[{channel}].owner	145	1 1 0 1	EXPRESSION (commit && ((!blocked)) && candidate.write && candidate.value[0])
 2,8	action-write	condition	integration.dma.control.csr.owners.channels[{channel}].owner	194	1 1 0 1	EXPRESSION (commit && ((!blocked)) && candidate.write && candidate.value[0])
 2,8	advance-credit	condition	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	151	1 0	EXPRESSION (advance && advance_ready)
 2,8	advance-credit	condition	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	151	1 0	EXPRESSION (advance && advance_ready)
-2,8	atomic-b-already-collected	condition	integration.dma.endpoint.native_atomic.collect	51	1 0 1 1 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
+2,8	atomic-b-already-collected	condition	integration.dma.endpoint.native_atomic.collect	51 => 53	1 0 1 1 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
 2,8	atomic-enabled	condition	integration.dma.datapath.execution	106	0 1	EXPRESSION (atomic_enabled && (opcode == pdma_rtl_CommandEncoding::SEMAPHORE))
-2,8	atomic-enabled	condition	integration.dma.datapath.execution	381	0 1 1	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
-2,8	atomic-enabled	condition	integration.dma.datapath.execution	479	0 1	EXPRESSION (((opcode == pdma_rtl_CommandEncoding::TIMESTAMP) && ((!timer_available))) || (atomic_op && ((!atomic_enabled))))
-2,8	atomic-enabled	condition	integration.dma.datapath.execution	479	0 1	SUB-EXPRESSION (atomic_op && ((!atomic_enabled)))
-2,8	atomic-enabled	condition	integration.dma.datapath.execution	479	1 1	SUB-EXPRESSION (atomic_op && ((!atomic_enabled)))
-2,8	atomic-extra-beat	branch	integration.dma.endpoint.native_atomic.collect	101	1 0 - 0	-
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	106	0 1	EXPRESSION (split && ((!bad_r)))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109	0 1	EXPRESSION (read_failed || (received_first && r_failed))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109	1 0	SUB-EXPRESSION (received_first && r_failed)
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109	1 1	SUB-EXPRESSION (received_first && r_failed)
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110	0 0	SUB-EXPRESSION (((!received_first)) || r_fault)
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110	0 1	SUB-EXPRESSION (((!received_first)) || r_fault)
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110	1 0	EXPRESSION (read_fault && (((!received_first)) || r_fault))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	0 1	SUB-EXPRESSION ((r_failed != read_failed) || (r_fault != read_fault))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	0 1 0 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1	SUB-EXPRESSION (r_last != expected_last)
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1 0	EXPRESSION 1 bad_r | 2 ((r_last != expected_last) || (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || (2'(r_resp) == 1) || ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2)))))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1 0	SUB-EXPRESSION ((r_failed != read_failed) || (r_fault != read_fault))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1 0	SUB-EXPRESSION (received_first && ((r_failed != read_failed) || (r_fault != read_fault)))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1 0 0 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
-2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83	1 1	SUB-EXPRESSION (received_first && ((r_failed != read_failed) || (r_fault != read_fault)))
-2,8	atomic-extra-beat	line	integration.dma.endpoint.native_atomic.collect	106	miss	-
-2,8	atomic-joined-backpressure	condition	integration.dma.endpoint.native_atomic.collect	90	1 0	EXPRESSION (returned && accepted)
+2,8	atomic-enabled	condition	integration.dma.datapath.execution	381 => 383	0 1 1	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
+2,8	atomic-enabled	condition	integration.dma.datapath.execution	479 => 483	0 1	EXPRESSION (((opcode == pdma_rtl_CommandEncoding::TIMESTAMP) && ((!timer_available))) || (atomic_op && ((!atomic_enabled))))
+2,8	atomic-enabled	condition	integration.dma.datapath.execution	479 => 483	0 1	SUB-EXPRESSION (atomic_op && ((!atomic_enabled)))
+2,8	atomic-enabled	condition	integration.dma.datapath.execution	479 => 483	1 1	SUB-EXPRESSION (atomic_op && ((!atomic_enabled)))
+2,8	atomic-extra-beat	branch	integration.dma.endpoint.native_atomic.collect	101 => 103	1 0 - 0	-
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	106 => 108	0 1	EXPRESSION (split && ((!bad_r)))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109 => 111	0 1	EXPRESSION (read_failed || (received_first && r_failed))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109 => 111	1 0	SUB-EXPRESSION (received_first && r_failed)
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	109 => 111	1 1	SUB-EXPRESSION (received_first && r_failed)
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110 => 112	0 0	SUB-EXPRESSION (((!received_first)) || r_fault)
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110 => 112	0 1	SUB-EXPRESSION (((!received_first)) || r_fault)
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	110 => 112	1 0	EXPRESSION (read_fault && (((!received_first)) || r_fault))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	0 1	SUB-EXPRESSION ((r_failed != read_failed) || (r_fault != read_fault))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	0 1 0 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1	SUB-EXPRESSION (r_last != expected_last)
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1 0	EXPRESSION 1 bad_r | 2 ((r_last != expected_last) || (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || (2'(r_resp) == 1) || ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2)))))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1 0	SUB-EXPRESSION ((r_failed != read_failed) || (r_fault != read_fault))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1 0	SUB-EXPRESSION (received_first && ((r_failed != read_failed) || (r_fault != read_fault)))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1 0 0 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
+2,8	atomic-extra-beat	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1 1	SUB-EXPRESSION (received_first && ((r_failed != read_failed) || (r_fault != read_fault)))
+2,8	atomic-extra-beat	line	integration.dma.endpoint.native_atomic.collect	106 => 108	miss	-
+2,8	atomic-joined-backpressure	condition	integration.dma.endpoint.native_atomic.collect	90 => 92	1 0	EXPRESSION (returned && accepted)
 2,8	atomic-live-address	condition	integration.dma.endpoint.native_atomic.collect	49	0 1 1 1	EXPRESSION (live && addressed && ((!got_r)) && (r_id == id_t'({owner.channel, 1'b1})))
-2,8	atomic-old-read-bypasses-full-lane	condition	integration.dma.endpoint.reader	80	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)
-2,8	atomic-read-id	condition	integration.dma.endpoint.reader	142	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
-2,8	atomic-single-beat	branch	integration.dma.endpoint.native_atomic.collect	101	1 0 - 1	-
-2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106	1 0	EXPRESSION (split && ((!bad_r)))
-2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106	1 1	EXPRESSION (split && ((!bad_r)))
+2,8	atomic-old-read-bypasses-full-lane	condition	integration.dma.endpoint.reader	80 => 81	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)
+2,8	atomic-read-id	condition	integration.dma.endpoint.reader	142 => 143	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+2,8	atomic-single-beat	branch	integration.dma.endpoint.native_atomic.collect	101 => 103	1 0 - 1	-
+2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106 => 108	1 0	EXPRESSION (split && ((!bad_r)))
+2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106 => 108	1 1	EXPRESSION (split && ((!bad_r)))
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	36	0 0	EXPRESSION (((!split)) || received_first)
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	36	0 1	EXPRESSION (((!split)) || received_first)
-2,8	atomic-single-beat	line	integration.dma.endpoint.native_atomic.collect	107	miss	-
-2	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
-8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
+2,8	atomic-single-beat	line	integration.dma.endpoint.native_atomic.collect	107 => 109	miss	-
+2	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
+8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.length == 3'b1)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.length == 3'h3)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.size == 3'h4)
-2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
-2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
-8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
-8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
+2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
+2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2] => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
+8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
+8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2] => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.length == 3'b1)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.length == 3'h3)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.size == 3'h4)
 2,8	atop-encodings	port	integration.dma	awatop	both	2
 2,8	atop-encodings	port	integration.dma	awatop	both	3
-2,8	axi-reset-valid	condition	integration.dma.frontend	61	1 1 1 0	EXPRESSION (axi.awvalid && ((!aw_full)) && ((!write_busy)) && rst_n)
-2,8	axi-reset-valid	condition	integration.dma.frontend	75	1 1 1 0	EXPRESSION (axi.wvalid && ((!w_full)) && ((!write_busy)) && rst_n)
-2,8	axi-reset-valid	condition	integration.dma.frontend	89	1 1 1 0	EXPRESSION (axi.arvalid && ((!ar_full)) && ((!read_busy)) && rst_n)
+2,8	axi-reset-valid	condition	integration.dma.frontend	61 => 62	1 1 1 0	EXPRESSION (axi.awvalid && ((!aw_full)) && ((!write_busy)) && rst_n)
+2,8	axi-reset-valid	condition	integration.dma.frontend	75 => 76	1 1 1 0	EXPRESSION (axi.wvalid && ((!w_full)) && ((!write_busy)) && rst_n)
+2,8	axi-reset-valid	condition	integration.dma.frontend	89 => 90	1 1 1 0	EXPRESSION (axi.arvalid && ((!ar_full)) && ((!read_busy)) && rst_n)
 2,8	bank-available	condition	integration.dma.control.csr.crossing.requests	127	1 0	EXPRESSION (g_dst_side.valid && id_ready)
 2,8	bank-available	condition	integration.dma.control.csr.crossing.requests	159	1 0	EXPRESSION (g_dst_side.valid && id_ready)
 2,8	bank-available	condition	integration.dma.control.csr.owners	45	1 0	EXPRESSION (port.request_valid && port.request_ready)
@@ -65,26 +65,26 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	bank-response-credit	condition	integration.dma.control.csr.crossing.responses	72	1 0	EXPRESSION (is_valid && g_src_side.ready)
 2,8	bank-response-credit	condition	integration.dma.control.csr.owners	88	0 0	SUB-EXPRESSION (((!response_valid)) || port.response_ready)
 2,8	bank-response-credit	condition	integration.dma.control.csr.owners	88	1 0	EXPRESSION (accepting && (((!response_valid)) || port.response_ready))
-2,8	burst-debt	condition	integration.dma.datapath.execution.copy	187	0 1	EXPRESSION (active[return_channel] && (debt[return_channel] != 4'b0))
+2,8	burst-debt	condition	integration.dma.datapath.execution.copy	187 => 193	0 1	EXPRESSION (active[return_channel] && (debt[return_channel] != 4'b0))
 2,8	burst-mask	condition	integration.dma.datapath.execution.copy.buffers	17	1 0	EXPRESSION (write_port.enable && ((|write_port.mask)))
 2,8	burst-row-ports	condition	integration.dma.datapath.execution.copy.buffers	18	1 1 1	EXPRESSION (read_port.enable && active_write && (read_port.address == write_port.address))
 2,8	burst-row-ports	condition	integration.dma.datapath.execution.copy.buffers	22	1 0	EXPRESSION (read_port.enable && ((!forward)))
-2,8	cache-owner	condition	integration.dma.datapath.execution.copy	104	1 0	EXPRESSION (prepared && cache_current)
-2,8	cache-owner	condition	integration.dma.datapath.execution.copy	280	0 1 0 0	EXPRESSION (((!selected_valid)) || stale_cache || ((prepared || loading) && (clear[cache_owner] || cancel[cache_owner])) || start[selected])
-2,8	cache-validity	condition	integration.dma.datapath.execution.copy	200	1 1 1 1 1 0 1	EXPRESSION (((!fill)) && active[selected] && ((!stop_issue)) && ((!prepared)) && ((!loading)) && ((!stale_cache)) && ((|write_choice)))
-2,8	cache-write-row	condition	integration.dma.datapath.execution.copy	110	1 1 1 0 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
-2,8	cache-write-row	condition	integration.dma.datapath.execution.copy	110	1 1 1 1 0 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
-2,8	clear-cancels	condition	integration.dma.datapath.execution.copy	263	1 1 0	EXPRESSION (loading && ((!cancel[cache_owner])) && ((!clear[cache_owner])))
-2,8	clear-cancels	condition	integration.dma.datapath.execution.copy	280	1 0	SUB-EXPRESSION (clear[cache_owner] || cancel[cache_owner])
+2,8	cache-owner	condition	integration.dma.datapath.execution.copy	104 => 108	1 0	EXPRESSION (prepared && cache_current)
+2,8	cache-owner	condition	integration.dma.datapath.execution.copy	280 => 287	0 1 0 0	EXPRESSION (((!selected_valid)) || stale_cache || ((prepared || loading) && (clear[cache_owner] || cancel[cache_owner])) || start[selected])
+2,8	cache-validity	condition	integration.dma.datapath.execution.copy	200 => 207	1 1 1 1 1 0 1	EXPRESSION (((!fill)) && active[selected] && ((!stop_issue)) && ((!prepared)) && ((!loading)) && ((!stale_cache)) && ((|write_choice)))
+2,8	cache-write-row	condition	integration.dma.datapath.execution.copy	110 => 114	1 1 1 0 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
+2,8	cache-write-row	condition	integration.dma.datapath.execution.copy	110 => 114	1 1 1 1 0 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
+2,8	clear-cancels	condition	integration.dma.datapath.execution.copy	263 => 270	1 1 0	EXPRESSION (loading && ((!cancel[cache_owner])) && ((!clear[cache_owner])))
+2,8	clear-cancels	condition	integration.dma.datapath.execution.copy	280 => 287	1 0	SUB-EXPRESSION (clear[cache_owner] || cancel[cache_owner])
 2,8	completed-span-owner	condition	integration.dma.datapath.execution	221	0 1 1 1	EXPRESSION (copying && segmented && copy_done[selected] && ((!copy_cancel[selected])))
 2,8	configuration	branch	integration.dma	33	1	-
 2,8	configuration	branch	integration.dma.frontend	11	1	-
-2,8	configuration	branch	integration.dma.frontend	14	1	-
+2,8	configuration	branch	integration.dma.frontend	14 => 15	1	-
 2,8	configuration	line	integration.dma	35	miss	-
-2,8	configuration	line	integration.dma.frontend	12	miss	-
-2,8	configuration	line	integration.dma.frontend	16	miss	-
-2,8	copy-cancel-during-load	condition	integration.dma.datapath.execution.copy	263	1 0 1	EXPRESSION (loading && ((!cancel[cache_owner])) && ((!clear[cache_owner])))
-2,8	copy-sticky-protocol-error	condition	integration.dma.datapath.execution.copy	101	0 0 0 0 1 0	EXPRESSION (((!selected_valid)) || cancel[selected] || frozen[selected] || (error_code[selected] != 0) || protocol_error[selected] || selected_failure)
+2,8	configuration	line	integration.dma.frontend	12 => 13	miss	-
+2,8	configuration	line	integration.dma.frontend	16 => 17	miss	-
+2,8	copy-cancel-during-load	condition	integration.dma.datapath.execution.copy	263 => 270	1 0 1	EXPRESSION (loading && ((!cancel[cache_owner])) && ((!clear[cache_owner])))
+2,8	copy-sticky-protocol-error	condition	integration.dma.datapath.execution.copy	101 => 105	0 0 0 0 1 0	EXPRESSION (((!selected_valid)) || cancel[selected] || frozen[selected] || (error_code[selected] != 0) || protocol_error[selected] || selected_failure)
 2,8	cursor-owner	branch	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	131	0 0 - - - - - 1 0	-
 2,8	cursor-owner	branch	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	131	0 0 1 - - 1 0 - -	-
 2,8	cursor-owner	branch	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	131	0 0 - - - - - 1 1	-
@@ -93,30 +93,30 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	cursor-owner	line	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	155	miss	-
 2,8	cursor-owner	line	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	145	miss	-
 2,8	cursor-owner	line	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	153	miss	-
-2,8	empty-aw	condition	integration.dma.endpoint	171	0 1 1	EXPRESSION (lanes.awvalid && lanes.awready && awatop[5])
-2,8	error-prefix-ready	condition	integration.dma.datapath.execution	525	0 1 1	EXPRESSION ((copy_error[selected] != 0) && copy_error_ready[selected] && copy_drained[selected])
+2,8	empty-aw	condition	integration.dma.endpoint	171 => 174	0 1 1	EXPRESSION (lanes.awvalid && lanes.awready && awatop[5])
+2,8	error-prefix-ready	condition	integration.dma.datapath.execution	525 => 529	0 1 1	EXPRESSION ((copy_error[selected] != 0) && copy_error_ready[selected] && copy_drained[selected])
 2,8	event-after-stop	condition	integration.dma.control.csr.owners.channels[{channel}].owner	48	0 0 0 1	SUB-EXPRESSION 1 status.error || 2 (status.fatal != 0) || 3 (cause[pdma_rtl_ChannelBlockLayout::CONTROL_IRQ_CAUSE_TRAP_LSB] && ((!configuration.irq_mask[pdma_rtl_ChannelIrqMaskLayout::VALUE_TRAP_LSB]))) || 4 (cause[pdma_rtl_ChannelBlockLayout::CONTROL_IRQ_CAUSE_EVENT_NON_EMPTY_LSB] && ((!configuration.irq_mask[pdma_rtl_ChannelIrqMaskLayout::VALUE_EVENT_NON_EMPTY_LSB]))))
-2,8	event-capacity	branch	integration.dma.datapath.execution	456	0 - 0 Phase_PrepareEvent - - - - - - - - - - - - - - - - - - - - - - - - - - - 0 1 - - - - - -	-
-2,8	event-capacity	branch	integration.dma.datapath.execution	456	0 - 0 Phase_Publish - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 0 1 - - - -	-
-2,8	event-capacity	condition	integration.dma.datapath.execution	439	1 1 0	SUB-EXPRESSION ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])
-2,8	event-capacity	line	integration.dma.datapath.execution	573	miss	-
-2,8	event-capacity	line	integration.dma.datapath.execution	574	miss	-
-2,8	event-capacity	line	integration.dma.datapath.execution	585	miss	-
-2,8	event-capacity	line	integration.dma.datapath.execution	586	miss	-
-2,8	event-geometry	branch	integration.dma.datapath.execution	456	0 - 0 Phase_Publish - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 1 - - - - -	-
-2,8	event-geometry	condition	integration.dma.datapath.execution	439	1 0 1	SUB-EXPRESSION ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])
-2,8	event-geometry	line	integration.dma.datapath.execution	582	miss	-
-2,8	event-geometry	line	integration.dma.datapath.execution	583	miss	-
+2,8	event-capacity	branch	integration.dma.datapath.execution	456 => 460	0 - 0 Phase_PrepareEvent - - - - - - - - - - - - - - - - - - - - - - - - - - - 0 1 - - - - - -	-
+2,8	event-capacity	branch	integration.dma.datapath.execution	456 => 460	0 - 0 Phase_Publish - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 0 1 - - - -	-
+2,8	event-capacity	condition	integration.dma.datapath.execution	439 => 443	1 1 0	SUB-EXPRESSION ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])
+2,8	event-capacity	line	integration.dma.datapath.execution	573 => 577	miss	-
+2,8	event-capacity	line	integration.dma.datapath.execution	574 => 578	miss	-
+2,8	event-capacity	line	integration.dma.datapath.execution	585 => 589	miss	-
+2,8	event-capacity	line	integration.dma.datapath.execution	586 => 590	miss	-
+2,8	event-geometry	branch	integration.dma.datapath.execution	456 => 460	0 - 0 Phase_Publish - - - - - - - - - - - - - - - - - - - - - - - - - - - - - 1 - - - - -	-
+2,8	event-geometry	condition	integration.dma.datapath.execution	439 => 443	1 0 1	SUB-EXPRESSION ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])
+2,8	event-geometry	line	integration.dma.datapath.execution	582 => 586	miss	-
+2,8	event-geometry	line	integration.dma.datapath.execution	583 => 587	miss	-
 2,8	event-protocol-stop	condition	integration.dma.datapath.execution	349	1 1 1 0 1	EXPRESSION 1 (current.phase == Phase_PublishReturn) && 2 control_return && 3 ((!memory.receipt.failed)) && 4 ((!memory.receipt.protocol_error)) && 5 ((current.event_offset + event_amount) == pdma_rtl_EventLayout::EXTENT))
 2,8	event-transfer-size	branch	integration.dma.datapath.execution	355	1	-
 2,8	event-transfer-size	condition	integration.dma.datapath.execution	355	1	EXPRESSION 1 ((pdma_rtl_EventLayout::EXTENT - current.event_offset) >= CONTROL_BYTES) ? CONTROL_BYTES : (5'((pdma_rtl_EventLayout::EXTENT - current.event_offset))))
 2,8	external-orphan	condition	integration.dma.datapath	54	0 1	EXPRESSION (((!memory.receipt.orphan)) && (memory.receipt.tag.slot == 4'b0))
-2	external-orphan	condition	integration.dma.datapath.execution	217	1 0 1	EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__8__2__35__1__2__35__2_DATA_WIDTH_BYTES__8__8::CONTROL_SLOT))
-8	external-orphan	condition	integration.dma.datapath.execution	217	1 0 1	EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__8__4__35__1__2__35__2_DATA_WIDTH_BYTES__8__8::CONTROL_SLOT))
-2,8	external-orphan	condition	integration.dma.datapath.execution	246	1 1 1 0	EXPRESSION (memory.returned && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8) && ((!memory.receipt.orphan)))
+2	external-orphan	condition	integration.dma.datapath.execution	217	1 0 1	EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__8__2__35__1__2__35__2_DATA_WIDTH_BYTES__8__8::CONTROL_SLOT)) => EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::CONTROL_SLOT))
+8	external-orphan	condition	integration.dma.datapath.execution	217	1 0 1	EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__8__4__35__1__2__35__2_DATA_WIDTH_BYTES__8__8::CONTROL_SLOT)) => EXPRESSION 1 memory.returned && 2 ((!memory.receipt.orphan)) && 3 (memory.receipt.tag.slot == pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::CONTROL_SLOT))
+2,8	external-orphan	condition	integration.dma.datapath.execution	246	1 1 1 0	EXPRESSION (memory.returned && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8) && ((!memory.receipt.orphan))) => EXPRESSION (memory.returned && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= pdma_rtl_DmaConfig::SLOTS) && ((!memory.receipt.orphan)))
 2,8	external-orphan	condition	integration.dma.datapath.execution	82	1 1 0 1	EXPRESSION (memory.returned && memory.accepted && ((!memory.receipt.orphan)) && (memory.receipt.tag.channel == selected))
-2,8	external-orphan	condition	integration.dma.endpoint.native_atomic.collect	51	1 1 1 0 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
-2,8	external-orphan	condition	integration.dma.endpoint.reader	142	1 1 1 0 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+2,8	external-orphan	condition	integration.dma.endpoint.native_atomic.collect	51 => 53	1 1 1 0 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
+2,8	external-orphan	condition	integration.dma.endpoint.reader	142 => 143	1 1 1 0 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
 2,8	fault-requires-failed	condition	integration.dma.datapath.execution	100	1 0 1 1	EXPRESSION (control_return && memory.receipt.failed && memory.receipt.page_fault && ((!memory.receipt.protocol_error)))
 2,8	fetch-disable-between-fragments	condition	integration.dma.datapath.producers[{channel}].active.fetch	85	0 1 1 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
 8	fetch-discarded-error	condition	integration.dma.datapath.producers[{channel}].active.fetch	60	1 1 0	EXPRESSION (returned && failed && ((!discard_returns)))
@@ -157,9 +157,9 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	fifo-repetition	condition	integration.dma.endpoint.writer.data.u_controller	130	1 0	EXPRESSION (status_flag.full && ((!match_data)))
 2,8	fifo-repetition	condition	integration.dma.endpoint.writer.data.u_controller	57	1 0	SUB-EXPRESSION (((!status_flag.full)) && ((!match_data)))
 2,8	fifo-repetition	condition	integration.dma.endpoint.writer.data.u_controller	58	1 1 0	EXPRESSION (i_pop && ((!status_flag.empty)) && last_pop_data)
-2,8	frontend-slot	condition	integration.dma.frontend	101	0 1 1 1	EXPRESSION (aw_ready && ((!aw_full)) && ((!write_busy)) && rst_n)
-2,8	frontend-slot	condition	integration.dma.frontend	102	0 1 1 1	EXPRESSION (w_ready && ((!w_full)) && ((!write_busy)) && rst_n)
-2,8	frontend-slot	condition	integration.dma.frontend	103	0 1 1 1	EXPRESSION (ar_ready && ((!ar_full)) && ((!read_busy)) && rst_n)
+2,8	frontend-slot	condition	integration.dma.frontend	101 => 102	0 1 1 1	EXPRESSION (aw_ready && ((!aw_full)) && ((!write_busy)) && rst_n)
+2,8	frontend-slot	condition	integration.dma.frontend	102 => 103	0 1 1 1	EXPRESSION (w_ready && ((!w_full)) && ((!write_busy)) && rst_n)
+2,8	frontend-slot	condition	integration.dma.frontend	103 => 104	0 1 1 1	EXPRESSION (ar_ready && ((!ar_full)) && ((!read_busy)) && rst_n)
 2,8	frontend-slot	condition	integration.dma.frontend.ar_storage	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8	frontend-slot	condition	integration.dma.frontend.aw_storage	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8	frontend-slot	condition	integration.dma.frontend.w_storage	45	0 1	EXPRESSION (s_ready && s_valid)
@@ -180,8 +180,8 @@ profiles	reason	metric	owner	site	outcome	detail
 8	global-reset-scope	condition	integration.dma.datapath	86	1 1 1 0 1 1 1 1 1	EXPRESSION 1 channels.configuration[6].enable && 2 ((!channels.global_blocked)) && 3 ((!channels.fatal_in)) && 4 ((!channels.reset_all)) && 5 ((!channels.actions[6].reset_request)) && 6 ((!channels.status[6].resetting)) && 7 (channels.status[6].fatal == 0) && 8 ((!channels.status[6].error)) && 9 ((!channels.status[6].faulted)))
 8	global-reset-scope	condition	integration.dma.datapath	86	1 1 1 0 1 1 1 1 1	EXPRESSION 1 channels.configuration[7].enable && 2 ((!channels.global_blocked)) && 3 ((!channels.fatal_in)) && 4 ((!channels.reset_all)) && 5 ((!channels.actions[7].reset_request)) && 6 ((!channels.status[7].resetting)) && 7 (channels.status[7].fatal == 0) && 8 ((!channels.status[7].error)) && 9 ((!channels.status[7].faulted)))
 2	head-on-grant	condition	integration.dma.datapath.execution	344	1 1 1 0 1 1	EXPRESSION 1 channels.configuration[selected].enable && 2 (current.phase == Phase_Idle) && 3 ((!capturing[selected])) && 4 head_valid[selected] && 5 ((!heads[selected].failed)) && 6 encoding_valid)
-2,8	head-on-grant	condition	integration.dma.datapath.execution	464	1 1 1 0 1	EXPRESSION (selected_valid && ((!globally_stopped)) && channels.configuration[selected].enable && head_valid[selected] && ((!capturing[selected])))
-2,8	linear-copy-span	condition	integration.dma.datapath.execution	532	0 1	SUB-EXPRESSION (segmented && ((!span_last)))
+2,8	head-on-grant	condition	integration.dma.datapath.execution	464 => 468	1 1 1 0 1	EXPRESSION (selected_valid && ((!globally_stopped)) && channels.configuration[selected].enable && head_valid[selected] && ((!capturing[selected])))
+2,8	linear-copy-span	condition	integration.dma.datapath.execution	532 => 536	0 1	SUB-EXPRESSION (segmented && ((!span_last)))
 2,8	lite-id	port	cfg	arid	both	0
 2,8	lite-id	port	cfg	awid	both	0
 2,8	lite-id	port	cfg	bid	both	0
@@ -227,13 +227,13 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	memory-attributes	port	memory	awregion	both	1
 2,8	memory-attributes	port	memory	awregion	both	2
 2,8	memory-attributes	port	memory	awregion	both	3
-2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83	0 0 1 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
-2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83	1	SUB-EXPRESSION (2'(r_resp) == 1)
-2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	107	1 1 0	EXPRESSION ((((!accumulated.failed)) || accumulated.page_fault) && (axi.ruser == 2'b1) && (2'(axi.rresp) >= 2))
-2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	110	0 0 1 0	EXPRESSION 1 accumulated.protocol_error || 2 (axi.rlast != (beat == head.length)) || 3 (2'(axi.rresp) == 1) || 4 ((axi.ruser != 2'b0) && ((axi.ruser != 2'b1) || (2'(axi.rresp) < 2))))
-2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	110	1	SUB-EXPRESSION (2'(axi.rresp) == 1)
-2,8	nonexclusive-response	condition	integration.dma.endpoint.writer	200	0 1 0	EXPRESSION (((!found)) || (2'(axi.bresp) == 1) || ((axi.buser != 2'b0) && ((axi.buser != 2'b1) || (2'(axi.bresp) < 2))))
-2,8	nonexclusive-response	condition	integration.dma.endpoint.writer	200	1	SUB-EXPRESSION (2'(axi.bresp) == 1)
+2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	0 0 1 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
+2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1	SUB-EXPRESSION (2'(r_resp) == 1)
+2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	107 => 108	1 1 0	EXPRESSION ((((!accumulated.failed)) || accumulated.page_fault) && (axi.ruser == 2'b1) && (2'(axi.rresp) >= 2))
+2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	0 0 1 0	EXPRESSION 1 accumulated.protocol_error || 2 (axi.rlast != (beat == head.length)) || 3 (2'(axi.rresp) == 1) || 4 ((axi.ruser != 2'b0) && ((axi.ruser != 2'b1) || (2'(axi.rresp) < 2))))
+2,8	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	1	SUB-EXPRESSION (2'(axi.rresp) == 1)
+2,8	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206	0 1 0	EXPRESSION (((!found)) || (2'(axi.bresp) == 1) || ((axi.buser != 2'b0) && ((axi.buser != 2'b1) || (2'(axi.bresp) < 2))))
+2,8	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206	1	SUB-EXPRESSION (2'(axi.bresp) == 1)
 2,8	optional-clear	branch	integration.dma.control.csr.crossing.requests.g_dst_side.u_edge_detector	28	0 1	-
 2,8	optional-clear	branch	integration.dma.control.csr.crossing.requests.g_src_side.u_edge_detector	28	0 1	-
 2,8	optional-clear	branch	integration.dma.control.csr.crossing.responses.g_dst_side.u_edge_detector	28	0 1	-
@@ -288,26 +288,26 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	204	miss	-
 2,8	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	84	miss	-
 2,8	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	85	miss	-
-2,8	payload-global-stop	condition	integration.dma.datapath.execution	451	1 1 0	EXPRESSION (payload.valid && channels.configuration[selected].enable && ((!globally_stopped)))
+2,8	payload-global-stop	condition	integration.dma.datapath.execution	451 => 455	1 1 0	EXPRESSION (payload.valid && channels.configuration[selected].enable && ((!globally_stopped)))
 2,8	phase-encoding	branch	integration.dma.datapath.execution.segments	151	0 0 1 MISSING_DEFAULT - - - - - - - - - - - - -	-
-2,8	protocol-cancel	condition	integration.dma.datapath.execution.copy	203	1 1 1 1 0 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (states[return_row] == State_Reading) && 4 ((!memory.receipt.failed)) && 5 ((!memory.receipt.protocol_error)) && 6 ((!cancel[return_channel])))
-2	publish-credit	condition	integration.dma.datapath.execution	587	1 0	EXPRESSION (memory.valid && memory.ready)
+2,8	protocol-cancel	condition	integration.dma.datapath.execution.copy	203 => 210	1 1 1 1 0 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (states[return_row] == State_Reading) && 4 ((!memory.receipt.failed)) && 5 ((!memory.receipt.protocol_error)) && 6 ((!cancel[return_channel])))
+2	publish-credit	condition	integration.dma.datapath.execution	587 => 591	1 0	EXPRESSION (memory.valid && memory.ready)
 2,8	read-burst	port	memory	arburst	both	0
 2,8	read-burst	port	memory	arburst	both	1
-2,8	read-burst-length	branch	integration.dma.endpoint.reader	142	1 0	-
+2,8	read-burst-length	branch	integration.dma.endpoint.reader	142 => 143	1 0	-
 2,8	register-request-credit	condition	integration.dma.control.csr.crossing.requests	63	1 0	EXPRESSION (is_valid && g_src_side.ready)
 2,8	register-request-credit	condition	integration.dma.control.csr.crossing.requests	72	1 0	EXPRESSION (is_valid && g_src_side.ready)
-2,8	register-request-credit	condition	integration.dma.frontend	152	1 0	EXPRESSION (core.request_valid && core.request_ready)
+2,8	register-request-credit	condition	integration.dma.frontend	152 => 158	1 0	EXPRESSION (core.request_valid && core.request_ready)
 2,8	register-response-credit	condition	integration.dma.control.csr.crossing.responses	127	1 0	EXPRESSION (g_dst_side.valid && id_ready)
 2,8	register-response-credit	condition	integration.dma.control.csr.crossing.responses	159	1 0	EXPRESSION (g_dst_side.valid && id_ready)
-2,8	register-response-credit	condition	integration.dma.frontend	155	1 0	EXPRESSION (core.response_valid && core.response_ready)
+2,8	register-response-credit	condition	integration.dma.frontend	155 => 161	1 0	EXPRESSION (core.response_valid && core.response_ready)
 2,8	reset-grant	condition	integration.dma.control.csr.owners	123	0 1	SUB-EXPRESSION (global_reset_busy || global_clear)
 2,8	reset-grant	condition	integration.dma.control.csr.owners.channels[{channel}].owner	35	0 0 1	EXPRESSION (global_blocked || status.resetting || clear)
-2,8	response-direction	condition	integration.dma.frontend	113	1 1 0	EXPRESSION (active && ((!request_valid)) && ( ! (active_write ? b_valid : r_valid) ))
-8	return-owner-width	branch	integration.dma.datapath.execution.copy	89	0	-
-8	return-owner-width	condition	integration.dma.datapath.execution.copy	106	0 1 1	EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8))
-8	return-owner-width	condition	integration.dma.datapath.execution.copy	186	1 0	EXPRESSION (memory.returned && return_owner_valid)
-8	return-owner-width	condition	integration.dma.datapath.execution.copy	89	0	EXPRESSION (return_owner_valid ? memory.receipt.tag.channel : 0)
+2,8	response-direction	condition	integration.dma.frontend	113 => 114	1 1 0	EXPRESSION (active && ((!request_valid)) && ( ! (active_write ? b_valid : r_valid) ))
+8	return-owner-width	branch	integration.dma.datapath.execution.copy	89 => 93	0	-
+8	return-owner-width	condition	integration.dma.datapath.execution.copy	106 => 110	0 1 1	EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8)) => EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= pdma_rtl_DmaConfig::SLOTS))
+8	return-owner-width	condition	integration.dma.datapath.execution.copy	186 => 192	1 0	EXPRESSION (memory.returned && return_owner_valid)
+8	return-owner-width	condition	integration.dma.datapath.execution.copy	89 => 93	0	EXPRESSION (return_owner_valid ? memory.receipt.tag.channel : 0)
 2,8	ring-clear	condition	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	117	1 1 0 1 1	EXPRESSION (base_access.write && ((!blocked)) && ((!clear)) && (pending <= state.capacity) && (((!locked)) || (base_access.value == state.base)))
 2,8	ring-clear	condition	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	122	1 1 0 1 1	EXPRESSION 1 cursor_access.write && 2 ((!blocked)) && 3 ((!clear)) && 4 (pending <= state.capacity) && 5 (delta <= (SOFTWARE_PRODUCER ? (state.capacity - pending) : pending)))
 2,8	ring-clear	condition	integration.dma.control.csr.owners.channels[{channel}].owner.command_ring	61	1 0 1 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && (SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity)))
@@ -319,11 +319,11 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	ring-count	condition	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	117	1 1 1 0 1	EXPRESSION (base_access.write && ((!blocked)) && ((!clear)) && (pending <= state.capacity) && (((!locked)) || (base_access.value == state.base)))
 2,8	ring-count	condition	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	122	1 1 1 0 1	EXPRESSION 1 cursor_access.write && 2 ((!blocked)) && 3 ((!clear)) && 4 (pending <= state.capacity) && 5 (delta <= (SOFTWARE_PRODUCER ? (state.capacity - pending) : pending)))
 2,8	ring-count	condition	integration.dma.control.csr.owners.channels[{channel}].owner.event_ring	61	1 1 0 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && ((SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity))))
-2,8	routed-burst	condition	integration.dma.datapath.execution.copy	110	1 0 1 1 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
-2,8	routed-burst	condition	integration.dma.datapath.execution.copy	203	1 0 1 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (states[return_row] == State_Reading) && 4 ((!memory.receipt.failed)) && 5 ((!memory.receipt.protocol_error)) && 6 ((!cancel[return_channel])))
-2,8	row-inactive	condition	integration.dma.datapath.execution.copy	114	0 1 1	EXPRESSION 1 active[selected] && 2 ((!stop_issue)) && 3 ((states[head_row] == State_Done) || (receiving && (return_channel == selected) && (states[head_row] == State_Writing) && (memory.receipt.tag.slot == (4'(head[selected]) + 1)))))
-2,8	row-inactive	condition	integration.dma.datapath.execution.copy	200	1 0 1 1 1 1 1	EXPRESSION (((!fill)) && active[selected] && ((!stop_issue)) && ((!prepared)) && ((!loading)) && ((!stale_cache)) && ((|write_choice)))
-2,8	row-inactive	condition	integration.dma.datapath.execution.copy	257	0 1 1 1	EXPRESSION (active[selected] && ((!stop_issue)) && ((!stale_cache)) && (fill ? ((|write_choice)) : (usable_prepared || forward_read || ((|read_choice)))))
+2,8	routed-burst	condition	integration.dma.datapath.execution.copy	110 => 114	1 0 1 1 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (return_channel == selected) && 4 ((!prepared)) && 5 ((!loading)) && 6 (writable == 8'b0) && 7 (states[return_row] == State_Reading))
+2,8	routed-burst	condition	integration.dma.datapath.execution.copy	203 => 210	1 0 1 1 1 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (states[return_row] == State_Reading) && 4 ((!memory.receipt.failed)) && 5 ((!memory.receipt.protocol_error)) && 6 ((!cancel[return_channel])))
+2,8	row-inactive	condition	integration.dma.datapath.execution.copy	114 => 118	0 1 1	EXPRESSION 1 active[selected] && 2 ((!stop_issue)) && 3 ((states[head_row] == State_Done) || (receiving && (return_channel == selected) && (states[head_row] == State_Writing) && (memory.receipt.tag.slot == (4'(head[selected]) + 1)))))
+2,8	row-inactive	condition	integration.dma.datapath.execution.copy	200 => 207	1 0 1 1 1 1 1	EXPRESSION (((!fill)) && active[selected] && ((!stop_issue)) && ((!prepared)) && ((!loading)) && ((!stale_cache)) && ((|write_choice)))
+2,8	row-inactive	condition	integration.dma.datapath.execution.copy	257 => 264	0 1 1 1	EXPRESSION (active[selected] && ((!stop_issue)) && ((!stale_cache)) && (fill ? ((|write_choice)) : (usable_prepared || forward_read || ((|read_choice)))))
 2,8	row-ordered-reallocation	fsm	integration.dma.datapath.execution.copy	states_{row}	State_Done->State_Read	-
 2,8	row-ordered-reallocation	fsm	integration.dma.datapath.execution.copy	states_{row}	State_Done->State_Write	-
 2,8	row-read-before-write	fsm	integration.dma.datapath.execution.copy	states_{row}	State_Read->State_Write	-
@@ -338,7 +338,7 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	row-write-receipt	fsm	integration.dma.datapath.execution.copy	states_{row}	State_Read->State_Done	-
 2,8	row-write-receipt	fsm	integration.dma.datapath.execution.copy	states_{row}	State_Write->State_Done	-
 2,8	segmented-copy	condition	integration.dma.datapath.execution	221	1 1 0 1 1	EXPRESSION (channels.command_advance[selected] && ((!discard_head)) && (opcode == pdma_rtl_CommandEncoding::COPY) && segmented && (descriptor[191:128] != 0))
-2,8	semaphore-update	condition	integration.dma.datapath.execution	615	0 1 1	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
+2,8	semaphore-update	condition	integration.dma.datapath.execution	615 => 619	0 1 1	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
 2	sg-payload-hold	branch	integration.dma.datapath.execution.segments	151	0 0 1 Phase_Payload - - - - - - - - - - - - -	-
 2,8	sg-walk-remaining	condition	integration.dma.datapath.execution.segments	277	0	SUB-EXPRESSION (state.remaining != 0)
 2,8	sg-walk-remaining	condition	integration.dma.datapath.execution.segments	277	1 0 1	SUB-EXPRESSION (first[64] && (state.remaining != 0) && (((!is_list)) || (record[127:64] != offset)))
@@ -346,11 +346,11 @@ profiles	reason	metric	owner	site	outcome	detail
 2	sideband-width	port	memory	aruser	both	34
 2	sideband-width	port	memory	awuser	both	33
 2	sideband-width	port	memory	awuser	both	34
-2	tagged-return	branch	integration.dma.datapath.execution.copy	89	0	-
-2	tagged-return	condition	integration.dma.datapath.execution.copy	106	0 1 1	EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8))
-2	tagged-return	condition	integration.dma.datapath.execution.copy	186	1 0	EXPRESSION (memory.returned && return_owner_valid)
-2	tagged-return	condition	integration.dma.datapath.execution.copy	89	0	EXPRESSION (return_owner_valid ? memory.receipt.tag.channel : 0)
-2,8	terminal-ready	condition	integration.dma.endpoint.reader	142	1 1 0 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+2	tagged-return	branch	integration.dma.datapath.execution.copy	89 => 93	0	-
+2	tagged-return	condition	integration.dma.datapath.execution.copy	106 => 110	0 1 1	EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8)) => EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= pdma_rtl_DmaConfig::SLOTS))
+2	tagged-return	condition	integration.dma.datapath.execution.copy	186 => 192	1 0	EXPRESSION (memory.returned && return_owner_valid)
+2	tagged-return	condition	integration.dma.datapath.execution.copy	89 => 93	0	EXPRESSION (return_owner_valid ? memory.receipt.tag.channel : 0)
+2,8	terminal-ready	condition	integration.dma.endpoint.reader	142 => 143	1 1 0 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
 2,8	terminal-ready	condition	integration.dma.endpoint.reader.receipt	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8	terminal-ready	condition	integration.dma.endpoint.writer.receipt	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8	transfer-width	port	memory	arlen	both	3
@@ -365,13 +365,13 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	transfer-width	port	memory	awlen	both	6
 2,8	transfer-width	port	memory	awlen	both	7
 2,8	transfer-width	port	memory	awsize	both	2
-2,8	vacant-atomic-tag	condition	integration.dma.endpoint.native_atomic.collect	51	0 1 1 1 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
-2,8	valid-ring-end	condition	integration.dma.datapath.execution	569	0 1	EXPRESSION (((!channels.event_geometry[selected])) || event_end[64])
+2,8	vacant-atomic-tag	condition	integration.dma.endpoint.native_atomic.collect	51 => 53	0 1 1 1 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
+2,8	valid-ring-end	condition	integration.dma.datapath.execution	569 => 573	0 1	EXPRESSION (((!channels.event_geometry[selected])) || event_end[64])
 2,8	walk-grant	condition	integration.dma.datapath.execution	213	0 1 1 1	EXPRESSION (selected_valid && (current.phase == Phase_WalkSegments) && ((!shutdown[selected])) && ((!globally_stopped)))
-2,8	word-intervention	condition	integration.dma.datapath.execution	439	1 1 1 0 1 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
-2,8	word-intervention	condition	integration.dma.datapath.execution	439	1 1 1 1 0 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
-2,8	word-intervention	condition	integration.dma.datapath.execution	464	1 0 1 1 1	EXPRESSION (selected_valid && ((!globally_stopped)) && channels.configuration[selected].enable && head_valid[selected] && ((!capturing[selected])))
-2	word-intervention	condition	integration.dma.datapath.execution	539	1 0	EXPRESSION (memory.valid && memory.ready)
+2,8	word-intervention	condition	integration.dma.datapath.execution	439 => 443	1 1 1 0 1 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
+2,8	word-intervention	condition	integration.dma.datapath.execution	439 => 443	1 1 1 1 0 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
+2,8	word-intervention	condition	integration.dma.datapath.execution	464 => 468	1 0 1 1 1	EXPRESSION (selected_valid && ((!globally_stopped)) && channels.configuration[selected].enable && head_valid[selected] && ((!capturing[selected])))
+2	word-intervention	condition	integration.dma.datapath.execution	539 => 543	1 0	EXPRESSION (memory.valid && memory.ready)
 2,8	write-fifo-credit	condition	integration.dma.endpoint.writer	62	0 1	EXPRESSION (( ! (address_full || data_full) ) && issue_ready)
 2,8	write-id	port	memory	awid	both	0
 2	write-pool-issue-credit	condition	integration.dma.endpoint.writer.order	30	1 0	EXPRESSION (issue_valid && issue_ready)

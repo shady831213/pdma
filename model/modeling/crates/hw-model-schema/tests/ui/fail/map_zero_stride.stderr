@@ -1,5 +1,0 @@
-error: bank stride is inferred from the child layout; declare padding with its extent
- --> tests/ui/fail/map_zero_stride.rs:5:21
-  |
-5 |     lane: Word[2] { stride: 0 },
-  |                     ^^^^^^

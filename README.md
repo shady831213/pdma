@@ -31,6 +31,8 @@ faults retain work for owner resume while peer channels remain eligible.
 
 Hardware behavior is deterministic and step-based. Memory backing, software CPU
 execution and interrupt delivery are supplied outside the hardware model.
+The six Rust libraries published as `hw-model-*` are maintained in
+[hw-model-rs](https://github.com/shady831213/hw-model-rs).
 
 The DMA RTL supports 1–8 physical channels sharing one engine for linear and
 scatter/gather Copy, Write32/64, patterned Fill, Wait32/64, Timestamp, Fence32/64

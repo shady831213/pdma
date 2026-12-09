@@ -24,7 +24,7 @@ name = "pdma-rtl-layout"
 required-features = ["export-rtl-layout"]
 
 [dependencies]
-hw-model-schema = "0.3.0"
+hw-model-schema = "0.3.1"
 
 [lints]
 workspace = true

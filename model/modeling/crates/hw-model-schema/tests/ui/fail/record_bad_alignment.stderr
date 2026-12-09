@@ -1,5 +1,0 @@
-error: record alignment must be a nonzero power of two
- --> tests/ui/fail/record_bad_alignment.rs:2:46
-  |
-2 | record_schema! { pub record Bad { alignment: 3, endian: Little, fields: {
-  |                                              ^

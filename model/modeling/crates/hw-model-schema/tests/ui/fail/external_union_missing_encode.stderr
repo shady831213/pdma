@@ -1,7 +1,0 @@
-error[E0046]: not all trait items implemented, missing: `encode`
- --> tests/ui/fail/external_union_missing_encode.rs:4:1
-  |
-4 | impl SchemaCodec for Packet {
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `encode` in implementation
-  |
-  = help: implement the missing item: `fn encode(_: &mut [u8], _: &<Self as SchemaLayout>::Value) -> Result<(), SchemaCodecError> { todo!() }`

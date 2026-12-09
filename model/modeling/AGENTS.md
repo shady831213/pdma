@@ -24,20 +24,10 @@ layouts, and ABI compatibility are not requirements for this model.
 | hw-model-schema | Runtime-neutral record/register schemas, metadata, access, and exporters. |
 | hw-model-schema-macros | Schema code generation and compile-time validation. |
 
-Keep these crates and their tests intact. Reuse their existing capabilities in the
-replacement model; do not introduce parallel composition or dispatch mechanisms.
-
-All `hw-model-*` dependency declarations use crates.io versions, including library
-sibling dependencies and standalone fixtures. Local library workspace members are
-maintained and tested separately from the registry packages consumed by PDMA.
-Do not add path/patch overrides to the default build. Verify resolved source IDs
-from PDMA roots when changing dependency wiring; names alone cannot distinguish
-local members from published packages with the same name and version.
-
-The schema 0.3.0 release completed the render API review and removed its temporary
-relative override. PDMA and standalone consumers use registry schema 0.3.0 with
-the unchanged pinned registry macro implementation 0.2.0. Maintenance members
-remain distinct packages; verify source IDs and checksums, not names alone.
+Maintain the reusable libraries and their tests in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
+Reuse their existing capabilities in PDMA. All six resolve through crates.io;
+verify resolved package sources and checksums when changing dependency wiring.
+Keep local path and patch overrides out of the normal PDMA build.
 
 ## Historical references
 

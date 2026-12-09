@@ -1,8 +1,0 @@
-error[E0080]: evaluation panicked: register map placements overlap
- --> tests/ui/fail/map_collision.rs:4:1
-  |
-4 | / register_map! { pub map Bad { alignment: 4, extent: 32, placements: [
-5 | |     fixed: Word { offset: 4 },
-6 | |     lane: Word[2] { offset: 0 },
-7 | | ] } }
-  | |_____^ evaluation of `_` failed here

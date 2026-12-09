@@ -1,29 +1,9 @@
 # Reusable library boundaries
 
-The runtime extraction prepares independent libraries for publication while PDMA
-remains one integration consumer. The libraries share the `hw-model-*` prefix;
-`hw-model-swenv` names the software execution environment, whose primary type is
-`SoftwareEnv`. These six libraries permit publication only to crates.io; the
-workspace default and PDMA application packages remain non-publishable. Enabling
-that manifest setting does not upload a release. See [publishing.md](publishing.md)
-for the release procedure and validation boundary.
-
-## Consuming the published libraries
-
-PDMA, library sibling dependencies and the standalone downstream fixtures use
-crates.io dependencies (schema and schema-macros 0.2.0; other libraries 0.1.0,
-resolved by their lockfiles). Normal
-builds have no path or patch override for `hw-model-*`. Updating local library
-source therefore does not silently alter PDMA's behavior.
-
-The six library source directories remain workspace members for maintenance.
-Cargo metadata and the workspace lockfile consequently contain both local and
-registry identities for some identical name/version pairs. `cargo test --workspace`
-tests local members as well as PDMA consuming registry libraries; the independent
-fixtures test the published packages. Library dependency-boundary tests that select
-workspace members describe those local members. To verify PDMA's wiring, follow
-resolved dependency IDs from each PDMA package and require every reachable
-`hw-model-*` package to have a crates.io source. Do not infer source from its name.
+PDMA consumes the six published libraries from crates.io. Their source,
+release procedure and independent downstream fixtures live in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
+The PDMA Cargo.lock records the versions and checksums used by the model.
+See [publishing.md](publishing.md) for the migration and earlier releases.
 
 ## Ownership and dependencies
 
@@ -104,8 +84,7 @@ no additional one-module packages or PDMA protocol abstractions are introduced.
 ## Verification and release boundary
 
 Tests move to their owning libraries. Mixed environment/register/IRQ tests remain software
-integration tests. The repository's native-module-path rule is enforced by PDMA
-scenarios, not a distributable macro test scanning a consumer's filesystem.
+integration tests. PDMA scenarios enforce native Rust module paths within the PDMA repository.
 Independent examples and downstream fixtures exercise custom errors, byte access,
 IRQ delivery and composition. PDMA direct and managed scenarios retain behavior.
 

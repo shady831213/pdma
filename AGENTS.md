@@ -137,7 +137,7 @@ origins after hierarchy optimization, with fresh collections and unchanged path
 budgets. See `docs/rtl/memory-budget.md` and `docs/rtl/memory-budget-review.md`.
 The model's Cargo workspace contains the core `contract`, `dma` and `host` crates, the
 managed MVP's `hw-components` and `firmware`, shared PDMA `software`, system scenarios,
-and six reusable building blocks:
+and uses six reusable building blocks from crates.io:
 
 - `hw-model-pipeline`
 - `hw-model-swenv` (SoftwareEnv and main/ISR execution)
@@ -146,21 +146,12 @@ and six reusable building blocks:
 - `hw-model-schema`
 - `hw-model-schema-macros`
 
-PDMA and the standalone downstream fixtures consume published `hw-model-*` crates
-from crates.io. The library sources remain workspace members for maintenance;
-they do not override registry dependencies. Preserve this distinction and do not
-add local path dependencies or `[patch.crates-io]` overrides to the normal model build.
-
-Schema 0.3.0 is published on crates.io and pins the unchanged schema-macros 0.2.0.
-Its reviewed source commit is `6bd212bc53e21e994258a02d48e05f86af65b967`.
-The temporary local schema override authorized for review on 2026-11-09 has ended;
-PDMA and standalone fixtures consume the registry release with checked-in checksums.
-Do not restore local path/patch overrides to the normal build.
-The earlier paired schema/schema-macros 0.2.0 release maps to
-`5a3a6f6cf13af855f3505968cfd21f601bfe83d7` in the sanitized history; its published
-contents and checksums are unchanged. See `model/modeling/docs/publishing.md` for
-release provenance and `model/modeling/docs/schema-export-review.md` for the review
-record. Future releases require explicit user authorization.
+The six libraries and their independent consumer fixtures are maintained in
+[hw-model-rs](https://github.com/shady831213/hw-model-rs). PDMA consumes registry versions
+with checked-in checksums. Keep path dependencies and `[patch.crates-io]` overrides
+for these libraries out of the normal build. See `model/modeling/docs/publishing.md`
+for release provenance and `model/modeling/docs/schema-export-review.md` for the
+historical schema review. Future releases require explicit user authorization.
 
 The original scenarios sources are preserved on the backup branch only.
 The new `crates/scenarios` contains current-model integration tests. Current acceptance

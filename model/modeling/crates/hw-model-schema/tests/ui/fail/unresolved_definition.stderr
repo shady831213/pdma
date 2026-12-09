@@ -1,5 +1,0 @@
-error[E0425]: cannot find type `MissingDefinition` in this scope
- --> tests/ui/fail/unresolved_definition.rs:5:22
-  |
-5 |     fields: { value: MissingDefinition, },
-  |                      ^^^^^^^^^^^^^^^^^ not found in this scope

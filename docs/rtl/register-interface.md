@@ -44,7 +44,7 @@ DMA map 没有必须一次写入的 64 位动作；这使本阶段不需要新�
 依据：[register primitives](../../model/modeling/crates/contract/src/register.rs)、
 [DMA registers](../../model/modeling/crates/contract/src/dma/registers.rs)、
 [channel registers](../../model/modeling/crates/contract/src/dma/registers/channel.rs)。
-通用 [RegisterWindow](../../model/modeling/crates/hw-model-schema/src/register/window.rs)
+通用 [RegisterWindow](https://github.com/shady831213/hw-model-rs/blob/933c5c71abf73effd8666d68ad444400a7729574/crates/hw-model-schema/src/register/window.rs)
 目前要求精确 leaf 起始地址和完整宽度，不能直接用它证明半字访问或 WSTRB 已受支持。
 
 ## 建议一：保留“一次访问一个 leaf”

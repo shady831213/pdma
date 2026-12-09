@@ -9,16 +9,16 @@ publish.workspace = true
 description = "Shared PDMA software drivers and rings for Host and firmware"
 
 [dependencies]
-hw-model-irq = "0.1.0"
-hw-model-io = { version = "0.1.0", default-features = false }
-hw-model-swenv = "0.1.0"
+hw-model-irq = "0.1.1"
+hw-model-io = { version = "0.1.1", default-features = false }
+hw-model-swenv = "0.1.1"
 tokio = { version = "1.49", default-features = false, features = ["rt"] }
 pdma-model-contract = { path = "../contract" }
-hw-model-schema = "0.3.0"
+hw-model-schema = "0.3.1"
 
 [dev-dependencies]
 pdma-model-dma = { path = "../dma" }
-hw-model-pipeline = "0.2.0"
+hw-model-pipeline = "0.2.1"
 tokio = { version = "1.49", default-features = false, features = ["macros", "rt", "sync"] }
 
 [lints]

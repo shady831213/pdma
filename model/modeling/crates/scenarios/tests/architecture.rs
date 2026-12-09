@@ -30,30 +30,6 @@ fn frameworks_do_not_expose_pdma_ring_apis() {
 }
 
 #[test]
-fn framework_normal_dependencies_remain_model_independent() -> Result<(), Box<dyn Error>> {
-    // Given: each reusable building block with all of its supported features.
-    for package in [
-        "hw-model-schema",
-        "hw-model-schema-macros",
-        "hw-model-swenv",
-        "hw-model-pipeline",
-        "hw-model-io",
-        "hw-model-irq",
-    ] {
-        // When: Cargo resolves its actual transitive normal dependencies.
-        let dependencies = dependencies(package)?;
-        // Then: no PDMA hardware, software or protocol package appears below it.
-        assert!(
-            dependencies
-                .iter()
-                .all(|dependency| !dependency.starts_with("pdma-model-")),
-            "{package}: {dependencies:?}"
-        );
-    }
-    Ok(())
-}
-
-#[test]
 fn shared_software_depends_on_contract_not_host_firmware_or_dma() -> Result<(), Box<dyn Error>> {
     // Given: the common PDMA software implementation used by both software domains.
     // When: Cargo resolves its normal dependency graph.
@@ -78,51 +54,7 @@ fn shared_software_depends_on_contract_not_host_firmware_or_dma() -> Result<(), 
     Ok(())
 }
 
-#[test]
-fn standalone_capabilities_do_not_require_unrelated_runtime_policy() -> Result<(), Box<dyn Error>> {
-    // Given: each independent capability with optional integrations disabled.
-    for (package, required, forbidden) in [
-        (
-            "hw-model-irq",
-            &[][..],
-            &["tokio", "hw-model-io", "hw-model-swenv"][..],
-        ),
-        (
-            "hw-model-io",
-            &[][..],
-            &["tokio", "hw-model-schema", "hw-model-swenv"][..],
-        ),
-        (
-            "hw-model-swenv",
-            &["hw-model-io", "hw-model-irq", "tokio"][..],
-            &["hw-model-schema"][..],
-        ),
-    ] {
-        // When: Cargo resolves normal dependencies without workspace feature unification.
-        let resolved = dependency_tree(package, "--no-default-features")?;
-        // Software execution consumes IO/IRQ; the IO package itself remains std-only.
-        for dependency in required {
-            assert!(
-                resolved.contains(*dependency),
-                "{package} omits {dependency}"
-            );
-        }
-        // Then: selecting one capability does not import unrelated model or execution policy.
-        for dependency in forbidden {
-            assert!(
-                !resolved.contains(*dependency),
-                "{package} depends on {dependency}"
-            );
-        }
-    }
-    Ok(())
-}
-
 fn dependencies(package: &str) -> Result<BTreeSet<String>, Box<dyn Error>> {
-    dependency_tree(package, "--all-features")
-}
-
-fn dependency_tree(package: &str, features: &str) -> Result<BTreeSet<String>, Box<dyn Error>> {
     let output = Command::new(env!("CARGO"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args([
@@ -134,7 +66,8 @@ fn dependency_tree(package: &str, features: &str) -> Result<BTreeSet<String>, Bo
             "normal",
             "--prefix",
             "none",
-            features,
+            "--all-features",
+            "--locked",
         ])
         .output()?;
     if !output.status.success() {

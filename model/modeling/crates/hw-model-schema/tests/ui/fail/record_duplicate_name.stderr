@@ -1,5 +1,0 @@
-error: duplicate field name
- --> tests/ui/fail/record_duplicate_name.rs:4:5
-  |
-4 |     same: u16,
-  |     ^^^^

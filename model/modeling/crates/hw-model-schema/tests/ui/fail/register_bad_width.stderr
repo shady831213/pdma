@@ -1,5 +1,0 @@
-error: register width must be 1, 2, 4, or 8
- --> tests/ui/fail/register_bad_width.rs:3:12
-  |
-3 |     width: 3, endian: Little, access: ReadOnly,
-  |            ^

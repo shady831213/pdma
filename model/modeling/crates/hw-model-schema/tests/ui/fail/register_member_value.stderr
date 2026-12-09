@@ -1,5 +1,0 @@
-error: field generates conflicting member `value`
- --> tests/ui/fail/register_member_value.rs:5:15
-  |
-5 |     fields: { value: 0..=0 },
-  |               ^^^^^

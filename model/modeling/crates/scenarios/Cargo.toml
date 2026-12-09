@@ -10,9 +10,9 @@ description = "Direct and firmware-managed PDMA system scenarios"
 
 [dev-dependencies]
 proc-macro2 = "1"
-hw-model-irq = "0.1.0"
-hw-model-io = { version = "0.1.0", default-features = false }
-hw-model-swenv = "0.1.0"
+hw-model-irq = "0.1.1"
+hw-model-io = { version = "0.1.1", default-features = false }
+hw-model-swenv = "0.1.1"
 pdma-model-software = { path = "../software" }
 trybuild = "1"
 pdma-model-contract = { path = "../contract" }
@@ -20,8 +20,8 @@ pdma-model-dma = { path = "../dma" }
 pdma-model-host = { path = "../host" }
 pdma-model-firmware = { path = "../firmware" }
 pdma-model-hw-components = { path = "../hw-components" }
-hw-model-pipeline = "0.2.0"
-hw-model-schema = "0.3.0"
+hw-model-pipeline = "0.2.1"
+hw-model-schema = "0.3.1"
 tokio = { version = "1.49", default-features = false, features = ["macros", "rt", "sync"] }
 
 [lints]

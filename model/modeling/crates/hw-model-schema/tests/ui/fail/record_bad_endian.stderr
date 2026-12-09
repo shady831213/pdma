@@ -1,5 +1,0 @@
-error: endian must be Little or Big
- --> tests/ui/fail/record_bad_endian.rs:2:57
-  |
-2 | record_schema! { pub record Bad { alignment: 1, endian: Native, fields: {
-  |                                                         ^^^^^^

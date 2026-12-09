@@ -19,9 +19,10 @@ The GitLab repository's visibility was not changed.
 PDMA-authored RTL, model, firmware, software, tools, tests and documentation are
 licensed under MIT OR Apache-2.0; see the repository-root licenses and README.
 Third-party notices and terms remain applicable to their respective material.
-The public repository retains a pinned open-source Veryl tool dependency;
-its patches now belong to the my-veryl submodule. Reference the [pcie_modeling repository](https://github.com/shady831213/pcie_modeling)
-for their origins, not machine-local checkout paths. External upgrades do not
+The public repository pins an unpatched upstream Veryl compiler through the
+my-veryl submodule. The helper owns historical backports. Cite the public
+[pcie_modeling repository](https://github.com/shady831213/pcie_modeling)
+for their origins. External upgrades do not
 automatically change PDMA's toolchain. Any further changes to repository visibility,
 history or commit-email disclosure require explicit user authorization.
 
@@ -95,7 +96,7 @@ per channel). RTL, VIP and implementation consume one resolved snapshot profile;
 dependent widths and RAM dimensions are derived. See `docs/rtl/configuration.md`
 for the supported parameters and configuration-specific qualification status.
 Follow `rtl/README.md` for source and verification ownership. PDMA consumes the pinned `external/my-veryl` submodule for compiler recipes,
-patches and installation, and exact `my-veryl-cells` package versions through native
+regressions and installation, and exact `my-veryl-cells` package versions through native
 Veryl dependencies and `rtl/Veryl.lock`. The user authorized this shared migration
 on 2026-11-16. Keep generic PDMA flows here; do not restore local copies of compiler
 patches or reusable cells. Updates remain deliberate, qualified pin changes.

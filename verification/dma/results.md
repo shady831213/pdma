@@ -4,6 +4,28 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Unpatched upstream compiler, 2026-12-09
+
+The dual-atomic configurations use upstream Veryl `6e3ab8ad` with an empty
+patch manifest. On both profiles the emitted HDL and package resources match
+the preceding registered-cell checkpoint. The compiled simulation executable
+and each formal proof carry the new snapshot identity. Pairing an older
+executable with that snapshot fails the coverage review on both profiles.
+
+| Channels | UVM scenario/seed passes | Checker mutations rejected | Functional bins hit | Required AXI VIP bins hit | Formal waiver proofs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 269 | 9/9 | 125/125 | 80/80 | 4/4 |
+| 8 | 428 | 9/9 | 233/233 | 80/80 | 4/4 |
+
+Line, branch, condition, FSM and external port toggle each had zero open
+points using the existing waiver table. Each profile also passed all 20
+negative checks of the coverage review itself.
+
+The CDC and RDC reviews were rerun against the new design manifests with
+the same endpoint rules. CDC reviewed 33 findings per profile. RDC reviewed
+2,382 at 2 channels and 4,494 at 8 channels, with zero unresolved on either.
+Mapped area and timing remain measurements of their original snapshots.
+
 ## Registered cell packages, 2026-12-09
 
 The 2- and 8-channel coverage campaigns used the registered

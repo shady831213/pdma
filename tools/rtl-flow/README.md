@@ -15,13 +15,13 @@ bash tools/rtl-flow/veryl.sh --version
 export PATH="$(bash tools/rtl-flow/veryl.sh --print-bin-dir):$PATH"
 ```
 
-The selected recipe, `upstream-7e5c4e61-generic-struct`, builds Veryl commit
-`7e5c4e613bc79619148cab1350f5081719550838` with Rust 1.97.0, locked Cargo
-dependencies and the `release-verylup` profile. The compiler embeds the official
-standard library from that revision. Its three compiler patches correct generic
-module parameter overrides, nested interface widths and run-time struct member
-packing. The submodule pins the archive and ordered patch hashes.
-[Reproducers and upstream PRs](../../external/my-veryl/UPSTREAM.md#compiler-candidate-7e5c4e61).
+The selected recipe, `upstream-6e3ab8ad`, builds Veryl commit
+`6e3ab8ada4bd5985fddbc7cd511c0147189fb6a3` and its standard library from
+the upstream source archive. The recipe has an empty patch list. It pins
+Rust 1.97.0, locked Cargo dependencies and the `release-verylup` profile.
+The upstream commit includes the fixes for module parameter forwarding,
+nested interface widths and struct member packing.
+[Upstream fixes and regression cases](../../external/my-veryl/UPSTREAM.md#unpatched-compiler-6e3ab8ad).
 
 The upstream installer verifies source, patches and cached executable bytes and
 serializes installation. PDMA defaults its cache to `tools/rtl-flow/.run/tools`,
@@ -36,6 +36,15 @@ for this pin. Compiler regressions now live in the helper's `regressions/` nativ
 projects; run those with the selected compiler on PATH. DMA's native tests remain
 in `rtl/src/tests`. `node --test tools/rtl-flow/tests/veryl_test.mjs` checks PDMA's
 forwarding boundary; installer integrity tests belong to my-veryl.
+
+### PDMA qualification for upstream-6e3ab8ad
+
+On the 2- and 8-channel dual-atomic profiles, the unpatched compiler produced
+the same 56 SystemVerilog files, in the same order and byte-for-byte, as the
+previous compiler. The seven package resources, integration bindings and
+configuration matched as well. Both CC and Cranelift passed all 51 native
+DMA tests on each profile. The coverage executable and waiver proofs bind
+to the compiler-specific snapshot. See the [verification checkpoint](../../verification/dma/results.md#unpatched-upstream-compiler-2026-12-09).
 
 ### PDMA qualification for upstream-7e5c4e61
 

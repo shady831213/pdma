@@ -17,10 +17,16 @@ from qualification import campaign, identity, proofs
 
 
 REVIEWS = Path(__file__).resolve().parents[1]
-# Hardware identities cover ordered emitted sources, bindings, profile and package resources.
+# Each profile accepts the two qualified compiler pins with identical emitted HDL and package resources.
 HARDWARE = {
-    2: '6e6fe48dbe89c3ac66709b58f08aaf9e13568ae4f05483bfe9218cdc5ce518fb',
-    8: '964d894f23fbeeb4ab489ac8b02e620b1135e08aeb8e7caa7083f326a552cb01',
+    2: {
+        '6e6fe48dbe89c3ac66709b58f08aaf9e13568ae4f05483bfe9218cdc5ce518fb',
+        'f96ea122fb931a707db7b00e324f9bd89369a7d441cdef07d1e2f08ee4bc0bcf',
+    },
+    8: {
+        '964d894f23fbeeb4ab489ac8b02e620b1135e08aeb8e7caa7083f326a552cb01',
+        'b2de56276f3655506ceb09109a927ecd0e44d482216526494bc414caf18b270d',
+    },
 }
 
 
@@ -31,7 +37,7 @@ def bound_inputs(report, snapshot, *, verify_logs=False):
     if (snapshot / 'simulation-only.json').exists():
         raise ValueError('Simulation-only snapshot cannot qualify production coverage')
     hardware = identity(snapshot)
-    if HARDWARE.get(channels) != hardware:
+    if hardware not in HARDWARE.get(channels, ()):
         raise ValueError('RTL snapshot requires a new coverage review')
     records = build_digests(build)
     binding = build / 'hardware.txt'

@@ -110,10 +110,9 @@ cycle-accurate golden traces.
 Initial testbenches drive DMA ports directly and supply memory/fault/timer/IRQ
 behavior. They do not require a CPU, synthesized firmware or a recreated managed subsystem.
 
-[Tool integration](../tools/rtl-flow/README.md) independently maintains a fixed
-Veryl version and patches, initially taken from a qualified
-[pcie_modeling](https://github.com/shady831213/pcie_modeling) snapshot.
-Its separate compiler smoke test is not a PDMA design test or EDA qualification.
+[Tool integration](../tools/rtl-flow/README.md) pins an unpatched upstream
+Veryl compiler and standard library through the shared `my-veryl` helper.
+The helper owns the compiler regression tests; PDMA qualifies the generated DMA design.
 
 ## Static integration profiles
 

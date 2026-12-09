@@ -102,29 +102,37 @@ module FetchWindowTest {
 
         // Software publishes a successor on the edge that brings back the
         // first failed R. Both fragments of the old head were already issued.
-        enabled       = 0;
-        clear         = 1;
-        ring.producer = 1;
-        clk.next();
-        clear   = 0;
-        enabled = 1;
-        clk.next();
-        $assert(request && address == ring.base, "FRONTIER_FIRST_FRAGMENT");
-        clk.next();
-        $assert(request && address == ring.base + 64, "FRONTIER_LAST_FRAGMENT");
-        clk.next();
-        $assert(pending && !request && !valid, "AWAITING_OLD_HEAD");
-        ring.producer = 2;
-        returned      = 1;
-        failed        = 1;
-        clk.next();
-        $assert(pending && valid && head.failed && !request, "FAILED_HEAD_KEEPS_OLD_DEBT");
-        failed = 0;
-        clk.next();
-        returned = 0;
-        for cycle in 0..4 {
-            $assert(!pending && valid && head.failed && !request, "NO_FETCH_AFTER_FAILED_PUBLICATION");
+        // The trailing reply may itself fail. It can only retire its existing debt.
+        for trailing_error in 0..2 {
+            enabled       = 0;
+            clear         = 1;
+            ring.producer = 1;
             clk.next();
+            clear   = 0;
+            enabled = 1;
+            clk.next();
+            $assert(request && address == ring.base, "FRONTIER_FIRST_FRAGMENT");
+            clk.next();
+            $assert(request && address == ring.base + 64, "FRONTIER_LAST_FRAGMENT");
+            clk.next();
+            $assert(pending && !request && !valid, "AWAITING_OLD_HEAD");
+            ring.producer = 2;
+            returned      = 1;
+            failed        = 1;
+            clk.next();
+            $assert(pending && valid && head.failed && !request, "FAILED_HEAD_KEEPS_OLD_DEBT");
+            failed = trailing_error as 1;
+            clk.next();
+            returned = 0;
+            failed   = 0;
+            for cycle in 0..4 {
+                $assert(!pending && valid && head.failed && !request, "NO_FETCH_AFTER_FAILED_PUBLICATION");
+                clk.next();
+            }
+            take = 1;
+            clk.next();
+            take = 0;
+            $assert(!valid && !pending && !request, "DISCARDED_REPLY_DOES_NOT_PUBLISH_ANOTHER_HEAD");
         }
     }
 }

@@ -19,8 +19,8 @@ from qualification import campaign, identity, proofs
 REVIEWS = Path(__file__).resolve().parents[1]
 # Hardware identities cover ordered emitted sources, bindings, profile and package resources.
 HARDWARE = {
-    2: 'd9080685eb3622e93c4e85bf890739d1528bfcbd98aad4e4041fa205e023df72',
-    8: 'e93ddb435c5694c4461ec479f945873964e76983172046f1142b9396c728edd7',
+    2: '6e6fe48dbe89c3ac66709b58f08aaf9e13568ae4f05483bfe9218cdc5ce518fb',
+    8: '964d894f23fbeeb4ab489ac8b02e620b1135e08aeb8e7caa7083f326a552cb01',
 }
 
 

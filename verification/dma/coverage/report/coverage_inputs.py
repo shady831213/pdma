@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Registry cell names in the DUT bindings and the CDC custody test.
+    '3810a5d77c5d35816a0db4cb9cdbb2c659d2255b02eda3c6b07c1655ff4bd01b',
     '2d32839cb688e9c75b66abeb37f2093dc9436c4f421e291e66aab160e021638a',
     '9aa428b9a2c4af273ad160c5b80a1cf4cb87233b50009168c066a84e5516fe03',
     '16e6ee7201853fafd4b4e2d3d31769964f8d43468ac1754c0677e631232174d9',

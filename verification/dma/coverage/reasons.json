@@ -11,6 +11,10 @@
     "reason": "A command advance consumes a completed Fetch head reserved strictly below the published producer. The software cursor check disallows rewind or overcommit. Event advance follows the final successful write of the sole stopping error; capacity and event geometry remain locked until reset. The engine suppresses both advances during channel reset, global reset and fatal. The ring boundary test holds advance across empty/full and blocked states and checks both cursors.",
     "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl; rtl/src/dma/channel/fetch.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/tests/registers/ring_registers.veryl"
   },
+  "atomic-b-already-collected": {
+    "reason": "Each accepted old-value atomic owns one B return. When the collector has latched that B and still holds the reservation, another matching receipt must not overwrite it. AtomicReceiptCreditTest presents another matching B with a conflicting failure status for four cycles while downstream credit is withheld. It checks take_b stays low and the first result stays intact until retirement.",
+    "evidence": "rtl/src/dma/memory/axi/atomic_return.veryl; rtl/src/tests/memory/atomic_receipt_credit.veryl"
+  },
   "atomic-enabled": {
     "reason": "The width bit selects between atomic32 and atomic64. Both are set in these two elaborations. Atomic-disabled configurations have independent acceptance tests.",
     "evidence": "rtl/src/dma/execution/engine.veryl"
@@ -101,13 +105,6 @@
     "reason": "These initialization failures require a parameter mismatch. The elaborated register widths match, the FIFO depth is valid and the endpoint ID width covers both clients of every channel.",
     "evidence": "rtl/src/dma/core.veryl; rtl/Veryl.lock"
   },
-  "consumed-core-receipt": {
-    "reason": "In this else-if the previous empty && !empty_next arm already failed. Therefore !empty_next implies a nonempty FIFO here. The AsyncQueue presents !empty as d_valid and id_pop is d_valid && d_ready. A missing pop would be a stalled core receipt. The bound ownership assertion requires every presented receipt to be accepted, including late returns during reset, with real successful matches.",
-    "evidence": "rtl/src/dma/memory/crossing.veryl; verification/dma/tb/dut.sv; rtl/Veryl.lock",
-    "witnesses": [
-      "owned_core_receipt"
-    ]
-  },
   "copy-cancel-during-load": {
     "reason": "With write credit withheld, a successful R cannot forward directly. WindowCancelTest cancels first while the returned row is being loaded from RAM, then repeats with a held prepared offer. In both cases restored credit issues no write from the cancelled owner. A fresh command using the same slot must write its distinct payload and retire. The integrated reset test checks unchanged old destination data and successful reuse.",
     "evidence": "rtl/src/tests/execution/window_cancel.veryl; verification/dma/tests/dut/copy/linear.svh"
@@ -159,6 +156,10 @@
   "fetch-disable-between-fragments": {
     "reason": "A real MMIO disable and a Fetch reservation cross independent clocks. The per-channel integration tests cover published work, delayed R and disable/reset recovery. The FetchWindow component drives enable low with exactly the second fragment eligible: no request or partial head appears, debt is retained, and enabling restores the precise next address. This supplies directed edge coverage for the same Fetch implementation at every instantiated channel.",
     "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/channel/multichannel.svh; verification/dma/tests/dut/commands/descriptor.svh"
+  },
+  "fetch-discarded-error": {
+    "reason": "Both failed-return terms were exercised in the two-channel subsystem. The eight-channel campaign does not return a second failed fragment after Fetch has started discarding on any channel. The integrated failure-frontier test checks CommandRead fatal, consumer and reset recovery for each channel. FetchWindowTest explicitly returns each possible trailing status after the first fragment fails. It checks that the debt clears, the original failed head remains available, and taking it leaves no second head or successor request.",
+    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh; rtl/src/dma/channel/fetch.veryl"
   },
   "fetch-failed-fragment": {
     "reason": "The FetchWindow component returns a failed first R precisely while the next fragment would issue. It checks suppression on that cycle and subsequent cycles after R deasserts, a failed retained head and the absence of phantom debt. The integrated descriptor-failure test checks each physical channel, unchanged consumer and recovery. The edge coincidence is qualified at the Fetch port.",
@@ -238,10 +239,6 @@
   "optional-clear": {
     "reason": "The request and response edge detectors have clear tied low. The write FIFOs also have clear tied low. Cold reset has an independent input and separate assignments.",
     "evidence": "verification/dma/coverage-holes.md#line-and-branch-attribution; rtl/src/dma/memory/axi/write.veryl"
-  },
-  "ordinary-b-return-credit": {
-    "reason": "With one ordinary read parked at the merged output, the receipt-priority test presents an ordinary B as the only new contender. B is accepted; the old read remains offered for four cycles. Restoring credit delivers the B exactly once after that read. No Atomic join is present. This qualifies the selection/ready term at the actual AXI endpoint.",
-    "evidence": "rtl/src/tests/memory/receipt_priority.veryl; rtl/src/dma/memory/axi/endpoint.veryl"
   },
   "payload-global-stop": {
     "reason": "Device fatal and an incoming protocol error both drive copy_cancel, which suppresses payload.valid in the window. During global reset each still-enabled channel is closing or sees reset_all. An enabled window therefore cannot offer valid payload while globally_stopped. The reset/drain tests retain already-issued transfers.",
@@ -384,12 +381,16 @@
     "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/execution/engine.veryl"
   },
   "write-fifo-credit": {
-    "reason": "A write reserves one outstanding row and enqueues that same row into both FIFOs. The address FIFO releases it on AW, and the data FIFO on WLAST. The tracker retires a matched B only after both have completed. Both FIFOs have tracker depth, so either full FIFO accounts for every outstanding credit: available must be false. The endpoint test fills the capacity once with AW blocked and once with W blocked, checks that the independent side advances fully and checks every returned slot after B.",
+    "reason": "A write reserves one outstanding row and enqueues that same row into both FIFOs. The address FIFO releases it on AW, and the data FIFO on WLAST. The tracker retires a matched B only after both have completed. Both FIFOs have tracker depth, so either full FIFO accounts for every outstanding credit: pool issue_ready must be low. The endpoint test fills the capacity once with AW blocked and once with W blocked, checks that the independent side advances fully and checks every returned slot after B.",
     "evidence": "rtl/src/dma/memory/axi/write.veryl; rtl/src/tests/memory/capacity.veryl"
   },
   "write-id": {
     "reason": "AWID is the channel number followed by a constant execution bit of one.",
     "evidence": "rtl/src/dma/memory/axi/write.veryl"
+  },
+  "write-pool-issue-credit": {
+    "reason": "The DMA writer drives pool issue_valid with an accepted port request. Acceptance includes port.ready, which requires pool issue_ready. At the sampling edge the writer therefore cannot present issue_valid with issue_ready low. Other clients may hold issue_valid high while the pool is full.",
+    "evidence": "rtl/src/dma/memory/axi/write.veryl; rtl/Veryl.lock"
   },
   "write-user": {
     "reason": "The endpoint assigns WUSER zero on every cycle.",

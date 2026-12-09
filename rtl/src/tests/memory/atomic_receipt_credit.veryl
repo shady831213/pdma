@@ -39,13 +39,15 @@ module AtomicReceiptCreditTest {
         issued = 0; read = 1; write = 1;
         $assert(take_r && take_b, "MATCHED_ATOMIC_RETURNS");
         clk.next();
-        read = 0; write = 0; old_data = 0;
+        // Present another B with the same tag while the first result awaits credit.
+        read = 0; b.failed = 1; old_data = 0;
         for cycle in 0..4 {
+            $assert(!take_b, "JOIN_ACCEPTS_MATCHING_B_ONLY_ONCE");
             $assert(complete && !vacant && result.tag == tag && result.data == 32'h56789abc
                 && !result.failed && !result.protocol_error, "JOIN_RETAINS_RESULT_WITHOUT_CREDIT");
             clk.next();
         }
-        credit = 1;
+        write = 0; b.failed = 0; credit = 1;
         clk.next();
         credit = 0;
         $assert(vacant && !complete, "JOIN_RELEASE_AFTER_CREDIT");

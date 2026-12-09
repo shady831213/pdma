@@ -1,6 +1,7 @@
 """Check that the coverage review rejects damaged copies of a qualified report."""
 import argparse
 import gzip
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -116,11 +117,16 @@ def run(report, snapshot, temporary, proofs):
     altered.mkdir()
     shutil.copyfile(build / 'flow.sha256', altered / 'flow.sha256')
     manifest = (build / 'testbench.sha256').read_text()
-    changed, n = re.subn(r'^\w+(  env/checking/task_checker.svh)$', r'invalid\1', manifest, flags=re.M)
+    changed, n = re.subn(r'^\w+(  env/checking/task_checker.svh)$',
+                         sha256(b'changed checker').hexdigest() + r'\1', manifest, flags=re.M)
     if n != 1:
         raise ValueError('No checking oracle in the testbench manifest')
     (altered / 'testbench.sha256').write_text(changed)
     must_reject('changed checking oracle', 'Testbench', verify_testbench, altered)
+    record = altered / 'flow.sha256'
+    record.write_text(record.read_text().replace(sha256(manifest.encode()).hexdigest(),
+                                                 sha256(changed.encode()).hexdigest()))
+    must_reject('self-consistent unreviewed checker', 'sources require review', verify_testbench, altered)
     if proofs is not None:
         reject_changed_proofs(proofs, snapshot, channels, temporary)
 

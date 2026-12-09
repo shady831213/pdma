@@ -4,6 +4,35 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Registered cell packages, 2026-12-09
+
+The 2- and 8-channel coverage campaigns used the registered
+`my_common_cell` 0.4.0 and `my_generic_tech_cell` 0.2.0 packages. Each
+reused seed 19 runs from its own compiled testbench and ran the remaining
+scenario/seed pairs from the dual-atomic plan against that same executable.
+The coverage review checks the full testbench manifest and binds each native
+database to the executable and the generated hardware.
+
+| Channels | Scenario/seed passes | Checker mutations rejected | Functional bins hit | Required AXI VIP bins hit | Formal waiver proofs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 269 | 9/9 | 125/125 | 80/80 | 4/4 |
+| 8 | 428 | 9/9 | 233/233 | 80/80 | 4/4 |
+
+Line, branch, condition, FSM and external port toggle all had zero open
+points after review. Internal toggle remains a diagnostic. The raw eight-channel
+report missed the second failed descriptor read after Fetch started discarding
+on each channel. The [Fetch window test](../../rtl/src/tests/execution/fetch_window.veryl)
+drives both successful and failed trailing replies and checks that taking the
+original failed head leaves the window empty. A mutation that published a
+second head failed this check. These 16 instance points are recorded as
+waivers with component evidence in the [review table](coverage/points.tsv).
+
+The [atomic collector test](../../rtl/src/tests/memory/atomic_receipt_credit.veryl)
+now presents a second B with the same tag and a conflicting error status
+while the first result awaits downstream credit. The first result survived
+all four stalled cycles. Removing the duplicate-B guard made the test fail.
+Both native Veryl backends passed all 51 tests on each configuration.
+
 ## Verification directory review, 2026-12-07
 
 Against the DMA RTL at `d6f03766`, freshly compiled 2- and 8-channel

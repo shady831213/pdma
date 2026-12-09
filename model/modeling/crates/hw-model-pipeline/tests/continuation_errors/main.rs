@@ -2,9 +2,7 @@
 use hw_model_pipeline::{
     BranchError, Fan, FanPlan, FanPolicy, Operation, RunError, Stage, StepOutcome, StepResult, Then,
 };
-mod continuation_errors {
-    mod settling;
-}
+mod settling;
 
 #[derive(Default)]
 struct Child {

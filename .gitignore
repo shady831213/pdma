@@ -1,6 +1,8 @@
 /model/modeling/target/
 /target/
 /.omo/
+/.run/
+/rtl/doc/
 /rtl/**/target/
 /rtl/**/.build/
 /rtl/**/dependencies/

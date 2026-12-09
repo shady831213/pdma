@@ -26,7 +26,3 @@ all-features = true
 
 [lints]
 workspace = true
-
-[[test]]
-name = "interrupt_dispatch"
-path = "tests/interrupt_dispatch/mod.rs"

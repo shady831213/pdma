@@ -9,9 +9,7 @@ use pdma_model_contract::dma::{
 pub mod support;
 
 use hw_model_pipeline::{Operation, StepOutcome};
-mod service_progress {
-    mod pending_tail;
-}
+mod stalled_tail;
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
 use pdma_model_dma::COPY_CHUNK_BYTES;
 use support::{TestResult, command, read_word, setup, submit};

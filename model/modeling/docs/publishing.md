@@ -90,7 +90,9 @@ RUSTDOCFLAGS='-D warnings -D missing_docs' cargo doc --workspace --all-features 
 cargo fmt --all -- --check
 ```
 
-Run these commands from `model/modeling` on Rust 1.96. Also exercise the independent
+Run these commands from `model/modeling` on Rust 1.96. The schema compile-fail
+fixtures compare rustc diagnostic text against snapshots from that toolchain.
+Also exercise the independent
 downstream fixtures, inspect each `.crate` inventory and normalized manifest, and
 check that licenses, README, examples and source are included. Public library
 packages must not contain PDMA implementation packages, credentials or build output.

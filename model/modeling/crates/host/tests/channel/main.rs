@@ -213,10 +213,7 @@ async fn copy_fence_then_trap_exposes_completion_and_payload()
     Ok(())
 }
 
-mod channel {
-    use super::*;
-    mod faults;
-}
+mod faults;
 
 async fn until_irq(
     model: Model<hw_model_io::memory::SharedMemoryAccess<(), MemoryAccessError>>,

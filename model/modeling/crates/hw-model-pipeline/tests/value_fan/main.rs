@@ -3,11 +3,9 @@ use hw_model_pipeline::{
     Fan, FanPlan, FanPolicy, Operation, RunError, Stage, StepOutcome, StepResult,
 };
 
-mod value_fan {
-    mod disposal;
-    mod plans;
-    mod scheduling;
-}
+mod disposal;
+mod plans;
+mod scheduling;
 
 #[derive(Default)]
 struct Context {

@@ -18,7 +18,3 @@ all-features = true
 
 [lints]
 workspace = true
-
-[[test]]
-name = "register_gate"
-path = "tests/register_gate/mod.rs"

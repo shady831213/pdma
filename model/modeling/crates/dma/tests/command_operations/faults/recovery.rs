@@ -1,5 +1,5 @@
 use super::{TestResult, add, fence, rig, target};
-use crate::command_operations::support::{CAUSE, EVENT_PRODUCER};
+use crate::support::{CAUSE, EVENT_PRODUCER};
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRecovery, ChannelRegisters, Command, CommandHeader, CommandRegisters,

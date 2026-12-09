@@ -1,11 +1,9 @@
 //! Custom command compositions retain the shared lifecycle boundary.
 
 use pdma_model_contract::dma::ChannelConfiguration;
+mod retained_service;
 /// Shared raw-bus fixtures.
 pub mod support;
-mod service {
-    mod retained;
-}
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_pipeline::StepOutcome;

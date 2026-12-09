@@ -17,12 +17,10 @@ export-sv = ["hw-model-schema/export-sv"]
 
 [[bin]]
 name = "pdma-abi-header"
-path = "src/bin/pdma-abi-header.rs"
 required-features = ["export-c-header"]
 
 [[bin]]
 name = "pdma-rtl-layout"
-path = "src/bin/pdma-rtl-layout.rs"
 required-features = ["export-rtl-layout"]
 
 [dependencies]
@@ -33,15 +31,12 @@ workspace = true
 
 [[bin]]
 name = "pdma-sv-records"
-path = "src/bin/pdma-sv-records.rs"
 required-features = ["export-sv"]
 
 [[bin]]
 name = "pdma-uvm-regs"
-path = "src/bin/pdma-uvm-regs.rs"
 required-features = ["export-uvm-regs"]
 
 [[bin]]
 name = "pdma-sv-layout"
-path = "src/bin/pdma-sv-layout.rs"
 required-features = ["export-sv"]

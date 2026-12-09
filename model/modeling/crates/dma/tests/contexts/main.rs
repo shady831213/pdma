@@ -179,7 +179,4 @@ fn identical_addresses_use_independent_ring_sg_source_and_destination_spaces() -
     Ok(())
 }
 
-mod contexts {
-    use super::*;
-    mod timestamp;
-}
+mod timestamp;

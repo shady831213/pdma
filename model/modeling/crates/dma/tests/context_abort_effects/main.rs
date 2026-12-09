@@ -175,7 +175,4 @@ fn retired_copy_fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
     })
 }
 
-mod context_abort_effects {
-    use super::*;
-    mod retired;
-}
+mod retired;

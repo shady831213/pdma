@@ -1,5 +1,5 @@
 use super::{FaultMemory, rig};
-use crate::command_operations::support::{EVENT_PRODUCER, Rig, TestResult, fence};
+use crate::support::{EVENT_PRODUCER, Rig, TestResult, fence};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRecovery, ChannelRegisters, Command, CommandHeader, Opcode,
     TimestampCommand,

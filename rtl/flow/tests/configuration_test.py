@@ -3,6 +3,9 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import tomlkit
 
 SOURCE = Path(__file__).resolve().parents[1] / 'configuration.py'
 spec = importlib.util.spec_from_file_location('configuration', SOURCE)
@@ -75,6 +78,34 @@ class ConfigurationTest(unittest.TestCase):
             with self.subTest(profile=profile), self.assertRaises(ValueError):
                 configuration.resolve(profile)
         self.assertEqual(configuration.resolve({'atomic64': 1, 'memory_bits': 32, 'burst_beats': 4})['burst_bytes'], 16)
+
+    def test_configured_project_relocates_each_source_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rtl = root / 'rtl'
+            rtl.mkdir()
+            (rtl / 'Veryl.lock').touch()
+            for name, build, roots in [
+                ('multiple', '[build]\nsources = [\n "src", # first root\n "../shared cells",\n]\n',
+                 [rtl / 'src', root / 'shared cells']),
+                ('absolute', f'[build]\nsources = ["{root}/shared"]\n', [root / 'shared']),
+                ('legacy', '[build]\nsource = "design"\n', [rtl / 'design']),
+                ('default', '', [rtl]),
+            ]:
+                with self.subTest(name=name), patch.object(configuration, 'ROOT', root):
+                    (rtl / 'Veryl.toml').write_text(
+                        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+                        + build + '[metadata.fixture]\nsources = ["leave here"]\n')
+                    dst = root / name
+                    configuration.project(dst, configuration.resolve())
+                    generated = tomlkit.loads((dst / 'Veryl.toml').read_text())
+                    self.assertEqual(generated['build']['sources'], [*map(str, roots), 'src'])
+                    self.assertEqual(generated['metadata']['fixture']['sources'], ['leave here'])
+
+            (rtl / 'Veryl.toml').write_text('[build]\nsources = "src"\n')
+            with patch.object(configuration, 'ROOT', root), self.assertRaises(ValueError):
+                configuration.project(root / 'invalid', configuration.resolve())
+            self.assertFalse((root / 'invalid').exists())
 
     def test_manifest_selects_real_sources_and_types(self):
         with tempfile.TemporaryDirectory() as tmp:

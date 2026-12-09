@@ -117,6 +117,11 @@ Its separate compiler smoke test is not a PDMA design test or EDA qualification.
 
 ## Static integration profiles
 
+Install the configured-snapshot dependency in the flow's Python environment
+with `python3 -m pip install -r rtl/flow/requirements.txt` from the repository root.
+The generated project resolves each native source path relative to the original
+manifest and adds its own `src` for the configuration wrapper.
+
 Use `bash rtl/flow/snapshot.sh NEW_OUTPUT [PROFILE_JSON]` for DMA-level simulation
 and implementation. The default profile is `rtl/profiles/default.json`; an override
 file supplies only independent inputs. `PDMA_CHANNEL_COUNT` may select a count

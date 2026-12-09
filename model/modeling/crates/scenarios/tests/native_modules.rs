@@ -66,10 +66,12 @@ fn scan_sources(directory: &Path, violations: &mut Vec<String>) -> Result<(), Bo
         let path = entry.path();
         let kind = entry.file_type()?;
         if kind.is_dir() {
+            // A submodule or nested checkout owns its own Rust sources.
             if matches!(
                 entry.file_name().to_str(),
-                Some(".git" | ".omo" | ".codegraph" | "target" | "retired")
-            ) {
+                Some(".git" | ".omo" | ".run" | ".codegraph" | "target" | "retired")
+            ) || path.join(".git").exists()
+            {
                 continue;
             }
             scan_sources(&path, violations)?;
@@ -104,6 +106,36 @@ fn active_repository_uses_native_module_paths() -> Result<(), Box<dyn Error>> {
         violations.is_empty(),
         "use native mod declarations and directory layout:\n{}",
         violations.join("\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn scan_distinguishes_owned_sources_from_run_state_and_nested_checkouts()
+-> Result<(), Box<dyn Error>> {
+    let root = std::env::temp_dir().join(format!("pdma-module-scan-{}", std::process::id()));
+    fs::create_dir(&root)?;
+    let mut violations = Vec::new();
+    let scanned = (|| -> Result<(), Box<dyn Error>> {
+        for directory in [".run/trial", "external/tool", "new_crate/src"] {
+            let directory = root.join(directory);
+            fs::create_dir_all(&directory)?;
+            fs::write(
+                directory.join("lib.rs"),
+                r#"#[path = "other.rs"] mod child;"#,
+            )?;
+        }
+        fs::write(
+            root.join("external/tool/.git"),
+            "gitdir: ../../.git/modules/tool",
+        )?;
+        scan_sources(&root, &mut violations)
+    })();
+    fs::remove_dir_all(&root)?;
+    scanned?;
+    assert_eq!(
+        violations,
+        [root.join("new_crate/src/lib.rs").display().to_string()]
     );
     Ok(())
 }

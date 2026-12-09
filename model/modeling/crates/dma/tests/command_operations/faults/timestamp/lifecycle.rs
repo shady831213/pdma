@@ -1,5 +1,5 @@
 use super::{PlatformTimer, TestResult, fence, resume, rig, timestamp};
-use crate::command_operations::{
+use crate::{
     faults::rig_channels,
     support::{EVENT_PRODUCER, Rig},
 };
@@ -83,7 +83,7 @@ fn context_drain_detects_parked_timestamp_and_abort_discards_it() -> TestResult 
             word: WordWrite {
                 target: pdma_model_contract::dma::WordTarget {
                     context: context.raw(),
-                    ..crate::command_operations::support::target(0x9000)
+                    ..crate::support::target(0x9000)
                 },
                 value: 17,
             },

@@ -83,14 +83,22 @@ def tcl(values):
 
 
 def project(destination, values):
+    import tomlkit
+
+    rtl = ROOT / 'rtl'
+    manifest = tomlkit.loads((rtl / 'Veryl.toml').read_text())
+    build = manifest.setdefault('build', tomlkit.table())
+    # Veryl resolves sources relative to the manifest and defaults to its directory.
+    legacy = build.pop('source', '')
+    if not isinstance(legacy, str):
+        raise ValueError('build.source must be a path')
+    roots = [legacy] if legacy else build.get('sources', ['.'])
+    if not isinstance(roots, list) or not all(isinstance(path, str) for path in roots):
+        raise ValueError('build.sources must be an array of paths')
+    build['sources'] = [str((rtl / path).resolve()) for path in roots] + ['src']
     destination.mkdir(parents=True, exist_ok=False)
     (destination / 'src').mkdir()
-    manifest = (ROOT / 'rtl/Veryl.toml').read_text()
-    sources = json.dumps([str(ROOT / 'rtl/src'), 'src'])
-    manifest, count = re.subn(r'^sources\s*=.*$', 'sources = ' + sources, manifest, count=1, flags=re.M)
-    if count != 1:
-        raise ValueError('native project must have one sources declaration')
-    (destination / 'Veryl.toml').write_text(manifest)
+    (destination / 'Veryl.toml').write_text(tomlkit.dumps(manifest))
     shutil.copyfile(ROOT / 'rtl/Veryl.lock', destination / 'Veryl.lock')
     (destination / 'configuration.json').write_text(json.dumps(values, indent=2) + '\n')
     (destination / 'configuration.tcl').write_text(tcl(values))

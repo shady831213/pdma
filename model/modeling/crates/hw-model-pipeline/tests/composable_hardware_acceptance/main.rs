@@ -1,14 +1,13 @@
 #![allow(missing_docs, reason = "external behavior acceptance tests")]
 
-pub mod composable_hardware_acceptance {
-    pub mod backend;
-    pub mod stages;
-}
+pub mod backend;
+pub mod stages;
 
 use std::{future::Future, task::Context};
 
-use composable_hardware_acceptance::{backend::Backend, stages::*};
+use backend::Backend;
 use hw_model_pipeline::{AsyncExecutor, Operation, PipelineExt, RunError, StepOutcome};
+use stages::*;
 
 #[test]
 fn nested_hardware_reuses_objects_and_propagates_domain_results() {

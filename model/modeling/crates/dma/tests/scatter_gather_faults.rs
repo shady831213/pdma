@@ -137,10 +137,7 @@ fn list_errors_and_length_overflow_precede_payload_writes() -> TestResult {
     Ok(())
 }
 
-mod scatter_gather_faults {
-    use super::*;
-    mod payload;
-}
+mod payload_faults;
 
 const fn failure_cases() -> [(
     CopyCommandSourceValues,

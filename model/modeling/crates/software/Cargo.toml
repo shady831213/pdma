@@ -18,7 +18,7 @@ hw-model-schema = "0.3.0"
 
 [dev-dependencies]
 pdma-model-dma = { path = "../dma" }
-hw-model-pipeline = "0.1.0"
+hw-model-pipeline = "0.2.0"
 tokio = { version = "1.49", default-features = false, features = ["macros", "rt", "sync"] }
 
 [lints]

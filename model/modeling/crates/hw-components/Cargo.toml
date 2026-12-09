@@ -18,4 +18,4 @@ pdma-model-dma = { path = "../dma" }
 workspace = true
 
 [dev-dependencies]
-hw-model-pipeline = "0.1.0"
+hw-model-pipeline = "0.2.0"

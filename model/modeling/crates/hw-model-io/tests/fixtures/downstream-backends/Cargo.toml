@@ -15,7 +15,7 @@ negative-dyn-stage = []
 
 [dependencies]
 hw-model-io = "0.1.0"
-hip = { version = "0.1.0", package = "hw-model-pipeline" }
+hip = { version = "0.2.0", package = "hw-model-pipeline" }
 
 [[bin]]
 name = "escape_reference"

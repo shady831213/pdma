@@ -1,11 +1,30 @@
 # Publishing the reusable libraries
 
-The current facade release is **hw-model-schema 0.3.0**, edition 2024, with
-**Rust 1.96** as its supported baseline and **MIT OR Apache-2.0** licensing.
-It pins the unchanged **hw-model-schema-macros =0.2.0**; other reusable crates
-remain at 0.1.0. Only the facade was uploaded in this release.
-The six library manifests allow only crates.io; PDMA and standalone fixtures
-remain unpublished applications.
+The six reusable libraries target Rust 1.96, edition 2024, and are licensed
+under MIT OR Apache-2.0. PDMA applications and independent test fixtures
+consume them from crates.io. The current releases are **hw-model-pipeline
+0.2.0**, **hw-model-schema 0.3.0** with **hw-model-schema-macros 0.2.0**,
+and 0.1.0 for IO, IRQ and swenv.
+
+## Pipeline 0.2.0
+
+Release source commit `6595e1be06072d5b658b6728d240b3cf2c6bc3f9`.
+The downloaded archive matches the reviewed package byte for byte. Its SHA-256
+is `33f8698ae5b8d651afcb600e55ef90da05e330ad7e6c3f36d03ab0241cef3e95`.
+
+The incompatible change makes both child stages of `Then` private.
+Configure stages before composition and drive external signals through the
+context. Rerunning an operation whose terminal result has already been delivered
+now returns `RunError::Exhausted` before acquiring the asynchronous backend.
+The library has no normal dependencies.
+
+The extracted package passed 122 tests and strict all-target Clippy checks on
+Rust 1.96 and 1.100. The independent downstream fixture also exercised the
+package, and 327 DMA and system tests ran against its extracted sources before
+upload. PDMA and both standalone pipeline consumers now resolve the published
+version and checksum in their lockfiles.
+[Published package](https://crates.io/crates/hw-model-pipeline/0.2.0) ·
+[API documentation](https://docs.rs/hw-model-pipeline/0.2.0/hw_model_pipeline/)
 
 ## Schema 0.3.0 provenance and adoption
 

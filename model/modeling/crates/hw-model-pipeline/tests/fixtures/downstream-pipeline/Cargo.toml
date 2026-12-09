@@ -9,7 +9,7 @@ publish = false
 resolver = "3"
 
 [dependencies]
-hip = { version = "0.1.0", package = "hw-model-pipeline" }
+hip = { version = "0.2.0", package = "hw-model-pipeline" }
 
 [lints.rust]
 unsafe_code = "forbid"

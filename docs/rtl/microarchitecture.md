@@ -27,14 +27,14 @@ firmware RTL 仍未在这个切片实现。
 
 ### 1.1 目录是职责分组，不全是实例包含关系
 
-`common_cell::RegisterPort` 定义字节地址、写使能、数据和访问结果。总线前端拥有 AXI 握手状态，
+`my_common_cell::RegisterPort` 定义字节地址、写使能、数据和访问结果。总线前端拥有 AXI 握手状态，
 DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接口类型和共享算法的关系如下。
 
 | 关系 | 例子 | 对硬件的含义 |
 | --- | --- | --- |
 | 实例包含 | `control.csr.owners.channels[i].owner.command_ring` | 真正的 module instance 层次 |
 | 类型/接口依赖 | AxiLiteRegisterFrontend 和 DmaRegisterBank 使用 RegisterPort | 同一协议，两端各有自己的实例/状态，不是类型声明拥有使用者 |
-| 共享算法 | 多处调用 `common_cell::RoundRobin::select` | 每个调用者拥有自己的候选与授权状态，没有一个隐藏的全局仲裁 module |
+| 共享算法 | 多处调用 `my_common_cell::RoundRobin::select` | 每个调用者拥有自己的候选与授权状态，没有一个隐藏的全局仲裁 module |
 
 上一次目录图只展示了部分包含关系，不能替代这里的协议、状态和共享资源关系。
 现在不为每个算法函数再加一个 wrapper module，也不把所有 arbitration 收进一个
@@ -47,7 +47,7 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 DmaConfigured                               由静态 profile 生成，无状态
 └─ dma: DmaCore                               core.veryl
    ├─ channels: DmaChannels                  control/interface.veryl，连线接口
-   ├─ frontend: common_cell::AxiLiteRegisterFrontend
+   ├─ frontend: my_common_cell::AxiLiteRegisterFrontend
    ├─ control: DmaControl                    control/control.veryl
    │  └─ csr: DmaRegisterInterface           control/registers/interface.veryl
    │     ├─ crossing: DuplexMailbox
@@ -78,7 +78,7 @@ DmaConfigured                               由静态 profile 生成，无状态
 [channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl)、
 [ring owner](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)、[共享引擎][engine]、
 [burst window][window]、[内存端点][endpoint]、
-[每 channel 预取](../../rtl/src/dma/channel/fetch.veryl)和 [AXI 读通道](../../rtl/src/dma/memory/axi/read.veryl)、[写通道](../../rtl/src/dma/memory/axi/write.veryl)各自实例化的 `common_cell::KeyedSlotPool`。
+[每 channel 预取](../../rtl/src/dma/channel/fetch.veryl)和 [AXI 读通道](../../rtl/src/dma/memory/axi/read.veryl)、[写通道](../../rtl/src/dma/memory/axi/write.veryl)各自实例化的 `my_common_cell::KeyedSlotPool`。
 
 协议与公共声明入口：
 [RegisterBus/RegisterPort][register-protocol]、[RegisterState][register-state]、

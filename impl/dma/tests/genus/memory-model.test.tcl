@@ -7,9 +7,9 @@ source [file join $root tools/rtl-flow/implementation/genus/memory-report.tcl]
 
 # Independent small fixtures exercise the library interface, not a DMA layout.
 set memories {
-    first {instance block/a provider tech_cell_generic_Ram1R1W kind Ram1R1W depth 8 width 13 clock clk}
-    second {instance block/b provider tech_cell_generic_Ram1R1W kind Ram1R1W depth 8 width 13 clock clk}
-    shared {instance block/c provider tech_cell_generic_Ram1RW kind Ram1RW depth 16 width 5 clock clk}
+    first {instance block/a provider my_generic_tech_cell_Ram1R1W kind Ram1R1W depth 8 width 13 clock clk}
+    second {instance block/b provider my_generic_tech_cell_Ram1R1W kind Ram1R1W depth 8 width 13 clock clk}
+    shared {instance block/c provider my_generic_tech_cell_Ram1RW kind Ram1RW depth 16 width 5 clock clk}
 }
 proc render {specs cap} {
     set path [makeFile {} boundary.lib]

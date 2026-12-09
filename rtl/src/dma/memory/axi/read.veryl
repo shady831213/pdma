@@ -62,7 +62,7 @@ module DmaAxiRead::<
     assign axi.arregion = 0;
     assign axi.rready   = atomic_r || (found && !axi.rlast) || receipt_ready;
     let issue: logic = axi.arvalid && axi.arready;
-    inst order: common_cell::KeyedSlotPool #(
+    inst order: my_common_cell::KeyedSlotPool #(
         DEPTH   : OUTSTANDING ,
         KEY_BITS: B::ID_LENGTH,
     ) (
@@ -97,9 +97,9 @@ module DmaAxiRead::<
             next_result.protocol_error = 1;
         }
     }
-    inst receipt: common_cell::ReadyValidSlice #(
+    inst receipt: my_common_cell::ReadyValidSlice #(
         TYPE: M::Receipt                                 ,
-        MODE: common_cell::ReadyValid::SliceMode::Forward,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
     ) (
         clk                    ,
         rst_n                  ,

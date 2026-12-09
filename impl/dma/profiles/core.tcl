@@ -19,14 +19,14 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
     cold {reg_rst_n core_rst_n bus_rst_n}
 } memories {
     copy_buffer {
-        instance dma/datapath/execution/copy/buffers/u_ram provider tech_cell_generic_Ram1R1W
+        instance dma/datapath/execution/copy/buffers/u_ram provider my_generic_tech_cell_Ram1R1W
         kind Ram1R1W clock core_clk
     }
 } crossings {
-    dma/control/csr/crossing {provider common_cell cell DuplexMailbox source reg_clk destination core_clk max_delay 0.5}
-    dma/transport/fetch_crossing {provider common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/transport/request_crossing {provider common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/transport/response_crossing {provider common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
+    dma/control/csr/crossing {provider my_common_cell cell DuplexMailbox source reg_clk destination core_clk max_delay 0.5}
+    dma/transport/fetch_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/transport/request_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/transport/response_crossing {provider my_common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
 } ports {
     reg_clk {
         input {

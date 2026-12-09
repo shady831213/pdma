@@ -3,39 +3,39 @@
 version = 1
 
 [[projects]]
-name = "common_cell"
+name = "my_common_cell"
 dependencies = []
 
 [projects.source]
-uuid = "5b0d2d58-aa3b-5320-99d7-0ed9c15e558e"
+uuid = "07a57baa-8f1e-5c56-80d1-9e39a4edcb2d"
 url = "https://github.com/shady831213/my-veryl-cells"
-path = "common_cell"
-project = "common_cell"
-version = "0.3.0"
-revision = "70c979ac24affa3c860e83bd6e687907e8762811"
+path = "my_common_cell"
+project = "my_common_cell"
+version = "0.4.0"
+revision = "b534a1cd2670170706b739aa727eaee4da7c66c6"
 
 [projects.properties]
 
 [[projects]]
-name = "tech_cell_generic"
+name = "my_generic_tech_cell"
 
 [projects.source]
-uuid = "801ac349-6ac5-592d-9a61-05d57a76b118"
+uuid = "d3332929-0f42-5223-b3a1-2e5c8d5ad32b"
 url = "https://github.com/shady831213/my-veryl-cells"
-path = "tech_cell/generic"
-project = "tech_cell_generic"
-version = "0.1.2"
-revision = "9d0749c4891a4e4c1bf55875ad0230316e95eecc"
+path = "my_generic_tech_cell"
+project = "my_generic_tech_cell"
+version = "0.2.0"
+revision = "94a5db1f93a13b3646a09bd7ad37cd050bb2d509"
 
 [projects.properties]
 
 [[projects.dependencies]]
-name = "common_cell"
+name = "my_common_cell"
 
 [projects.dependencies.source]
-uuid = "5b0d2d58-aa3b-5320-99d7-0ed9c15e558e"
+uuid = "07a57baa-8f1e-5c56-80d1-9e39a4edcb2d"
 url = "https://github.com/shady831213/my-veryl-cells"
-path = "common_cell"
-project = "common_cell"
-version = "0.3.0"
-revision = "70c979ac24affa3c860e83bd6e687907e8762811"
+path = "my_common_cell"
+project = "my_common_cell"
+version = "0.4.0"
+revision = "b534a1cd2670170706b739aa727eaee4da7c66c6"

@@ -1,7 +1,7 @@
 return [dict create top PdmaMailboxProof clocks {
     s_clk {period 2 reset s_rst_n} d_clk {period 1 reset d_rst_n}
 } reset_groups {cold {s_rst_n d_rst_n}} crossings {
-    mailbox {provider common_cell cell DuplexMailbox source s_clk destination d_clk max_delay 0.5}
+    mailbox {provider my_common_cell cell DuplexMailbox source s_clk destination d_clk max_delay 0.5}
 } ports {
     s_clk {
         input {s_valid 1 s_response_ready 1 s_request 106}

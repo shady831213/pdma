@@ -68,7 +68,7 @@ scenario includes; `tb/vip.f` explicitly selects the environment and scenario pa
 
 `tb/bindings.sv` binds package-owned passive checkers to real mailbox and FIFO ports to check retained
 ownership, payload, no duplicate delivery and backpressure stability. It adds no
-clock-period polling or DUT scheduling. Definitions are loaded from `common_cell`'s
+clock-period polling or DUT scheduling. Definitions are loaded from `my_common_cell`'s
 declared snapshot resources, never from an independently selected source checkout.
 `tests/cdc_custody.sv` qualifies these actual bindings, including corrupted
 data, duplicate delivery, premature overwrite and broken hold negative cases:

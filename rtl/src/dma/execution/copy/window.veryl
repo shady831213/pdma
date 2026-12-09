@@ -147,10 +147,10 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                 returned_completed[slot] = states[(return_channel as u32) * SLOTS + slot] == State::Done;
             }
         }
-        read_choice  = common_cell::RoundRobin::<SLOTS>::select(readable, head[selected]);
-        write_choice = common_cell::RoundRobin::<SLOTS>::select(writable, head[selected]);
-        read_slot    = common_cell::BoundedIndex::<SLOTS>::encode_onehot(read_choice);
-        write_slot   = common_cell::BoundedIndex::<SLOTS>::encode_onehot(write_choice);
+        read_choice  = my_common_cell::RoundRobin::<SLOTS>::select(readable, head[selected]);
+        write_choice = my_common_cell::RoundRobin::<SLOTS>::select(writable, head[selected]);
+        read_slot    = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(read_choice);
+        write_slot   = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(write_choice);
         portion      = if remaining[selected] >= M::BURST_BYTES ?
             M::BURST_BYTES
         :
@@ -173,9 +173,9 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
             memory.accepted = active[return_channel] && debt[return_channel] != 0;
         }
     }
-    inst buffer_read : common_cell::RamReadPort #( ADDR_WIDTH: ROW_BITS, WIDTH: M::BURST_BITS );
-    inst buffer_write: common_cell::RamWritePort #( ADDR_WIDTH: ROW_BITS, WIDTH: M::BURST_BITS );
-    inst buffers: common_cell::Ram1R1W::<tech_cell_generic::Ram1R1W> #(
+    inst buffer_read : my_common_cell::RamReadPort #( ADDR_WIDTH: ROW_BITS, WIDTH: M::BURST_BITS );
+    inst buffer_write: my_common_cell::RamWritePort #( ADDR_WIDTH: ROW_BITS, WIDTH: M::BURST_BITS );
+    inst buffers: my_common_cell::Ram1R1W::<my_generic_tech_cell::Ram1R1W> #(
         DEPTH: CHANNEL_COUNT * SLOTS,
         WIDTH: M::BURST_BITS        ,
     ) (
@@ -320,11 +320,11 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                         if retire {
                             committed[channel] = retired_prefix;
                             states[head_row]   = State::Free;
-                            head[channel]      = common_cell::IndexMath::next(head[channel] as u32, SLOTS) as M::INDEX_BITS;
+                            head[channel]      = my_common_cell::IndexMath::next(head[channel] as u32, SLOTS) as M::INDEX_BITS;
                         }
                         if allocate {
                             states[tail_row]          = if fill ? State::Write : State::Read;
-                            tail[channel]             = common_cell::IndexMath::next(tail[channel] as u32, SLOTS) as M::INDEX_BITS;
+                            tail[channel]             = my_common_cell::IndexMath::next(tail[channel] as u32, SLOTS) as M::INDEX_BITS;
                             next_source[channel]      = allocated_source;
                             next_destination[channel] = allocated_destination;
                             remaining[channel]        = allocated_remaining;
@@ -333,7 +333,7 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                             if failure_successes[channel][failure_head[channel]] {
                                 error_prefix[channel]                             = extended_error_prefix;
                                 failure_successes[channel][failure_head[channel]] = 0;
-                                failure_head[channel]                             = common_cell::IndexMath::next(failure_head[channel] as u32, SLOTS) as M::INDEX_BITS;
+                                failure_head[channel]                             = my_common_cell::IndexMath::next(failure_head[channel] as u32, SLOTS) as M::INDEX_BITS;
                             } else {
                                 error_ready[channel] = 1;
                             }

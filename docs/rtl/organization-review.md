@@ -88,7 +88,7 @@ other IPs the same CSR semantics.
 
 ### Published cell integration, 2026-12-08
 
-The [package lock](../../rtl/Veryl.lock) selects `common_cell 0.3.0` and
+The [December 8 package lock](https://github.com/shady831213/pdma/blob/da9e024d175062b897bcb5e0cdfb288275e1a0ab/rtl/Veryl.lock) selects `common_cell 0.3.0` and
 `tech_cell_generic 0.1.2` with my-veryl `3a83b697` and its upstream
 standard library. CC and Cranelift each passed all 51 DMA native tests on
 both dual-atomic profiles. Each profile also passed all 135 UVM scenarios
@@ -115,6 +115,26 @@ synthesis settings as the extraction candidate above. Both passed mapped
 CDC timing constraints and the restored RAM boundary audit. These figures
 exclude SRAM macro area, power and intrinsic timing. Routed timing and
 workload power require physical implementation and activity data.
+
+### Registered cell packages, 2026-12-09
+
+The [native lock](../../rtl/Veryl.lock) pins the public releases
+[my_common_cell 0.4.0](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_common_cell/0.4.0/)
+and [my_generic_tech_cell 0.2.0](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_generic_tech_cell/0.2.0/).
+Use their published names in the manifest and in Veryl source. With an alias
+for the common package, the pinned compiler fails to resolve the default
+ordering module on `KeyedSlotPool`. A clean resolution of the December 8
+PDMA manifest still produces its original lock.
+
+For 2, 3 and 8 channels, the 56 generated SystemVerilog sources per profile
+match the December 8 token streams after accounting for the two package names.
+All seven packaged constraint and checker files match byte for byte. The
+2- and 8-channel CDC/RDC reviews use fresh elaborations and the same endpoint
+criteria. Each profile passed all 51 native tests on both CC and Cranelift,
+135 UVM scenarios at seed 19, all nine expected checker rejections and
+the 157-cycle SG span check. The odd-depth 3-channel profile passed the
+three directed scenarios at seed 41. Physical estimates above refer to
+the December 8 synthesis runs.
 
 ### Formatting and regression upkeep
 

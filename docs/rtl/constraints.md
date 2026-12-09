@@ -6,9 +6,9 @@ technology/electrical budgets belong to the integrating platform.
 
 | File | Role |
 | --- | --- |
-| `common_cell::duplex_mailbox` | Reusable instance-scoped handshake timing API; no clock creation or global exceptions |
-| `common_cell::async_queue` | Reusable FIFO data/Gray-pointer budgets and synchronizer-chain metadata |
-| `common_cell::constraints/ip.tcl` | Veryl metadata entry exporting the package's contracts; no automatic constraint or waiver application |
+| `my_common_cell::duplex_mailbox` | Reusable instance-scoped handshake timing API; no clock creation or global exceptions |
+| `my_common_cell::async_queue` | Reusable FIFO data/Gray-pointer budgets and synchronizer-chain metadata |
+| `my_common_cell::constraints/ip.tcl` | Veryl metadata entry exporting the package's contracts; no automatic constraint or waiver application |
 | `impl/dma/profiles/core.tcl` | DMA core integration: port ownership, clocks, reset contract, provider/instance bindings, depths and maximum delays |
 | `tools/rtl-flow/implementation/constraints-common.tcl` | Standalone clock SDC and explicit provider invocation |
 | `tools/rtl-flow/implementation/genus/{timing,cdc}.tcl` | Electrical constraints and mapped timing/structure audit |
@@ -22,7 +22,7 @@ both atomic widths enabled. The earlier non-atomic and Atomic32 policies
 identify snapshots with the original hierarchy. Replay historical reviews
 with the design profile and tooling from the corresponding revision.
 
-`common_cell::` paths are relative to the resolved my-veryl-cells package;
+`my_common_cell::` paths are relative to the resolved my-veryl-cells package;
 other paths are repository-relative. Native Veryl metadata resolves
 package paths and revisions; snapshots carry their declared constraint resources.
 The generic adapters load that snapshot copy. Provider namespaces isolate multiple

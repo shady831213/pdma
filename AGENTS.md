@@ -308,7 +308,7 @@ decisions. HSA is a semantic reference; AQL compatibility is not a current goal.
 
 Reusable cells, their unit tests, constraints and passive checkers belong in
 [my-veryl-cells](https://github.com/shady831213/my-veryl-cells), consumed through
-native `common_cell` and `tech_cell_generic` dependencies. Use those cells instead
+native `my_common_cell` and `my_generic_tech_cell` dependencies. Use those cells instead
 of duplicating transport/storage/selection logic. Technology-specific providers
 stay behind their public RAM contracts. Keep DMA/PCIe protocols and lifecycle
 policies outside shared cells. Generic tool fixes belong in the pinned

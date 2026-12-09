@@ -53,7 +53,7 @@ its lifecycle behavior or timing.
 
 ## Replacing a bus endpoint
 
-The configuration port terminates at `common_cell::AxiLiteRegisterFrontend`.
+The configuration port terminates at `my_common_cell::AxiLiteRegisterFrontend`.
 A replacement register target (for example, an APB slave) drives the same
 `RegisterPort` in the register clock domain. It must hold an offered operation
 through backpressure, return one host response per accepted operation, and
@@ -89,7 +89,7 @@ JSON supplies any subset of these independent inputs. None is software writable.
 | `receipt_depth` | Bus-to-core async FIFO depth | 8 |
 
 Async FIFO depths are powers of two and at least four, matching the pinned
-`common_cell` constraint contract. Slots and directional
+`my_common_cell` constraint contract. Slots and directional
 tracking capacities need not be powers of two. The maximum retained request must
 hold at least eight bytes, including on a 32-bit memory port. Burst splitting
 still enforces the AXI 4KiB boundary and actual transfer alignment.

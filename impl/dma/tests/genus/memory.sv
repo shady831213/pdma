@@ -9,8 +9,8 @@ module MemoryBoundaryTest #(
     input logic [WIDTH-1:0] first_data, second_data, write_mask,
     output logic [WIDTH-1:0] first_result, second_result
 );
-    common_cell_RamReadPort #(.ADDR_WIDTH(ADDR_WIDTH),.WIDTH(WIDTH)) first_read(), second_read();
-    common_cell_RamWritePort #(.ADDR_WIDTH(ADDR_WIDTH),.WIDTH(WIDTH)) first_write(), second_write();
+    my_common_cell_RamReadPort #(.ADDR_WIDTH(ADDR_WIDTH),.WIDTH(WIDTH)) first_read(), second_read();
+    my_common_cell_RamWritePort #(.ADDR_WIDTH(ADDR_WIDTH),.WIDTH(WIDTH)) first_write(), second_write();
     assign first_read.enable=read_enable && rst_n;
     assign second_read.enable=read_enable && rst_n;
     assign first_read.address=read_address;
@@ -25,9 +25,9 @@ module MemoryBoundaryTest #(
     assign second_write.mask=write_mask;
     assign first_result=first_read.data;
     assign second_result=second_read.data;
-    tech_cell_generic_Ram1R1W #(.DEPTH(DEPTH),.WIDTH(WIDTH)) first_ram(
+    my_generic_tech_cell_Ram1R1W #(.DEPTH(DEPTH),.WIDTH(WIDTH)) first_ram(
         .clk(clk),.read_port(first_read),.write_port(first_write));
-    tech_cell_generic_Ram1R1W #(.DEPTH(DEPTH),.WIDTH(WIDTH)) second_ram(
+    my_generic_tech_cell_Ram1R1W #(.DEPTH(DEPTH),.WIDTH(WIDTH)) second_ram(
         .clk(clk),.read_port(second_read),.write_port(second_write));
 endmodule
 

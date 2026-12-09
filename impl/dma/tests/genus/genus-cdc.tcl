@@ -19,10 +19,10 @@ proc run {} {
     cdc_path_status [dict get $path from] [dict get $path to] 0.7 untouched-peer.rpt
     puts PDMA_CDC_SCOPE_ISOLATED
     set mailbox [dict get $profile crossings ip0/mailbox]
-    if {![catch {rtl_ip::invoke common_cell describe missing/mailbox $source $destination $mailbox} reason] ||
+    if {![catch {rtl_ip::invoke my_common_cell describe missing/mailbox $source $destination $mailbox} reason] ||
         ![string match {CDC_BINDING_EMPTY:*} $reason]} {error "Missing instance was accepted"}
     puts PDMA_CDC_MISSING_SCOPE_REJECTED
-    if {![catch {rtl_ip::invoke common_cell describe missing/queue $source $destination $peer} reason] ||
+    if {![catch {rtl_ip::invoke my_common_cell describe missing/queue $source $destination $peer} reason] ||
         ![string match {CDC_BINDING_EMPTY:*} $reason]} {error "Missing FIFO instance was accepted"}
     set wrong_depth $profile
     dict set wrong_depth crossings ip01/requests depth 16

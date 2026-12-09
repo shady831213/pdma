@@ -5,7 +5,7 @@ pub module RingRegisters #(
 ) (
     clk           : input  clock                         ,
     rst_n         : input  reset_async_low               ,
-    request       : input  common_cell::RegisterBus::Request,
+    request       : input  my_common_cell::RegisterBus::Request,
     commit        : input  logic                         ,
     locked        : input  logic                         ,
     blocked       : input  logic                         ,
@@ -121,7 +121,7 @@ pub module RingRegisters #(
             && delta <= (if SOFTWARE_PRODUCER ? state.capacity - pending : pending);
         if result.write && !(base_write || capacity_write || cursor_write) {
             result.write  = 0;
-            result.status = common_cell::RegisterBus::ACCESS_ERROR;
+            result.status = my_common_cell::RegisterBus::ACCESS_ERROR;
         }
     }
 

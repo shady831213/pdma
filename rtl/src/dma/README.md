@@ -9,7 +9,7 @@ to the deferred sibling `hw_components` directory.
 
 The source tree groups hardware responsibilities. Module directories show containment;
 packages and interfaces instead declare shared types/protocols within that responsibility.
-The register request/response protocol lives in `common_cell::RegisterPort`. AXI
+The register request/response protocol lives in `my_common_cell::RegisterPort`. AXI
 pairing belongs to the frontend, and DMA register decoding belongs to the control plane.
 See the [implemented microarchitecture](../../../docs/rtl/microarchitecture.md)
 for the actual instance tree, arbitration owners, state machines and pipeline cuts.
@@ -48,8 +48,8 @@ memory/
   axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
 ```
 
-`DmaCore` connects the `common_cell` register frontend, control, engine, memory crossing
-and memory endpoint. Each AXI lane uses a `common_cell::KeyedSlotPool` to
+`DmaCore` connects the `my_common_cell` register frontend, control, engine, memory crossing
+and memory endpoint. Each AXI lane uses a `my_common_cell::KeyedSlotPool` to
 retire its physical rows in issue order per ID. `DmaChannels` carries control/engine wires.
 Each channel's registers remain in `control.csr.owners.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
@@ -70,16 +70,16 @@ constraints use this actual instance tree.
 
 ## Implemented register path
 
-`DmaRegisterInterface` connects `common_cell::DuplexMailbox` to `DmaRegisterBank`.
+`DmaRegisterInterface` connects `my_common_cell::DuplexMailbox` to `DmaRegisterBank`.
 `DmaCore` places the AXI4-Lite frontend upstream of the mailbox. The frontend pairs independent AW/W and retains B/R responses;
 the CDC uses the standard library's acknowledged mailboxes. The bank routes
 accesses to `ChannelRegisters`, which composes two `RingRegisters`. Each ring
 owns its configuration and cursors; the bank has no shadow channel storage.
 `RegisterAccess::leaf` computes a candidate access without committing effects.
 Only the owning module commits a validated write at the core handshake.
-The frontend delegates AW/W/AR storage to `common_cell::ReadyValidSlice` while
+The frontend delegates AW/W/AR storage to `my_common_cell::ReadyValidSlice` while
 retaining AXI credit, pairing and selection policy. The sustained memory crossing
-uses `common_cell::AsyncQueue`, a standard Gray-FIFO wrapper; CDC protocols remain
+uses `my_common_cell::AsyncQueue`, a standard Gray-FIFO wrapper; CDC protocols remain
 in the reusable cells rather than DMA-specific synchronization logic.
 
 `layout.veryl` is generated from contract metadata. It contains offsets,

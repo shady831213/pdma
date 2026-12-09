@@ -26,10 +26,10 @@ pub module DmaDatapath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 =
     var addresses : logic              <64>              [CHANNEL_COUNT];
     var lengths   : logic              <M::LENGTH_BITS>  [CHANNEL_COUNT];
     var cursor    : M::Channel                                          ;
-    let grant     : logic              <M::MAX_CHANNELS>                 = common_cell::RoundRobin::<
+    let grant     : logic              <M::MAX_CHANNELS>                 = my_common_cell::RoundRobin::<
         DmaMemory::MAX_CHANNELS,
     >::select(requests, cursor);
-    let source    : M::Channel                                           = common_cell::BoundedIndex::<
+    let source    : M::Channel                                           = my_common_cell::BoundedIndex::<
         DmaMemory::MAX_CHANNELS,
     >::encode_onehot(grant);
     inst execution_port: DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>;
@@ -97,7 +97,7 @@ pub module DmaDatapath::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 =
         if_reset {
             cursor = 0;
         } else if issue {
-            cursor = common_cell::IndexMath::next(source as u32, CHANNEL_COUNT) as M::Channel;
+            cursor = my_common_cell::IndexMath::next(source as u32, CHANNEL_COUNT) as M::Channel;
         }
     }
 }

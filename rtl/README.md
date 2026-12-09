@@ -9,7 +9,7 @@ engine for virtualized systems. The managed resource-control and platform-integr
 outside the first RTL phase; see the [project overview](../README.md).
 
 The first implemented slice is the DMA register-access path: AXI4-Lite 32/64,
-reg/core CDC and channel/ring register owners. DMA integration tests cover it alongside the standalone frontend test in `common_cell/tests`.
+reg/core CDC and channel/ring register owners. DMA integration tests cover it alongside the standalone frontend test in `my_common_cell/tests`.
 The [DMA execution slice](../docs/rtl/minimal-copy.md) now connects
 this path to one shared execution engine. All nine command families in the
 [command contract](../model/modeling/docs/copy-engine.md) have RTL implementations.
@@ -61,8 +61,8 @@ mapped logic from excluded SRAM cost; the generic array mode remains available.
 | `src/dma/memory/` | Typed memory port, CDC queues and DMA-to-bus attribute mapping |
 | `src/hw_components/` | Deferred placeholder for managed peripheral hardware; outside the first RTL phase |
 | `src/tests/` | Native Veryl block tests and their local support |
-| `common_cell` dependency | Storage and transport primitives, AXI4-Lite register frontend, constraints and passive checkers from my-veryl-cells |
-| `tech_cell_generic` dependency | Generic RAM providers from my-veryl-cells |
+| [`my_common_cell 0.4.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_common_cell/0.4.0/) | Storage and transport primitives, AXI4-Lite register frontend, constraints and passive checkers from my-veryl-cells |
+| [`my_generic_tech_cell 0.2.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_generic_tech_cell/0.2.0/) | Generic RAM providers from my-veryl-cells |
 
 Keep DMA in one native project, with reusable cells in their own library project;
 the Rust module tree is not a prescribed RTL hierarchy.

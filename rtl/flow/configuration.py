@@ -45,7 +45,7 @@ def resolve(overrides=None):
         raise ValueError('memory_bits must be an AXI width from 32 to 1024')
     for key in ('request_depth', 'receipt_depth'):
         n = values[key]
-        # The pinned common_cell AsyncQueue implementation/constraint contract
+        # The pinned my_common_cell AsyncQueue implementation/constraint contract
         # requires this bound even if a smaller queue simulates successfully.
         if n < 4 or n & (n - 1):
             raise ValueError(f'{key} must be a power of two, at least four')

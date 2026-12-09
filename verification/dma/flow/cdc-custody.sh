@@ -16,7 +16,7 @@ main() {
     pdma_new_run "$run"
     python3 "$root/tools/rtl-flow/snapshot_sources.py" "$snapshot" "$run/sources.f" --quoted
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
-    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" common_cell > "$run/checkers.f"
+    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" my_common_cell > "$run/checkers.f"
     local -a checkers
     mapfile -t checkers < "$run/checkers.f"
     cd "$run"

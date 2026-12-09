@@ -32,7 +32,7 @@ main() {
     bash "$root/verification/dma/flow/prepare-jarvisuk.sh" "$JVSUK_HOME" "$build/jarvisuk"
     export JVSUK_HOME="$build/jarvisuk"
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
-    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" common_cell > "$build/checkers.f"
+    python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" my_common_cell > "$build/checkers.f"
     local -a checkers
     mapfile -t checkers < "$build/checkers.f"
     export PDMA_TB_ROOT="$root/verification/dma"

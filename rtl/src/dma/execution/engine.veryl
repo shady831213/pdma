@@ -236,8 +236,8 @@ pub module DmaExecutionEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS
                     || contexts[channel].phase == CommandState::Phase::WordIssue
                     || contexts[channel].phase == CommandState::Phase::RetryWait);
         }
-        choice = common_cell::RoundRobin::<DmaMemory::MAX_CHANNELS>::select(eligible, cursor);
-        chosen = common_cell::BoundedIndex::<DmaMemory::MAX_CHANNELS>::encode_onehot(choice);
+        choice = my_common_cell::RoundRobin::<DmaMemory::MAX_CHANNELS>::select(eligible, cursor);
+        chosen = my_common_cell::BoundedIndex::<DmaMemory::MAX_CHANNELS>::encode_onehot(choice);
         // Arbitration hands off a registered owner before address/decode work.
         selected        = owner;
         selected_valid  = locked;
@@ -510,7 +510,7 @@ pub module DmaExecutionEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS
             }
             if !locked && (|choice) {
                 owner  = chosen;
-                cursor = common_cell::IndexMath::next(chosen as u32, CHANNEL_COUNT) as M::Channel;
+                cursor = my_common_cell::IndexMath::next(chosen as u32, CHANNEL_COUNT) as M::Channel;
                 locked = 1;
             } else if locked {
                 locked = !release_owner;

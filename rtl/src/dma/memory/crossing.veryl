@@ -17,7 +17,7 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
     var fetch_space : 'core logic;
     let descriptor  : 'core logic = !requests.request.write && requests.request.tag.slot == 0;
     assign requests.ready = if descriptor ? fetch_space : engine_ready;
-    inst fetch_crossing: common_cell::AsyncQueue #(
+    inst fetch_crossing: my_common_cell::AsyncQueue #(
         TYPE : M::FetchAddress,
         DEPTH: REQUEST_DEPTH  ,
     ) (
@@ -37,7 +37,7 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
         d_ready: fetch_ready,
         d_data : fetch      ,
     );
-    inst request_crossing: common_cell::AsyncQueue #(
+    inst request_crossing: my_common_cell::AsyncQueue #(
         TYPE : M::Request   ,
         DEPTH: REQUEST_DEPTH,
     ) (
@@ -52,7 +52,7 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
         d_ready: transactions.ready           ,
         d_data : transactions.request         ,
     );
-    inst response_crossing: common_cell::AsyncQueue #(
+    inst response_crossing: my_common_cell::AsyncQueue #(
         TYPE : M::Receipt   ,
         DEPTH: RECEIPT_DEPTH,
     ) (

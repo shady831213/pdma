@@ -106,7 +106,7 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
                 issued_bytes = 0;
                 cursor       = position + 1;
                 started      = 1;
-                writer       = common_cell::IndexMath::next(writer as u32, DEPTH) as INDEX_BITS;
+                writer       = my_common_cell::IndexMath::next(writer as u32, DEPTH) as INDEX_BITS;
             }
             if issue {
                 issued_bytes += issue_bytes;
@@ -117,7 +117,7 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
             if returned && !discard_returns {
                 if filled {
                     complete[fill] =  1;
-                    fill           =  common_cell::IndexMath::next(fill as u32, DEPTH) as INDEX_BITS;
+                    fill           =  my_common_cell::IndexMath::next(fill as u32, DEPTH) as INDEX_BITS;
                     received_bytes =  0;
                 } else {
                     received_bytes += reply_bytes;
@@ -134,7 +134,7 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
             }
             if take {
                 complete[reader] = 0;
-                reader           = common_cell::IndexMath::next(reader as u32, DEPTH) as INDEX_BITS;
+                reader           = my_common_cell::IndexMath::next(reader as u32, DEPTH) as INDEX_BITS;
             }
             case {reserve, take} {
                 2'b10  : occupied += 1;

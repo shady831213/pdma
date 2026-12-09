@@ -117,14 +117,14 @@ pub module DmaAxiMaster::<
     }
     // Free the read lane for the next RLAST and forward Copy data on the first
     // tie. A write that actually waited takes the next available grant.
-    assign selected        = common_cell::RoundRobin::<2>::select({write_return, reads.returned}, write_deferred);
+    assign selected        = my_common_cell::RoundRobin::<2>::select({write_return, reads.returned}, write_deferred);
     assign reads.accepted  = selected[0] && ready;
     assign writes.accepted = atomic_b || (!joined && selected[1] && ready);
     // Register the merged receipt; a newly arriving contender cannot replace a
     // receipt already offered under downstream backpressure.
-    inst result: common_cell::ReadyValidSlice #(
+    inst result: my_common_cell::ReadyValidSlice #(
         TYPE: M::Receipt                                 ,
-        MODE: common_cell::ReadyValid::SliceMode::Forward,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
     ) (
         clk                                                      ,
         rst_n                                                    ,

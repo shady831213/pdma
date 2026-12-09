@@ -29,8 +29,8 @@ fails. Resource consumers use the snapshot copy even if the original checkout
 has disappeared. Use `locate` for one declared file. Use `checkers` for the package’s declared SystemVerilog verification sources, including subdirectories:
 
 ```sh
-python3 tools/rtl-flow/ip/bundle.py locate "$snapshot" common_cell verification/cdc/async_queue.sv
-python3 tools/rtl-flow/ip/bundle.py checkers "$snapshot" common_cell
+python3 tools/rtl-flow/ip/bundle.py locate "$snapshot" my_common_cell verification/cdc/async_queue.sv
+python3 tools/rtl-flow/ip/bundle.py checkers "$snapshot" my_common_cell
 ```
 
 ## Constraint provider contract
@@ -67,7 +67,7 @@ explicit `crossings`, for example:
 ```tcl
 crossings {
     soc/queue0 {
-        provider common_cell cell AsyncQueue depth 8
+        provider my_common_cell cell AsyncQueue depth 8
         source producer_clk destination consumer_clk max_delay 0.5
     }
 }

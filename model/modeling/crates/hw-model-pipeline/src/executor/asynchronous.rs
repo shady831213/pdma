@@ -89,6 +89,9 @@ impl<B> AsyncExecutor<B> {
         if let Some(result) = operation.take_completion() {
             return result.map_err(AsyncRunError::Stage);
         }
+        if operation.is_complete() {
+            return Err(AsyncRunError::Run(RunError::Exhausted));
+        }
         loop {
             let outcome = self
                 .backend

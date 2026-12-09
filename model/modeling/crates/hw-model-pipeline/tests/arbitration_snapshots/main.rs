@@ -33,7 +33,7 @@ fn snapshots_forward_only_winner_and_drop_other_owned_values_once() {
     }
     // Then: stale snapshots are dropped, and only the winner becomes a receipt.
     assert_eq!(drops.get(), 2);
-    assert!(context.effects.is_empty());
+    assert_eq!(context.effects, []);
     let receipts = finish(&mut hardware, &mut state, &mut context)
         .unwrap()
         .unwrap();
@@ -68,7 +68,7 @@ fn snapshots_without_a_winner_complete_without_output_effects() {
             .unwrap();
         // Then: every sample retires without starting the output.
         assert!(receipts.is_empty());
-        assert!(context.effects.is_empty());
+        assert_eq!(context.effects, []);
         assert_eq!(drops.get(), count);
     }
 }
@@ -99,7 +99,7 @@ fn snapshots_wait_for_unfinished_input_before_calling_selector() {
     }
     assert_eq!(calls.get(), 0);
     assert_eq!(drops.get(), 0);
-    assert!(context.effects.is_empty());
+    assert_eq!(context.effects, []);
     context.release = true;
     let receipts = finish(&mut hardware, &mut state, &mut context)
         .unwrap()
@@ -142,7 +142,7 @@ fn invalid_snapshot_winner_fails_before_output_effects() {
             ports: 1
         })))
     ));
-    assert!(context.effects.is_empty());
+    assert_eq!(context.effects, []);
     assert!(state.is_complete());
     assert_eq!(drops.get(), 1);
 }

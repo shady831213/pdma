@@ -5,7 +5,7 @@ use super::{
 use hw_model_pipeline::{AsyncExecutor, AsyncInteractionBackend, FanIn, Operation, StepResult};
 use std::{
     convert::Infallible,
-    future::Future,
+    future::{Future, ready},
     sync::{Mutex, PoisonError},
     task::{Context as TaskContext, Waker},
 };
@@ -15,16 +15,16 @@ impl AsyncInteractionBackend<Context> for Backend {
     async fn yield_now(&self) {
         tokio::task::yield_now().await;
     }
-    async fn interact<O: Send, E: Send, F>(
+    fn interact<O: Send, E: Send, F>(
         &self,
         interaction: F,
-    ) -> Result<StepResult<O, E>, Infallible>
+    ) -> impl Future<Output = Result<StepResult<O, E>, Infallible>> + Send
     where
         F: FnOnce(&mut Context) -> StepResult<O, E> + Send,
     {
-        Ok(interaction(
+        ready(Ok(interaction(
             &mut self.0.lock().unwrap_or_else(PoisonError::into_inner),
-        ))
+        )))
     }
 }
 #[tokio::test]

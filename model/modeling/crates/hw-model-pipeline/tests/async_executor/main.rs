@@ -190,8 +190,11 @@ async fn adverse_errors_preserve_backend_stage_and_exhausted_variants() {
     let after_result = after
         .run(&mut after_stage, &mut Operation::new("request"))
         .await;
-    let _ = complete.run(&mut exhausted_stage, &mut terminal_op).await;
-    let exhausted_result = complete.run(&mut exhausted_stage, &mut terminal_op).await;
+    assert_eq!(
+        complete.run(&mut exhausted_stage, &mut terminal_op).await,
+        Ok("done")
+    );
+    let exhausted_result = before.run(&mut exhausted_stage, &mut terminal_op).await;
 
     // Then: every boundary has a distinct typed, literal result.
     assert_eq!(

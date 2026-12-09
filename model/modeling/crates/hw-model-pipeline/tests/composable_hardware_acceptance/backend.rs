@@ -1,3 +1,4 @@
+use std::future::{Future, ready};
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -42,21 +43,25 @@ impl AsyncInteractionBackend<Environment> for Backend {
         tokio::task::yield_now().await;
     }
 
-    async fn interact<O, E, F>(&self, interaction: F) -> Result<StepResult<O, E>, Self::Error>
+    fn interact<O, E, F>(
+        &self,
+        interaction: F,
+    ) -> impl Future<Output = Result<StepResult<O, E>, Self::Error>> + Send
     where
         O: Send,
         E: Send,
         F: FnOnce(&mut Environment) -> StepResult<O, E> + Send,
     {
-        let mut environment = self
-            .environment
-            .lock()
-            .map_err(|_| "poisoned environment")?;
-        if !environment.writable {
-            self.blocked_interactions.fetch_add(1, Ordering::Relaxed);
-        }
-        let outcome = interaction(&mut environment);
-        drop(environment);
-        Ok(outcome)
+        ready(
+            self.environment
+                .lock()
+                .map(|mut environment| {
+                    if !environment.writable {
+                        self.blocked_interactions.fetch_add(1, Ordering::Relaxed);
+                    }
+                    interaction(&mut environment)
+                })
+                .map_err(|_| "poisoned environment"),
+        )
     }
 }

@@ -4,7 +4,7 @@ use hw_model_pipeline::{
     Stage, StepOutcome, StepResult,
 };
 use std::{
-    future::Future,
+    future::{Future, ready},
     sync::Mutex,
     task::{Context, Waker},
 };
@@ -16,11 +16,19 @@ impl AsyncInteractionBackend<Vec<&'static str>> for Backend {
     async fn yield_now(&self) {
         tokio::task::yield_now().await;
     }
-    async fn interact<O: Send, E: Send, F>(&self, interaction: F) -> Result<StepResult<O, E>, ()>
+    fn interact<O: Send, E: Send, F>(
+        &self,
+        interaction: F,
+    ) -> impl Future<Output = Result<StepResult<O, E>, ()>> + Send
     where
         F: FnOnce(&mut Vec<&'static str>) -> StepResult<O, E> + Send,
     {
-        Ok(interaction(&mut *self.0.lock().map_err(|_| ())?))
+        ready(
+            self.0
+                .lock()
+                .map(|mut context| interaction(&mut context))
+                .map_err(|_| ()),
+        )
     }
 }
 

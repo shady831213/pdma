@@ -21,7 +21,7 @@ fn routing_failure_has_no_invented_application_source() {
     // When reported through standard error handling.
     let error: Box<dyn Error> = failure.into();
     // Then it has a usable diagnostic but no nested source.
-    assert!(!error.to_string().is_empty());
+    assert_eq!(error.to_string(), "branch index 3 is outside 2 ports");
     assert!(error.source().is_none());
 }
 

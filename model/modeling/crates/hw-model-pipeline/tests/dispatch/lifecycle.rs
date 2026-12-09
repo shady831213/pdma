@@ -17,7 +17,7 @@ fn routes_owned_input_only_to_selected_destination_across_distinct_steps() {
             Ok(StepOutcome::InProgress)
         );
     }
-    assert!(context.deliveries.is_empty());
+    assert_eq!(context.deliveries, []);
     let result = operation.step(&mut hardware, &mut context);
     // Then: ownership reaches only the addressed output.
     assert_eq!(result, Ok(StepOutcome::Complete(Ok(vec![(1, ())]))));

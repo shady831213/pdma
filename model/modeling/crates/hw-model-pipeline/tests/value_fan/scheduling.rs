@@ -57,7 +57,7 @@ fn output_only_work_advances_each_tick_without_empty_plans() {
             operation.step(&mut fan, &mut context),
             Ok(StepOutcome::InProgress)
         );
-        assert!(context.writes.is_empty());
+        assert_eq!(context.writes, Vec::<String>::new());
     }
     let result = operation.step(&mut fan, &mut context);
     // Then: output progress has no empty input/plan detour.
@@ -90,7 +90,7 @@ fn unfinished_inputs_advance_without_empty_policy_callbacks() {
     // Then: unfinished work progresses without planning absent values.
     assert_eq!(context.reads, [0; 4]);
     assert!(calls.borrow().is_empty());
-    assert!(context.writes.is_empty());
+    assert_eq!(context.writes, Vec::<String>::new());
 }
 
 #[test]

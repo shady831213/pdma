@@ -21,7 +21,7 @@ fn invalid_destination_fails_before_effects_including_empty_population() {
                 ports: count
             })))
         );
-        assert!(context.attempts.is_empty());
+        assert_eq!(context.attempts, []);
     }
 }
 #[test]
@@ -43,7 +43,7 @@ fn policy_error_is_wrapped_once_before_destination_effects() {
             "route failed"
         ))))
     );
-    assert!(context.attempts.is_empty());
+    assert_eq!(context.attempts, []);
 }
 #[test]
 fn destination_error_or_exhaustion_makes_direct_state_terminal() {

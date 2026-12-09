@@ -49,15 +49,15 @@ dependencies = [
 [[package]]
 name = "hw-model-pipeline"
 version = "0.1.0"
-dependencies = [
- "tokio",
-]
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aa64462578adb723e5064ae53b21d946c965a000619ba3ff7035ae5a01e5d8d0"
 
 [[package]]
 name = "hw-model-pipeline"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa64462578adb723e5064ae53b21d946c965a000619ba3ff7035ae5a01e5d8d0"
+version = "0.2.0"
+dependencies = [
+ "tokio",
+]
 
 [[package]]
 name = "hw-model-schema"
@@ -163,7 +163,7 @@ name = "pdma-model-dma"
 version = "0.1.0"
 dependencies = [
  "hw-model-io 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "hw-model-pipeline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hw-model-pipeline 0.1.0",
  "hw-model-schema 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pdma-model-contract",
 ]
@@ -187,7 +187,7 @@ version = "0.1.0"
 dependencies = [
  "hw-model-io 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-irq 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "hw-model-pipeline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hw-model-pipeline 0.1.0",
  "hw-model-schema 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-swenv 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pdma-model-contract",
@@ -201,7 +201,7 @@ name = "pdma-model-hw-components"
 version = "0.1.0"
 dependencies = [
  "hw-model-io 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "hw-model-pipeline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hw-model-pipeline 0.1.0",
  "hw-model-schema 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pdma-model-contract",
  "pdma-model-dma",
@@ -213,7 +213,7 @@ version = "0.1.0"
 dependencies = [
  "hw-model-io 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-irq 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "hw-model-pipeline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hw-model-pipeline 0.1.0",
  "hw-model-schema 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-swenv 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pdma-model-contract",
@@ -233,7 +233,7 @@ version = "0.1.0"
 dependencies = [
  "hw-model-io 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-irq 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "hw-model-pipeline 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "hw-model-pipeline 0.1.0",
  "hw-model-schema 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "hw-model-swenv 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pdma-model-contract",

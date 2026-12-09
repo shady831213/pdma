@@ -22,7 +22,7 @@ fn invalidated_candidate_is_rechecked_before_queue_acceptance() {
     let result = finish(&mut hardware, &mut state, &mut context);
     // Then: stale readiness causes no acceptance.
     assert_eq!(result, Ok(StepOutcome::Complete(Ok(vec![(0, None)]))));
-    assert!(context.accepted.is_empty());
+    assert_eq!(context.accepted, []);
 }
 #[test]
 fn stalled_grant_retains_accepted_state_after_readiness_disappears() {
@@ -123,8 +123,8 @@ fn empty_fan_completes_without_interaction() {
     let result = finish(&mut hardware, &mut state, &mut context);
     // Then: empty completion requires no source or destination interaction.
     assert_eq!(result, Ok(StepOutcome::Complete(Ok(vec![]))));
-    assert!(context.observed.is_empty());
-    assert!(context.accepted.is_empty());
+    assert_eq!(context.observed, []);
+    assert_eq!(context.accepted, []);
 }
 
 #[test]

@@ -16,7 +16,7 @@ fn dispatches_only_selected_destination_across_distinct_steps() {
             Ok(StepOutcome::InProgress)
         );
     }
-    assert!(context.deliveries.is_empty());
+    assert_eq!(context.deliveries, []);
     let result = state.step(&mut hardware, &mut context);
     // Then: only the selected output receives the owned value.
     assert_eq!(result, Ok(StepOutcome::Complete(Ok(vec![(1, Receipt(1))]))));
@@ -89,5 +89,5 @@ fn empty_plan_consumes_input_without_touching_destinations() {
     let result = finish(&mut hardware, &mut state, &mut context);
     // Then: completion is empty and no destination ran.
     assert_eq!(result, Ok(StepOutcome::Complete(Ok(vec![]))));
-    assert!(context.attempts.is_empty());
+    assert_eq!(context.attempts, []);
 }

@@ -162,7 +162,7 @@ fn invalid_plans_cannot_create_unbounded_work_or_use_unfinished_values() {
         let result = state.step(&mut hardware, &mut context);
         // Then: no output interaction occurs and invalid work cannot survive.
         assert_eq!(result, Ok(StepOutcome::Complete(Err(expected))));
-        assert!(context.writes.is_empty());
+        assert_eq!(context.writes, Vec::<String>::new());
         assert!(state.is_complete());
     }
 }
@@ -187,7 +187,7 @@ fn routed_count_mismatch_is_rejected_before_output_execution() {
             actual: 0
         })))
     );
-    assert!(context.writes.is_empty());
+    assert_eq!(context.writes, Vec::<String>::new());
 }
 
 #[test]
@@ -213,7 +213,7 @@ fn occupied_output_cannot_be_overwritten_by_a_later_plan() {
     let result = state.step(&mut hardware, &mut context);
     // Then: the active child finishes its original payload before the batch reports failure.
     assert_eq!(result, Ok(StepOutcome::InProgress));
-    assert!(context.writes.is_empty());
+    assert_eq!(context.writes, Vec::<String>::new());
     assert!(!state.is_complete());
     assert_eq!(
         state.step(&mut hardware, &mut context),

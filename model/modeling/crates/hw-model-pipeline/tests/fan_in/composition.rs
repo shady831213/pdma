@@ -96,7 +96,7 @@ fn composed_sources_finish_before_candidate_values_reach_policy() {
         );
     }
     assert_eq!(context.observed, [0, 1]);
-    assert!(context.accepted.is_empty());
+    assert_eq!(context.accepted, []);
     let result = finish(&mut hardware, &mut state, &mut context);
     // Then: composed source boundaries are preserved before acceptance.
     assert!(matches!(result, Ok(StepOutcome::Complete(Ok(_)))));

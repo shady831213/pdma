@@ -8,6 +8,8 @@ pub trait AsyncInteractionBackend<C> {
     type Error: Send;
 
     /// Runs one synchronous interaction while the backend owns context access.
+    /// On success, return the closure's result unchanged. An error after the
+    /// closure ran preserves any effects it committed.
     fn interact<O, E, F>(
         &self,
         interaction: F,

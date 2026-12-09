@@ -166,5 +166,5 @@ fn input_count_mismatch_fails_before_source_effects() {
             actual: 0
         })))
     );
-    assert!(context.is_empty());
+    assert_eq!(context, []);
 }

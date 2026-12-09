@@ -48,7 +48,7 @@ fn malformed_plans_fail_before_destination_interaction() {
         let result = finish(&mut hardware, &mut state, &mut context);
         // Then: validation prevents even the valid destination from running.
         assert_eq!(result, Ok(StepOutcome::Complete(Err(expected))));
-        assert!(context.attempts.is_empty());
+        assert_eq!(context.attempts, []);
         assert_eq!(
             state.step(&mut hardware, &mut context),
             Err(RunError::Exhausted)
@@ -134,7 +134,7 @@ fn policy_errors_terminalize_without_destination_effects() {
                 message
             ))))
         );
-        assert!(context.attempts.is_empty());
+        assert_eq!(context.attempts, []);
         assert!(state.is_complete());
     }
 }

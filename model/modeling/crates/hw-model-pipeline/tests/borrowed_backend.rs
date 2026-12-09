@@ -1,6 +1,10 @@
 //! Borrowed backend ownership and cooperative readiness.
 
-use std::{convert::Infallible, sync::Mutex};
+use std::{
+    convert::Infallible,
+    future::{Future, ready},
+    sync::Mutex,
+};
 
 use hw_model_pipeline::{
     AsyncExecutor, AsyncInteractionBackend, Operation, Stage, StepOutcome, StepResult,
@@ -15,15 +19,19 @@ impl AsyncInteractionBackend<u32> for Backend {
         tokio::task::yield_now().await;
     }
 
-    async fn interact<O: Send, E: Send, F>(
+    fn interact<O: Send, E: Send, F>(
         &self,
         interaction: F,
-    ) -> Result<StepResult<O, E>, Self::Error>
+    ) -> impl Future<Output = Result<StepResult<O, E>, Self::Error>> + Send
     where
         F: FnOnce(&mut u32) -> StepResult<O, E> + Send,
     {
-        let mut value = self.0.lock().map_err(|_| "poisoned interaction lock")?;
-        Ok(interaction(&mut value))
+        ready(
+            self.0
+                .lock()
+                .map(|mut value| interaction(&mut value))
+                .map_err(|_| "poisoned interaction lock"),
+        )
     }
 }
 

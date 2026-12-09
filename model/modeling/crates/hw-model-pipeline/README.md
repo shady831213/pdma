@@ -55,17 +55,26 @@ No separate producer trait or command-lifetime streaming combinator is required.
 
 ```toml
 [dependencies]
-hw-model-pipeline = "0.1.0"
+hw-model-pipeline = "0.2.0"
 ```
 
 Requires Rust 1.96 or later. The library uses `std` without third-party normal dependencies.
+
+### Upgrading from 0.1
+
+`Then::upstream` and `Then::downstream` are now private. Configure child stages
+before calling `then` or `Then::new`. During execution, drive the composed
+stage and use its context for external signals and observable effects.
+Keep the same operation paired with the stage until its terminal result has
+been delivered, including when resuming after cancellation.
 
 ## Fan value flow
 
 `Fan::new(inputs, policy, outputs)` connects N input stages to M output
 stages. One invocation accepts `Vec<S::Input>` matching the input population and
 returns `Vec<(usize,T::Output)>` in output-completion order. Output sweeps use
-ascending port order. Each source is invoked once per batch.
+ascending port order. Each source receives one input per batch and may take
+multiple steps to complete it.
 
 A batch rotates through three bounded steps, skipping phases with no work:
 

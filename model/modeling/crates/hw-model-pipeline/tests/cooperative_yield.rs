@@ -5,7 +5,7 @@ use hw_model_pipeline::{
     StepResult,
 };
 use std::{
-    future::Future,
+    future::{Future, ready},
     sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
@@ -22,11 +22,19 @@ impl AsyncInteractionBackend<usize> for ReadyBackend {
         tokio::task::yield_now().await;
     }
 
-    async fn interact<O: Send, E: Send, F>(&self, interaction: F) -> Result<StepResult<O, E>, ()>
+    fn interact<O: Send, E: Send, F>(
+        &self,
+        interaction: F,
+    ) -> impl Future<Output = Result<StepResult<O, E>, ()>> + Send
     where
         F: FnOnce(&mut usize) -> StepResult<O, E> + Send,
     {
-        Ok(interaction(&mut *self.0.lock().map_err(|_| ())?))
+        ready(
+            self.0
+                .lock()
+                .map(|mut context| interaction(&mut context))
+                .map_err(|_| ()),
+        )
     }
 }
 

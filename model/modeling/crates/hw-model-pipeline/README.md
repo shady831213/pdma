@@ -36,7 +36,9 @@ not a domain reset or a permission to reuse resources held by unfinished work.
 `Then<A,B,V>` buffers the upstream result V for downstream and returns `InProgress`;
 downstream runs on a later step. While downstream is active, the upstream input
 slot is backpressured. A child returning `InProgress` retains its own state.
-The edge type V is inferred by construction and checked against both ports.
+After composition, drive the pipeline as a unit. Supply changing readiness or
+reset through the step context. The edge type V is inferred by construction
+and checked against both ports.
 `MapError` converts application errors without converting call errors.
 Independent hardware units belong in the application's top-level assembly and
 advance from the external tick. Their progress must not depend on how many

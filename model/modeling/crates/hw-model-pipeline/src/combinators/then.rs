@@ -1,12 +1,27 @@
 use crate::{Stage, StepOutcome, StepResult};
 
 /// Connects two stages and owns their intermediate value and progress.
+///
+/// Drive both children through the composed stage. Use the step context for
+/// external signals such as readiness and reset.
+///
+/// ```compile_fail,E0616
+/// use hw_model_pipeline::Then;
+/// fn upstream<A, B, V>(pipeline: &mut Then<A, B, V>) -> &mut A {
+///     &mut pipeline.upstream
+/// }
+/// ```
+///
+/// ```compile_fail,E0616
+/// use hw_model_pipeline::Then;
+/// fn downstream<A, B, V>(pipeline: &mut Then<A, B, V>) -> &mut B {
+///     &mut pipeline.downstream
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Then<A, B, V> {
-    /// Produces the intermediate value.
-    pub upstream: A,
-    /// Consumes the intermediate value.
-    pub downstream: B,
+    upstream: A,
+    downstream: B,
     edge: Option<V>,
     phase: Phase,
 }

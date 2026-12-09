@@ -12,13 +12,7 @@ use stages::*;
 #[test]
 fn nested_hardware_reuses_objects_and_propagates_domain_results() {
     // Given existing hardware and non-Clone requests with correlation identity.
-    let mut hardware = Decode::default().then(
-        Compute {
-            factor: 2,
-            executed: 0,
-        }
-        .then(Publish),
-    );
+    let mut hardware = Decode.then(Compute { factor: 2 }.then(Publish));
     let mut environment = Environment {
         writable: true,
         ..Environment::default()
@@ -65,8 +59,8 @@ fn nested_hardware_reuses_objects_and_propagates_domain_results() {
             Err(RunError::Exhausted)
         );
     }
-    assert_eq!(hardware.upstream.accepted, 2);
-    assert_eq!(hardware.downstream.upstream.executed, 2);
+    assert_eq!(environment.accepted, [41, 42]);
+    assert_eq!(environment.executed, [41, 42]);
     assert_eq!(environment.responses, [41, 42]);
 }
 
@@ -75,13 +69,7 @@ async fn dropping_native_driver_future_preserves_pending_transfer() {
     // Given a full response sink after execution has consumed an owned request.
     let backend = Backend::default();
     let executor = AsyncExecutor::new(&backend);
-    let mut hardware = Decode::default().then(
-        Compute {
-            factor: 3,
-            executed: 0,
-        }
-        .then(Publish),
-    );
+    let mut hardware = Decode.then(Compute { factor: 3 }.then(Publish));
     let mut operation = Operation::new(Request {
         id: 9,
         bytes: vec![2, 5],
@@ -97,9 +85,10 @@ async fn dropping_native_driver_future_preserves_pending_transfer() {
     }
     // When only the standard driving future is canceled, then resumed after readiness.
     drop(future);
-    assert_eq!(hardware.upstream.accepted, 1);
-    assert_eq!(hardware.downstream.upstream.executed, 1);
-    assert!(backend.published().unwrap().is_empty());
+    let stalled = backend.snapshot().unwrap();
+    assert_eq!(stalled.accepted, [9]);
+    assert_eq!(stalled.executed, [9]);
+    assert_eq!(stalled.responses, []);
     backend.open().unwrap();
     let response = executor.run(&mut hardware, &mut operation).await.unwrap();
     // Then the retained value arrives once without re-execution or lost identity.
@@ -110,8 +99,10 @@ async fn dropping_native_driver_future_preserves_pending_transfer() {
             result: Ok(21)
         }
     );
-    assert_eq!(hardware.downstream.upstream.executed, 1);
-    assert_eq!(backend.published().unwrap(), [9]);
+    let environment = backend.snapshot().unwrap();
+    assert_eq!(environment.accepted, [9]);
+    assert_eq!(environment.executed, [9]);
+    assert_eq!(environment.responses, [9]);
 }
 
 #[tokio::test]
@@ -119,13 +110,7 @@ async fn cooperative_driver_observes_software_opening_backpressured_composition(
     // Given a composed operation awaiting response capacity.
     let backend = Backend::default();
     let executor = AsyncExecutor::new(&backend);
-    let mut hardware = Decode::default().then(
-        Compute {
-            factor: 4,
-            executed: 0,
-        }
-        .then(Publish),
-    );
+    let mut hardware = Decode.then(Compute { factor: 4 }.then(Publish));
     let mut operation = Operation::new(Request {
         id: 88,
         bytes: vec![1, 2],
@@ -142,6 +127,6 @@ async fn cooperative_driver_observes_software_opening_backpressured_composition(
             result: Ok(12)
         }
     );
-    assert_eq!(backend.published().unwrap(), [88]);
+    assert_eq!(backend.snapshot().unwrap().responses, [88]);
     assert!(backend.blocked_interactions() > 0);
 }

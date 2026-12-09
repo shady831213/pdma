@@ -22,12 +22,11 @@ impl Backend {
         Ok(())
     }
 
-    pub fn published(&self) -> Result<Vec<u64>, &'static str> {
+    pub(super) fn snapshot(&self) -> Result<Environment, &'static str> {
         Ok(self
             .environment
             .lock()
             .map_err(|_| "poisoned environment")?
-            .responses
             .clone())
     }
 

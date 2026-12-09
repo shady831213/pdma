@@ -1,22 +1,20 @@
 use hw_model_pipeline::{Operation, PipelineExt, StepExecutor, StepOutcome, Then};
 
-use super::fixtures::{Effect, Prepare};
+use super::fixtures::{Call, Context, Effect, Prepare};
 
 #[test]
 fn preparation_hands_off_without_executing_effect() {
     // Given: request preparation before an effect.
     let mut pipeline = Prepare::default().then(Effect::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor advances one step.
     let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
 
     // Then: only preparation runs.
     assert_eq!(outcome, Ok(StepOutcome::InProgress));
-    assert_eq!(pipeline.upstream.calls, 1);
-    assert_eq!(pipeline.downstream.calls, 0);
-    assert!(context.is_empty());
+    assert_eq!(context.calls, [Call::Prepare(10)]);
 }
 
 #[test]
@@ -24,15 +22,14 @@ fn effect_hands_off_without_executing_preparation() {
     // Given: an effect before result preparation.
     let mut pipeline = Effect::default().then(Prepare::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor advances one step.
     let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
 
     // Then: the effect is committed and result preparation waits.
     assert_eq!(outcome, Ok(StepOutcome::InProgress));
-    assert_eq!(context, [10]);
-    assert_eq!(pipeline.downstream.calls, 0);
+    assert_eq!(context.calls, [Call::Effect(10)]);
 }
 
 #[test]
@@ -43,14 +40,14 @@ fn left_nested_chain_runs_one_leaf_per_step() {
         .then(Prepare::default())
         .then(Effect::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor drives the four leaves.
     let mut snapshots = Vec::new();
     let outcomes: Vec<_> = (0..4)
         .map(|_| {
             let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
-            snapshots.push(context.clone());
+            snapshots.push(std::mem::take(&mut context.calls));
             outcome
         })
         .collect();
@@ -65,7 +62,15 @@ fn left_nested_chain_runs_one_leaf_per_step() {
             Ok(StepOutcome::Complete(Ok(14))),
         ]
     );
-    assert_eq!(snapshots, [vec![], vec![11], vec![11], vec![11, 13]]);
+    assert_eq!(
+        snapshots,
+        [
+            vec![Call::Prepare(10)],
+            vec![Call::Effect(11)],
+            vec![Call::Prepare(12)],
+            vec![Call::Effect(13)]
+        ]
+    );
 }
 
 #[test]
@@ -74,14 +79,14 @@ fn right_nested_chain_runs_one_leaf_per_step() {
     let child = Effect::default().then(Prepare::default().then(Effect::default()));
     let mut pipeline = Prepare::default().then(child);
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor drives the four leaves.
     let mut snapshots = Vec::new();
     let outcomes: Vec<_> = (0..4)
         .map(|_| {
             let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
-            snapshots.push(context.clone());
+            snapshots.push(std::mem::take(&mut context.calls));
             outcome
         })
         .collect();
@@ -96,7 +101,15 @@ fn right_nested_chain_runs_one_leaf_per_step() {
             Ok(StepOutcome::Complete(Ok(14))),
         ]
     );
-    assert_eq!(snapshots, [vec![], vec![11], vec![11], vec![11, 13]]);
+    assert_eq!(
+        snapshots,
+        [
+            vec![Call::Prepare(10)],
+            vec![Call::Effect(11)],
+            vec![Call::Prepare(12)],
+            vec![Call::Effect(13)]
+        ]
+    );
 }
 
 #[test]
@@ -106,7 +119,7 @@ fn nested_preparation_preserves_every_handoff() {
         .then(Prepare::default())
         .then(Effect::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: both preparation steps finish.
     let outcomes: Vec<_> = (0..2)
@@ -118,10 +131,7 @@ fn nested_preparation_preserves_every_handoff() {
         outcomes,
         [Ok(StepOutcome::InProgress), Ok(StepOutcome::InProgress)]
     );
-    assert_eq!(pipeline.upstream.upstream.calls, 1);
-    assert_eq!(pipeline.upstream.downstream.calls, 1);
-    assert_eq!(pipeline.downstream.calls, 0);
-    assert!(context.is_empty());
+    assert_eq!(context.calls, [Call::Prepare(10), Call::Prepare(11)]);
 }
 
 #[test]
@@ -130,16 +140,14 @@ fn borrowed_stage_preserves_handoff_boundary() {
     let mut prepare = Prepare::default();
     let mut pipeline = Then::new(&mut prepare, Effect::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor advances through the borrowed stage.
     let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
 
     // Then: borrowing preserves the boundary before the effect.
     assert_eq!(outcome, Ok(StepOutcome::InProgress));
-    assert_eq!(pipeline.upstream.calls, 1);
-    assert_eq!(pipeline.downstream.calls, 0);
-    assert!(context.is_empty());
+    assert_eq!(context.calls, [Call::Prepare(10)]);
 }
 
 #[test]
@@ -147,13 +155,12 @@ fn two_effect_stages_keep_their_boundary() {
     // Given: two effect stages.
     let mut pipeline = Effect::default().then(Effect::default());
     let mut operation = Operation::new(10);
-    let mut context = Vec::new();
+    let mut context = Context::default();
 
     // When: the executor advances one step.
     let outcome = StepExecutor.step(&mut pipeline, &mut operation, &mut context);
 
     // Then: only upstream interacts.
     assert_eq!(outcome, Ok(StepOutcome::InProgress));
-    assert_eq!(context, [10]);
-    assert_eq!(pipeline.downstream.calls, 0);
+    assert_eq!(context.calls, [Call::Effect(10)]);
 }

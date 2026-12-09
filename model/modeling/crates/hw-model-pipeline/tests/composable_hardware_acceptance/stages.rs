@@ -29,21 +29,20 @@ pub struct Response {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Overflow;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Environment {
     pub writable: bool,
+    pub accepted: Vec<u64>,
+    pub executed: Vec<u64>,
     pub responses: Vec<u64>,
 }
 
-#[derive(Debug, Default)]
-pub struct Decode {
-    pub accepted: usize,
-}
+#[derive(Debug)]
+pub struct Decode;
 
 #[derive(Debug)]
 pub struct Compute {
     pub factor: u8,
-    pub executed: usize,
 }
 
 #[derive(Debug)]
@@ -56,13 +55,13 @@ impl Stage<Environment> for Decode {
 
     fn step(
         &mut self,
-        _: &mut Environment,
+        environment: &mut Environment,
         state: &mut Option<Self::Input>,
     ) -> StepResult<Decoded, Infallible> {
         let Some(Request { id, bytes }) = state.take() else {
             return Err(RunError::Exhausted);
         };
-        self.accepted += 1;
+        environment.accepted.push(id);
         Ok(StepOutcome::Complete(Ok(Decoded { id, bytes })))
     }
 }
@@ -74,13 +73,13 @@ impl Stage<Environment> for Compute {
 
     fn step(
         &mut self,
-        _: &mut Environment,
+        environment: &mut Environment,
         state: &mut Option<Self::Input>,
     ) -> StepResult<Executed, Infallible> {
         let Some(Decoded { id, bytes }) = state.take() else {
             return Err(RunError::Exhausted);
         };
-        self.executed += 1;
+        environment.executed.push(id);
         let result = bytes
             .into_iter()
             .map(|byte| byte.checked_mul(self.factor).ok_or(Overflow))

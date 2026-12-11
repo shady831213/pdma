@@ -32,7 +32,7 @@ class pdma_sg_validation_test extends pdma_base_test;
             if(fail_read) inject(0,1,job.tables[1].address+job.SECOND*SEGMENT_SIZE);
             flow_.submit();
             flow_.expect_error(fail_read ? EVENT_CODE_LISTREADERROR : EVENT_CODE_LENGTHMISMATCH);
-            platform.fault_enabled=0; flow_.channel.reset(); flow_.close(); cases++;
+            platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
         end
     endtask
 endclass
@@ -57,7 +57,7 @@ class pdma_sg_recovery_test extends pdma_base_test;
             end
             platform.fault_enabled=0;
             if(reset_instead) begin
-                flow_.channel.request_reset(); flow_.cancel();
+                env.device.driver.request_channel_reset(flow_.channel); flow_.cancel();
                 flow_.open(settings(64)); flow_.submit();
             end else begin
                 for(int i=boundary;i<job.length;i++) env.memory.write_byte(job.address_at(0,i),~job.expected[i]);
@@ -97,7 +97,7 @@ class pdma_sg_error_prefix_test extends pdma_base_test;
         flow_.submit();
         flow_.expect_error(writing ? EVENT_CODE_WRITEERROR : EVENT_CODE_READERROR);
         platform.fault_enabled=0;
-        flow_.channel.reset(); flow_.close(); cases++;
+        env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass
 

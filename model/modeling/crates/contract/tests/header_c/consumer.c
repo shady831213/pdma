@@ -10,7 +10,11 @@ _Static_assert(C_HDMA_C_CHANNELS_0_C__E868AC5DE18BE710_WIDTH == 4, "resume is a 
 _Static_assert(C_LINEARENDPOINT_SIZE == 16, "endpoint wire extent");
 _Static_assert(C_SEGMENT_SIZE == 16, "segment wire extent");
 _Static_assert(C_FDMA_SIZE == 16384, "device MMIO extent");
-_Static_assert(C_FBOOT_SIZE == 4, "atomic firmware boot report extent");
+_Static_assert(C_FBOOT_SIZE == 8 && C_FBOOT_C_BOOT_WIDTH == 4, "firmware register window and atomic boot report");
+_Static_assert(C_FBOOT_C_WORKQSWRITEQSENABLE_OFFSET == 4 && C_FBOOT_C_WORKQSWRITEQSENABLE_WRITABLE_MASK == 1, "firmware Admin write enable");
+#ifdef C_HBOOT_C_WORKQSWRITEQSENABLE_OFFSET
+#error "Host must not see Admin write enable"
+#endif
 _Static_assert(C_FWIN_SIZE == 36, "firmware view retains full bank extent");
 _Static_assert(C_HWIN_SIZE == 36, "Host view retains full bank extent");
 _Static_assert(C_HWIN_C_WINDOWS_COUNT == 3, "Host channel permission count");

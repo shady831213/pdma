@@ -17,6 +17,21 @@ def inputs(snapshot, program):
             'program': {p.name: sha256(p.read_bytes()).hexdigest() for p in sources}}
 
 
+def register_ports(configuration):
+    """Pair each configured register clock with its frontend and response mailbox."""
+    if 'register_ports' not in configuration:
+        return [('reg', 'dma.frontend.', 'dma.control.csr.crossing.responses.')]
+    count = configuration['register_ports']
+    if count == 1:
+        ports = [('reg', 'config_port')]
+    elif count == 2:
+        ports = [('work', 'work_port'), ('admin', 'admin_port')]
+    else:
+        raise ValueError(f'Unexpected register port count {count}')
+    return [(clock, f'dma.{port}.frontend.', f'dma.{port}.crossing.responses.')
+            for clock, port in ports]
+
+
 def complete(output, binding, results):
     (output / 'result.json').write_text(json.dumps({**binding, 'checks': results}, indent=2) + '\n')
 

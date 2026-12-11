@@ -33,7 +33,7 @@ class pdma_word_geometry_test extends pdma_base_test;
                 WriteCommand_set_word(cmd,word_value);
                 records.push_back(Command_t'(cmd)); records.push_back(job.fence_record());
                 flow_.submit_records(records); flow_.expect_error(EVENT_CODE_INVALIDOPERATION);
-                flow_.channel.reset(); flow_.close(); cases++;
+                env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
                 reason=reason.next();
             end
         end
@@ -58,7 +58,7 @@ class pdma_fill_range_test extends pdma_base_test;
             FillCommand_set_address(cmd,-longint'(job.width));
             records.push_back(Command_t'(cmd)); records.push_back(job.fence_record());
             flow_.submit_records(records); flow_.expect_error(EVENT_CODE_INVALIDLENGTH);
-            flow_.channel.reset(); flow_.close(); cases++;
+            env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
         end
     endtask
 endclass
@@ -81,7 +81,7 @@ class pdma_timestamp_unavailable_test extends pdma_base_test;
             records.push_back(timestamp_record(job.id,job.dest_address,job.dest_context));
             records.push_back(job.fence_record());
             flow_.submit_records(records); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
-            flow_.channel.reset(); flow_.close(); cases++;
+            env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
         end
         env.control.timer_available=1;
     endtask

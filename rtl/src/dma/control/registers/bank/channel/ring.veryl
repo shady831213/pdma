@@ -6,8 +6,11 @@ pub module RingRegisters #(
     clk           : input  clock                         ,
     rst_n         : input  reset_async_low               ,
     request       : input  my_common_cell::RegisterBus::Request,
+    observe: input my_common_cell::RegisterBus::Request = '0,
+    observation: output RegisterAccess::Result,
     commit        : input  logic                         ,
     locked        : input  logic                         ,
+    reset_start   : input logic = 0,
     blocked       : input  logic                         ,
     clear         : input  logic                         ,
     advance       : input  logic                         ,
@@ -46,10 +49,12 @@ pub module RingRegisters #(
     :
         EventLayout::ALIGNMENT
     ;
-    var   base_access    : RegisterAccess::Result    ;
-    var   capacity_access: RegisterAccess::Result    ;
-    var   producer_access: RegisterAccess::Result    ;
-    var   consumer_access: RegisterAccess::Result    ;
+    struct Leaves {
+        base: RegisterAccess::Result,
+        capacity: RegisterAccess::Result,
+        producer: RegisterAccess::Result,
+        consumer: RegisterAccess::Result,
+    }
     var   cursor_access  : RegisterAccess::Result    ;
     var   base_write     : logic                     ;
     var   capacity_write : logic                     ;
@@ -59,65 +64,79 @@ pub module RingRegisters #(
         * (ENTRY_BYTES as 65);
     assign geometry_valid = state.capacity != 0 && !state.capacity[31] && (state.capacity & (state.capacity - 1)) == 0
         && (state.base & (ALIGNMENT - 1)) == 0 && !end_address[64];
+    let writes_blocked: logic = blocked || reset_start || clear;
     assign advance_ready  = !blocked && !clear && pending <= state.capacity
         && (if SOFTWARE_PRODUCER ? pending != 0 : pending <: state.capacity);
 
-    always_comb {
-        base_access     = RegisterAccess::leaf(
-            request,
+    function decode(req: input my_common_cell::RegisterBus::Request, ring: input RegisterState::Ring) -> Leaves {
+        var leaves: Leaves;
+        leaves.base     = RegisterAccess::leaf(
+            req,
             BASE + BASE_OFFSET,
             8,
-            state.base,
+            ring.base,
             true,
             true,
             64'hffffffffffffffff,
         );
-        capacity_access = RegisterAccess::leaf(
-            request,
+        leaves.capacity = RegisterAccess::leaf(
+            req,
             BASE + CAPACITY_OFFSET,
             4,
-            state.capacity as u64,
+            ring.capacity as u64,
             true,
             true,
             64'hffffffff,
         );
-        producer_access = RegisterAccess::leaf(
-            request,
+        leaves.producer = RegisterAccess::leaf(
+            req,
             BASE + PRODUCER_OFFSET,
             4,
-            state.producer as u64,
+            ring.producer as u64,
             true,
             SOFTWARE_PRODUCER,
             64'hffffffff,
         );
-        consumer_access = RegisterAccess::leaf(
-            request,
+        leaves.consumer = RegisterAccess::leaf(
+            req,
             BASE + CONSUMER_OFFSET,
             4,
-            state.consumer as u64,
+            ring.consumer as u64,
             true,
             !SOFTWARE_PRODUCER,
             64'hffffffff,
         );
-        result          = base_access;
-        if capacity_access.matched {
-            result = capacity_access;
+        return leaves;
+    }
+
+    function select_leaf(leaves: input Leaves) -> RegisterAccess::Result {
+        var result: RegisterAccess::Result;
+        result = leaves.base;
+        if leaves.capacity.matched {
+            result = leaves.capacity;
         }
-        if producer_access.matched {
-            result = producer_access;
+        if leaves.producer.matched {
+            result = leaves.producer;
         }
-        if consumer_access.matched {
-            result = consumer_access;
+        if leaves.consumer.matched {
+            result = leaves.consumer;
         }
-        cursor_access = if SOFTWARE_PRODUCER ? producer_access : consumer_access;
+        return result;
+    }
+
+    let leaves: Leaves = decode(request, state);
+    assign observation = select_leaf(decode(observe, state));
+    always_comb {
+        result = select_leaf(leaves);
+        cursor_access = if SOFTWARE_PRODUCER ? leaves.producer : leaves.consumer;
         let delta: u32 = (cursor_access.value as u32) - (if SOFTWARE_PRODUCER ? state.producer : state.consumer);
         // Each leaf checks its own proposed update. A base write only needs
         // the current occupancy; the cursor's credit arithmetic is independent.
-        base_write = base_access.write && !blocked && !clear && pending <= state.capacity
-            && (!locked || base_access.value == state.base);
-        capacity_write = capacity_access.write && !blocked && !clear && pending <= (capacity_access.value as u32)
-            && (!locked || (capacity_access.value as u32) == state.capacity);
-        cursor_write = cursor_access.write && !blocked && !clear && pending <= state.capacity
+        base_write = leaves.base.write && !writes_blocked && pending <= state.capacity
+            && (!locked || leaves.base.value == state.base);
+        capacity_write = leaves.capacity.write && !writes_blocked && pending <= (leaves.capacity.value as u32)
+            && (!locked || (leaves.capacity.value as u32) == state.capacity);
+        cursor_write = cursor_access.write && !writes_blocked && pending <= state.capacity
             && delta <= (if SOFTWARE_PRODUCER ? state.capacity - pending : pending);
         if result.write && !(base_write || capacity_write || cursor_write) {
             result.write  = 0;
@@ -133,10 +152,10 @@ pub module RingRegisters #(
         } else {
             if commit {
                 if base_write {
-                    state.base = base_access.value;
+                    state.base = leaves.base.value;
                 }
                 if capacity_write {
-                    state.capacity = capacity_access.value as u32;
+                    state.capacity = leaves.capacity.value as u32;
                 }
                 if cursor_write {
                     if SOFTWARE_PRODUCER {

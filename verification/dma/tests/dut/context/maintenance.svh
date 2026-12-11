@@ -97,7 +97,7 @@ class pdma_wait_reset_test extends pdma_maintenance_test;
         pdma_wait_task job=dependency();
         flow_.open(job); flow_.submit(); await_head(flow_);
         env.control.request_maintenance(0,job.source_context,1);
-        flow_.channel.request_reset();
+        env.device.driver.request_channel_reset(flow_.channel);
         env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_ChannelStopped,1,platform.poll_limit);
         flow_.cancel();
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
@@ -147,7 +147,7 @@ class pdma_wait_read_error_test extends pdma_maintenance_test;
         pdma_wait_task job=dependency();
         flow_.open(job); inject(0,0,job.source_address); flow_.submit();
         flow_.expect_error(EVENT_CODE_READERROR);
-        platform.fault_enabled=0; flow_.channel.reset(); flow_.close(); cases++;
+        platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass
 
@@ -270,9 +270,9 @@ class pdma_wait_reset_fault_return_test extends pdma_maintenance_test;
         flow_.open(job); inject(0,1,job.source_address);
         platform.hold_read_begin=job.source_address; platform.hold_read_end=job.source_address+job.width;
         flow_.submit(); wait(platform.held.size()==1);
-        flow_.channel.request_reset();
-        flow_.channel.read_reg(flow_.channel.admin.reset_reg,busy);
-        if(!busy[flow_.channel.admin.reset_reg.request_field.get_lsb_pos()] || job.read_fence(env.memory)!==0)
+        env.device.driver.request_channel_reset(flow_.channel);
+        env.device.driver.read_reg(env.device.driver.channel_reset_reg(flow_.channel),busy);
+        if(!busy[env.device.driver.channel_reset_reg(flow_.channel).request_field.get_lsb_pos()] || job.read_fence(env.memory)!==0)
             `uvm_fatal("WAIT_RESET","An outstanding operand did not hold reset and the successor")
         platform.hold_read_end=0; platform.held[0].suspend_response=0;
         flow_.cancel();

@@ -7,7 +7,7 @@ class pdma_unconfigured_drain_test extends pdma_maintenance_test;
         if(platform.channel_count==1) begin
             pdma_channel ch=env.device.driver.channels[0];
             pdma_task_flow flow_=env.device.task_flow();
-            ch.reset();
+            env.device.driver.reset_channel(ch);
             env.control.request_maintenance(0,~platform.ring_context,1);
             env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_Success,0,platform.poll_limit);
             flow_.open(single_burst_copy()); flow_.submit();
@@ -16,7 +16,7 @@ class pdma_unconfigured_drain_test extends pdma_maintenance_test;
         for(int active=0;active<2;active++) begin
             pdma_task_flow flow_=env.device.task_flow(active);
             pdma_wait_task job=dependency();
-            foreach(env.device.channels[c]) if(c!=active) env.device.driver.channels[c].reset();
+            foreach(env.device.channels[c]) if(c!=active) env.device.driver.reset_channel(env.device.driver.channels[c]);
             flow_.open(job); flow_.submit(); await_head(flow_);
             env.control.request_maintenance(0,job.source_context,'1);
             foreach(env.device.channels[c]) if(c!=active) begin
@@ -145,8 +145,8 @@ class pdma_abort_parked_reset_test extends pdma_base_test;
             records.push_back(job.fence_record()); records.push_back(job.trap_record());
             flow_.submit_records(records);
             wait(platform.held.size()==1); flow_.expect_fault();
-            flow_.channel.request_reset();
-            flow_.channel.read_reg(flow_.channel.admin.reset_reg,busy);
+            env.device.driver.request_channel_reset(flow_.channel);
+            env.device.driver.read_reg(env.device.driver.channel_reset_reg(flow_.channel),busy);
             if(busy!==1) `uvm_fatal("ABORT_RESET","Reset lost its accepted successor fetch")
             env.control.request_maintenance(1,job.fence_context,scope);
             env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_ChannelStopped,scope,platform.poll_limit);

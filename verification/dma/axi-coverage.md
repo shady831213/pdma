@@ -23,14 +23,15 @@ Fetch and execution have distinct read IDs. Write-ID diversity requires at
 least two channels. Inactive bus widths, arbitrary write masks and burst modes outside
 the selected interface contract do not enter the denominator. On the qualified
 two- and eight-channel 32/64-bit register/memory profiles the selection yields
-28 register and 52 memory requirements. The 64/128-bit profile has two more
+28 requirements per physical AXI-Lite port and 52 for memory. A managed
+build measures the Work and Admin masters independently. The 64/128-bit profile has two more
 distinct Compare request shapes. Disabled atomic widths contribute no goals.
 The subset uses no VIP coverage waivers.
 
 ## How a hit is counted
 
-`coverage/report/review_axi.py` uses the instance page for the host master or memory slave
-monitor in the native merged report. A bin passes when at least one shape of
+`coverage/report/review_axi.py` reads each register master and the memory
+slave monitor's instance pages in the native merged report. A bin passes when at least one shape of
 that monitor reaches its own `AT LEAST` count. Counts from different shapes or
 ports cannot be added to meet a threshold. The JSON preserves the raw counts
 and thresholds. A missing required instance, point or bin fails the review.

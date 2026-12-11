@@ -6,7 +6,7 @@ class pdma_return_pressure_test extends pdma_base_test;
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         platform.memory_outstanding=32; platform.delay_max=0; platform.memory_default_ready=1;
-        clocks.select_mode("target"); clocks.jitter='{0,0,0}; clocks.period_ns[1]=32*clocks.period_ns[2];
+        clocks.select_mode("target"); clocks.jitter='{default:0}; clocks.period_ns[1]=32*clocks.period_ns[2];
     endfunction
     virtual task run_scenario();
         localparam int MAX_WRITES=`PDMA_COPY_SLOTS<`PDMA_WRITE_OUTSTANDING ? `PDMA_COPY_SLOTS : `PDMA_WRITE_OUTSTANDING;
@@ -61,7 +61,7 @@ class pdma_reset_full_writer_atomic_test extends pdma_base_test;
         old.open(fill); platform.hold_write=1; old.submit();
         wait(platform.held.size()==WRITES);
         platform.hold_write=0;
-        old.channel.request_reset();
+        env.device.driver.request_channel_reset(old.channel);
         if(platform.channel_count>1) begin
             peer.open(atom); peer.submit();
             repeat(platform.poll_limit) begin
@@ -70,14 +70,14 @@ class pdma_reset_full_writer_atomic_test extends pdma_base_test;
             end
             if(consumer==0) `uvm_fatal("PEER_ADMISSION","Peer could not consume its descriptor during Fill reset")
         end
-        old.channel.read_reg(old.channel.admin.reset_reg,busy);
+        env.device.driver.read_reg(env.device.driver.channel_reset_reg(old.channel),busy);
         if(busy!==1 || fill.read_fence(env.memory)!==0)
             `uvm_fatal("WRITE_CREDIT","Reset or Fence completed before released write credit")
         foreach(platform.held[i]) platform.held[i].suspend_response=0;
         platform.held.delete(); old.cancel();
         if(platform.channel_count==1) begin peer.open(atom); peer.submit(); end
         if(atom.supported()) peer.expect_fence();
-        else begin peer.expect_error(EVENT_CODE_UNSUPPORTED); peer.channel.reset(); end
+        else begin peer.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(peer.channel); end
         peer.close(); cases++;
     endtask
 endclass
@@ -104,7 +104,7 @@ class pdma_copy_foreign_return_test extends pdma_base_test;
             platform.hold_read_end=cancelled.source_address+cancelled.length;
             inject(0,1,cancelled.source_address);
             old.submit(); wait(platform.held.size()==1);
-            platform.hold_read_end=0; old.channel.request_reset();
+            platform.hold_read_end=0; env.device.driver.request_channel_reset(old.channel);
             if(independent) begin
                 peer.open(surviving);
                 if(peer_write) platform.hold_write=1;
@@ -115,7 +115,7 @@ class pdma_copy_foreign_return_test extends pdma_base_test;
                 peer.submit(); wait(platform.held.size()==2);
                 platform.hold_write=0; platform.hold_read_end=0;
             end
-            old.channel.read_reg(old.channel.admin.reset_reg,busy);
+            env.device.driver.read_reg(env.device.driver.channel_reset_reg(old.channel),busy);
             if(busy!==1 || platform.injected!=previous+1)
                 `uvm_fatal("FOREIGN_RETURN","Missing faulting outstanding read at reset")
             platform.held[0].suspend_response=0;
@@ -157,7 +157,7 @@ class pdma_reset_queued_publication_test extends pdma_base_test;
                     old.channel.await_reg(old.channel.registers.command_block.consumer_reg,'1,old.channel.producer-1);
                     repeat(4*WRITES+8) @(posedge env.control.core_clk);
                 end
-                old.channel.request_reset(); retired.push_back(old);
+                env.device.driver.request_channel_reset(old.channel); retired.push_back(old);
             end
             if(!diagnostic) marker.length=0;
             final_flow.open(marker);
@@ -168,7 +168,7 @@ class pdma_reset_queued_publication_test extends pdma_base_test;
             if(retired.size()!=0) begin
                 foreach(retired[c]) begin
                     uvm_reg_data_t busy;
-                    retired[c].channel.read_reg(retired[c].channel.admin.reset_reg,busy);
+                    env.device.driver.read_reg(env.device.driver.channel_reset_reg(retired[c].channel),busy);
                     if(busy!==1) `uvm_fatal("RESET_CREDIT","A reset returned while its write was held")
                 end
                 if(WRITES==`PDMA_WRITE_OUTSTANDING && marker.read_fence(env.memory)!==0)
@@ -178,7 +178,7 @@ class pdma_reset_queued_publication_test extends pdma_base_test;
             foreach(platform.held[i]) platform.held[i].suspend_response=0;
             platform.held.delete();
             foreach(retired[c]) retired[c].cancel();
-            if(diagnostic) begin final_flow.expect_error(EVENT_CODE_UNSUPPORTED); final_flow.channel.reset(); end
+            if(diagnostic) begin final_flow.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(final_flow.channel); end
             else final_flow.expect_fence();
             final_flow.close(); cases++;
         end

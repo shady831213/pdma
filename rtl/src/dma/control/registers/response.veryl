@@ -1,0 +1,53 @@
+// Capture one result at the same edge as its register side effect.
+module DmaRegisterTarget #(
+    param BASE_ADDR: u32 = 0,
+    param CHANNEL_COUNT: u32 = 1,
+    param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
+) (
+    clk: input clock,
+    rst_n: input reset_async_low,
+    port: modport my_common_cell::RegisterPort::slave,
+    operation: modport DmaRegisterOperation::ingress,
+) {
+    var discovery: RegisterAccess::Result;
+    inst immutable: DmaDiscoveryRegisters #(
+        BASE: BASE_ADDR + DmaRegistersLayout::discovery_offset(CHANNEL_COUNT as u64) as u32,
+        CHANNEL_COUNT, ATOMIC32, ATOMIC64,
+    ) (request: port.request, result: discovery);
+    let result: RegisterAccess::Result = if operation.result.matched ? operation.result : discovery;
+    assign operation.request = port.request;
+    var commit: logic;
+    assign operation.commit = commit;
+    var accepting: logic;
+    var response_valid: logic;
+    var response: my_common_cell::RegisterBus::Response;
+    assign commit = port.request_valid && port.request_ready;
+    // Admit MMIO after the first core edge out of cold reset. Committed
+    // reset actions can inhibit a descriptor fetch in this same cycle.
+    assign port.request_ready  = accepting && (!response_valid || port.response_ready);
+    assign port.response_valid = response_valid;
+    assign port.response       = response;
+
+    always_ff (clk, rst_n) {
+        if_reset {
+            accepting = 0;
+            response_valid = 0;
+            response = '0;
+        } else {
+            accepting = 1;
+            if commit {
+                response_valid = 1;
+                if port.request.address[1:0] != 0 {
+                    response.status = my_common_cell::RegisterBus::ACCESS_ERROR;
+                    response.data = 0;
+                } else {
+                    response.status = result.status;
+                    response.data = result.data;
+                }
+            } else if port.response_ready {
+                response_valid = 0;
+            }
+        }
+    }
+}

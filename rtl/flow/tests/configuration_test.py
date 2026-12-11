@@ -23,6 +23,19 @@ class ConfigurationTest(unittest.TestCase):
                          (16, 64, 512, 15, 3))
         self.assertEqual((c['read_outstanding'], c['write_outstanding']), (2, 7))
 
+    def test_register_ports_select_native_pin_lists(self):
+        for axi in (4, 5):
+            for ports in (1, 2):
+                with self.subTest(axi=axi, ports=ports), tempfile.TemporaryDirectory() as tmp:
+                    values = configuration.resolve({'memory_axi_version': axi, 'register_ports': ports})
+                    dst = Path(tmp) / 'project'
+                    configuration.project(dst, values)
+                    manifest = tomlkit.loads((dst / 'Veryl.toml').read_text())
+                    self.assertEqual(configuration.top_configuration(manifest['build']['sources']), (axi, ports))
+                    self.assertEqual('`define PDMA_SPLIT_CFG' in (dst / 'configuration.svh').read_text(), ports == 2)
+        with self.assertRaises(ValueError):
+            configuration.resolve({'register_ports': 3})
+
     def test_dependent_parameters_cannot_diverge(self):
         for extra in ({'rows': 33}, {'burst_bytes': 64}, {'slot_bits': 4}, {'typo': 1}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
@@ -140,7 +153,7 @@ class ConfigurationTest(unittest.TestCase):
     def test_requires_one_native_top_source(self):
         for roots in ('top/axi5', [], ['src'], ['top/axi4', 'top/axi5'], ['top/axi4', 'top/axi4']):
             with self.subTest(roots=roots), self.assertRaises(ValueError):
-                configuration.top_version(roots)
+                configuration.top_configuration(roots)
 
 
 if __name__ == '__main__':

@@ -7,20 +7,53 @@ metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
 Where the native Veryl top changed the emitted SV, `old => native` records both
 exact coordinates or expressions. The reviewed hardware fingerprint selects one.
+For the physical register-port configurations, the checker relocates unchanged
+datapath, memory and bus cells to their elaborated instance paths. The
+[register port table](coverage/register-port-points.tsv) identifies the
+changed register owners and physical-port-specific exclusions. An Admin
+read-data bit requires evidence from its own readable registers.
+An unqualified channel count in the review table applies to every reviewed
+topology at that count. Topology-qualified entries apply only to the named
+builds. The [Admin write-enable table](coverage/admin-work-points.tsv) applies
+to the later register owners. Admin can read every bit of a ring base through
+this interface. The role test checks both all-ones and zero readback. The
+single-port build statically selects Work for each channel. Where URG repeats
+the same generated branch outcome at one source line, a `#2` or higher suffix
+identifies its occurrence in the native report. Each occurrence is counted.
+For example, the eight-channel split build observes channel 5's
+Fetch failure coincident with producer publication in the frontdoor test at
+seed 41. That build requires a native hit for this condition.
 Port records identify a bit and a direction. Channel and burst-row placeholders
 expand against the elaborated dimensions. Each expanded row must match exactly
 one unhit native point. The [reasons](coverage/reasons.json) cite the source
 or test and identify any required assertion witnesses.
 
+The `direct-basic-2` and `split-wide-3` profiles have both native atomic widths
+disabled. An Atomic or Semaphore descriptor still exercises the decode,
+Unsupported event, and operand-preservation checks. It cannot reach the
+semaphore update or issue an atomic AXI request. The endpoint elaborates
+without the old-value collector, ties its join signals low, and supplies
+Ordinary to the writer. The [atomic-disabled table](coverage/atomic-disabled-points.tsv)
+identifies the corresponding expression outcomes, branch choices and pin
+directions. The four dual-atomic profiles exercise native operations and
+require independent return checks. Each profile is bound to its elaborated HDL.
+
+The unsupported-command cases do not exercise every ordering on an ordinary
+scalar write. A [directed engine test](../../rtl/src/tests/execution/word_admission.veryl)
+holds a Fence before memory accepts it, disables its channel, and gives the
+engine credit. It checks that no write issues on three disabled clock edges.
+On reenabling, the same address and data must issue once and retire on the
+matching receipt.
+
 The [review command](coverage/report/review_dma.py) reports raw hits, reviewed waivers
 and outstanding points separately. It binds the review to the RTL snapshot,
 DUT wrapper, completed merge and native database fingerprint. A changed design,
 a previously waived point that now hits, or a missing witness requires review.
-The tool also checks functional bins at both group and instance scope. Five
-hold-while-stalled assertions have no nonvacuous hits in the nominal digital
-profiles. Their paired assertions observe VALID with READY at the corresponding
-interfaces. All ten checks stay enabled. The register request credit witness
-is specific to nominal synchronizer latency.
+The tool also checks functional bins at both group and instance scope. Four
+internal hold-while-stalled checks per register port, plus one on the core
+receipt path, have no nonvacuous hits under nominal synchronizer latency.
+Each has a corresponding nonvacuous assertion on the same physical path.
+Both the hold checks and their witnesses remain enabled.
 
 ### AXI4-Lite response credit
 

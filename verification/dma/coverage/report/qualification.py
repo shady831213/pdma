@@ -59,8 +59,16 @@ def proofs(directory, snapshot, reasons, channels):
     for name in sorted(programs):
         result = json.loads((directory / name / 'result.json').read_text())
         binding = inputs(snapshot, name)
+        checks = result.get('checks')
+        configuration = json.loads((snapshot / 'configuration.json').read_text())
+        if configuration.get('register_ports', 1) == 2 and name in ('register_credit', 'register_frontend'):
+            if not isinstance(checks, dict) or set(checks) != {'work', 'admin'}:
+                raise ValueError(f'Missing per-port proof for {name}')
+            verdicts = list(checks.values())
+        else:
+            verdicts = [checks]
         if (any(result.get(k) != v for k, v in binding.items())
-                or content_digest(result.get('checks')) != expected[str(channels)][name]):
+                or any(content_digest(v) != expected[str(channels)][name] for v in verdicts)):
             raise ValueError(f'Waiver proof input or verdict mismatch: {name}')
         validated.append(name)
     return validated

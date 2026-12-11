@@ -1,0 +1,60 @@
+profiles	reason	metric	owner	site	outcome	detail
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	advance-credit	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	174	1 0	EXPRESSION (advance && advance_ready)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	advance-credit	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	174	1 0	EXPRESSION (advance && advance_ready)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-available	condition	integration.dma.{ingress}.target	33	1 0	EXPRESSION (port.request_valid && port.request_ready)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-response-credit	condition	integration.dma.{ingress}.target	36	0 0	SUB-EXPRESSION (((!response_valid)) || port.response_ready)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-response-credit	condition	integration.dma.{ingress}.target	36	1 0	EXPRESSION (accepting && (((!response_valid)) || port.response_ready))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	configuration	branch	integration.dma.hardware	34	1	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	configuration	line	integration.dma.hardware	36	miss	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	154	0 0 - - - - - 1 0	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	154	0 0 1 - - 1 0 - -	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	line	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	170	miss	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	line	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	178	miss	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	154	0 0 - - - - - 1 1	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	154	0 0 1 - - 1 1 - -	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	line	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	168	miss	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	line	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	176	miss	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	event-after-stop	condition	integration.dma.hardware.control.registers.channels[{channel}].owner	50	0 0 0 1	SUB-EXPRESSION 1 status.error || 2 (status.fatal != 0) || 3 (cause[pdma_rtl_ChannelBlockLayout::CONTROL_IRQ_CAUSE_TRAP_LSB] && ((!configuration.irq_mask[pdma_rtl_ChannelIrqMaskLayout::VALUE_TRAP_LSB]))) || 4 (cause[pdma_rtl_ChannelBlockLayout::CONTROL_IRQ_CAUSE_EVENT_NON_EMPTY_LSB] && ((!configuration.irq_mask[pdma_rtl_ChannelIrqMaskLayout::VALUE_EVENT_NON_EMPTY_LSB]))))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	reset-grant	condition	integration.dma.hardware.control.registers.admin	58	0 1	SUB-EXPRESSION (global_reset_busy || global_clear)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	reset-grant	condition	integration.dma.hardware.control.registers.channels[{channel}].owner	35	0 0 1	EXPRESSION (global_blocked || status.resetting || clear)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-clear	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	66	0 0 1	EXPRESSION (blocked || reset_start || clear)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-clear	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	67	1 0 1 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && (SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity)))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-clear	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	66	0 0 1	EXPRESSION (blocked || reset_start || clear)
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-clear	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	67	1 0 1 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && ((SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity))))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-count	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	141	1 1 0 1	EXPRESSION (leaves.base.write && ((!writes_blocked)) && (pending <= state.capacity) && (((!locked)) || (leaves.base.value == state.base)))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-count	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	67	1 1 0 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && (SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity)))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-count	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	141	1 1 0 1	EXPRESSION (leaves.base.write && ((!writes_blocked)) && (pending <= state.capacity) && (((!locked)) || (leaves.base.value == state.base)))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-count	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	145	1 1 0 1	EXPRESSION (cursor_access.write && ((!writes_blocked)) && (pending <= state.capacity) && (delta <= (SOFTWARE_PRODUCER ? (state.capacity - pending) : pending)))
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	ring-count	condition	integration.dma.hardware.control.registers.channels[{channel}].owner.event_ring	67	1 1 0 1	EXPRESSION (((!blocked)) && ((!clear)) && (pending <= state.capacity) && ((SOFTWARE_PRODUCER ? (pending != 0) : (pending < state.capacity))))
+direct-2,direct-8,direct-basic-2	single-register-port	line	integration.dma.hardware.control.registers	126	miss	-
+direct-2,direct-8,direct-basic-2	single-register-port	line	integration.dma.hardware.control.registers	127	miss	-
+direct-2,direct-8,direct-basic-2	single-register-port	line	integration.dma.hardware.control.registers	128	miss	-
+direct-2,direct-8,direct-basic-2	single-register-port	line	integration.dma.hardware.control.registers	129	miss	-
+direct-2,direct-8,direct-basic-2	single-register-port	line	integration.dma.hardware.control.registers	131	miss	-
+direct-2,direct-8,direct-basic-2	single-register-port	condition	integration.dma.hardware.control.registers	68	1	EXPRESSION (admin_selected[{channel}] ? administration.request : work.request)
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	68	1	-
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	68#2	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#3	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#4	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#5	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#6	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#7	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	68#8	1	-
+direct-2,direct-8,direct-basic-2	single-register-port	condition	integration.dma.hardware.control.registers	73	1	EXPRESSION (admin_selected[{channel}] ? administration.commit : work.commit)
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	73	1	-
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	73#2	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#3	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#4	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#5	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#6	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#7	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	73#8	1	-
+direct-2,direct-8,direct-basic-2	single-register-port	condition	integration.dma.hardware.control.registers	78	1	EXPRESSION (admin_selected[{channel}] ? work.request : administration.request)
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	78	1	-
+direct-2,direct-8,direct-basic-2	single-register-port	branch	integration.dma.hardware.control.registers	78#2	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#3	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#4	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#5	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#6	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#7	1	-
+direct-8	single-register-port	branch	integration.dma.hardware.control.registers	78#8	1	-

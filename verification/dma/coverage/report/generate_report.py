@@ -1,5 +1,6 @@
 """Report DMA implementation and port coverage from a completed native merge."""
 import argparse
+import json
 import report_sources
 from pathlib import Path
 import re
@@ -40,27 +41,27 @@ def report(tool, output, name, scope, options, required_rows, show=('summary', '
     return rows
 
 
-def external_ports(output, top, buses):
+def external_ports(output, top, buses, names):
     def counts(row):
         (ratio,) = row  # These reports select a single metric.
         return tuple(map(int, ratio))
 
     direct = counts(top['dma'])
-    cfg, memory = counts(buses['cfg']), counts(buses['memory'])
-    combined = tuple(map(sum, zip(cfg, memory)))
+    interfaces = [(name, counts(buses[name])) for name in names]
+    combined = tuple(map(sum, zip(*(value for _, value in interfaces))))
     if counts(buses['pdma_vip_top']) != combined:
-        raise ValueError('Bus toggle counts include objects outside the two DMA interfaces')
+        raise ValueError('Bus toggle counts include objects outside the configured DMA interfaces')
     total = tuple(map(sum, zip(direct, combined)))
     with (output / 'external-ports.txt').open('w') as stream:
         stream.write('Boundary  Covered/Measured  Toggle\n')
-        for label, (hit, measured) in [('direct', direct), ('cfg', cfg), ('memory', memory),
-                                       ('total', total)]:
+        for label, (hit, measured) in [('direct', direct), *interfaces, ('total', total)]:
             stream.write(f'{label}  {hit}/{measured}  {100 * hit / measured:.2f}%\n')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('merged_report', type=Path)
+    parser.add_argument('--configuration', type=Path, help='Immutable build configuration')
     parser.add_argument('--tool', default='urg')
     parser.add_argument('--metrics', required=True)
     args = parser.parse_args()
@@ -94,12 +95,15 @@ def main():
     ports = ['-metric', 'tgl', '-tgl', 'portsonly']
     report(tool, output, 'module-ports', RTL, ports, ['dma'])
     top = report(tool, output, 'top-ports', [f'+tree {DUT} 1'], ports, ['dma'], ('brief', 'tgl'))
-    # AXI modport members belong to these two SV interface instances in the
-    # wrapper. URG classifies them as signals, outside the DMA instance tree.
+    # URG attributes AXI modport members to the physical wrapper interfaces.
+    configuration = json.loads(args.configuration.read_text()) if args.configuration else {}
+    interfaces = ['cfg', 'memory']
+    if configuration.get('register_ports', 1) == 2:
+        interfaces.append('admin_cfg')
     buses = report(tool, output, 'bus-ports',
-                   ['+tree pdma_vip_top.dut.cfg 1', '+tree pdma_vip_top.dut.memory 1'],
-                   ['-metric', 'tgl'], ['cfg', 'memory'], ('brief', 'tgl'))
-    external_ports(output, top, buses)
+                   [f'+tree pdma_vip_top.dut.{name} 1' for name in interfaces],
+                   ['-metric', 'tgl'], interfaces, ('brief', 'tgl'))
+    external_ports(output, top, buses, interfaces)
     # A fully covered group can still contain holes on individual channels.
     # Brief mode drops that group's entire detail page.
     generate(tool, output, 'group-bins', ['-metric', 'group'])

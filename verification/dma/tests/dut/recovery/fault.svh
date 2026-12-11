@@ -108,7 +108,7 @@ class pdma_fence_write_error_test extends pdma_base_test;
             job.expect_payload_unchanged=1;
             flow_.open(job); inject(1,0,job.dest_address);
             flow_.submit(); flow_.expect_error(EVENT_CODE_WRITEERROR);
-            platform.fault_enabled=0; flow_.channel.reset(); flow_.close(); cases++;
+            platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
         end
     endtask
 endclass

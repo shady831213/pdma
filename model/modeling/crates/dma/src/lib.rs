@@ -17,6 +17,7 @@ mod stages;
 mod tests;
 mod work;
 
+pub use access::RegisterPort;
 pub use arbitration::RoundRobin;
 pub use build::{BuildError, DmaConfig, Timer};
 pub use channel::{COPY_CHUNK_BYTES, Channel, CommandRing, EventRing};

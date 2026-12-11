@@ -1,6 +1,7 @@
 """Prove the nominal register-bank response credit on an emitted DMA snapshot."""
 import argparse
-from proof import complete, inputs, write_filelist
+import json
+from proof import complete, inputs, register_ports, write_filelist
 import os
 from pathlib import Path
 import subprocess
@@ -30,7 +31,7 @@ def release_reset(module, domain):
     module.addDff('$reset_' + domain, net(module, domain + '_clk'), released, held)
 
 
-def write_model(snapshot, output, witness):
+def write_model(snapshot, output, clock, source, witness):
     design = yosys.Design()
     write_filelist(snapshot, output / "sources.f", quoted=True)
     os.chdir(output)
@@ -38,7 +39,6 @@ def write_model(snapshot, output, witness):
                    '--top pdma_rtl_DmaConfigured -f sources.f', design)
     yosys.run_pass('proc', design)
     module = design.top_module()
-    source = 'dma.control.csr.crossing.responses.'
     valid = net(module, source + 'is_valid')
     ready = net(module, source + 'os_ready')
     if witness:
@@ -72,7 +72,7 @@ def write_model(snapshot, output, witness):
             raise ValueError(f'Unreviewed state in the credit cone: {kind}')
     if not groups:
         raise ValueError('Empty register credit cone')
-    for domain in ('reg', 'core'):
+    for domain in (clock, 'core'):
         release_reset(module, domain)
     module.fixup_ports()
     os.chdir(output)
@@ -94,11 +94,20 @@ def main():
     subprocess.run(['sha256sum', '--check', '--status', 'snapshot.sha256'], cwd=snapshot, check=True)
     output.mkdir(parents=True)
     binding = inputs(snapshot, Path(__file__).stem)
+    configuration = json.loads((snapshot / 'configuration.json').read_text())
+    results = {}
+    for clock, _, source in register_ports(configuration):
+        results[clock] = prove_port(snapshot, output / clock, clock, source, abc)
+    complete(output, binding, results if len(results) > 1 else results['reg'])
+
+
+def prove_port(snapshot, output, clock, source, abc):
+    output.mkdir()
     evidence = {}
     for name, witness in [('stall', False), ('second-transfer', True)]:
         directory = output / name
         directory.mkdir()
-        groups = write_model(snapshot, directory, witness)
+        groups = write_model(snapshot, directory, clock, source, witness)
         result = subprocess.run([abc, '-c', 'read_aiger credit.aig; print_stats; pdr -T 120'],
                                 cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, check=True)
@@ -108,7 +117,7 @@ def main():
             raise ValueError(f'Inconclusive or failed {name} check')
         evidence[name] = {'async_reset_register_groups': groups,
                           'verdict': 'reachable' if witness else 'unreachable'}
-    complete(output, binding, evidence)
+    return evidence
 
 
 if __name__ == '__main__':

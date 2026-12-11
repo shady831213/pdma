@@ -22,7 +22,7 @@ virtual class pdma_fatal_test extends pdma_base_test;
             end
             if(env.control.fatal_irq!==0 || env.device.driver.fatal_irqs_serviced!=0)
                 `uvm_fatal("FATAL_SCOPE","Channel failure raised a device fatal interrupt")
-            failed.channel.reset(); failed.close(); cases++;
+            env.device.driver.reset_channel(failed.channel); failed.close(); cases++;
         end
     endtask
 endclass
@@ -147,7 +147,7 @@ class pdma_atomic_return_error_test extends pdma_device_fatal_irq_test;
             pdma_task_flow failed=env.device.task_flow();
             arm(failed); failed.submit(); failed.expect_error(EVENT_CODE_UNSUPPORTED);
             if(platform.injected!=0) `uvm_fatal("ATOMIC_CAPABILITY","Unsupported Exchange reached memory")
-            failed.channel.reset(); failed.close(); cases++;
+            env.device.driver.reset_channel(failed.channel); failed.close(); cases++;
         end
     endtask
 endclass
@@ -197,7 +197,7 @@ class pdma_invalid_event_geometry_test extends pdma_base_test;
         foreach(env.device.channels[i]) begin
             pdma_channel ch=env.device.driver.channels[i];
             invalid_geometry geometry=geometry.first();
-            ch.reset();
+            env.device.driver.reset_channel(ch);
             do begin
                 pdma_task_flow flow_=env.device.task_flow(i);
                 pdma_task job=unavailable_command();
@@ -225,7 +225,7 @@ class pdma_invalid_event_geometry_test extends pdma_base_test;
                 for(int b=0;b<platform.event_capacity*EVENT_SIZE;b++)
                     if(env.memory.read_byte(ch.event_address+b)!==8'ha5)
                         `uvm_fatal("EVENT_GEOMETRY","DMA overwrote the event backing")
-                ch.reset(); flow_.close(); cases++;
+                env.device.driver.reset_channel(ch); flow_.close(); cases++;
                 geometry=geometry.next();
             end while(geometry!=geometry.first());
         end

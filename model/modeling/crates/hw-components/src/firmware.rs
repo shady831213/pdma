@@ -1,7 +1,7 @@
 use hw_model_schema::{RegisterAccessError, RegisterWindow};
 use pdma_model_contract::hw_components::firmware::FirmwareRegisters;
 
-/// Firmware-owned boot report with a read-only Host view.
+/// Firmware-owned boot and work-port controls. Host can observe the boot report.
 #[derive(Debug)]
 pub struct FirmwareStatus {
     registers: RegisterWindow<FirmwareRegisters>,
@@ -20,12 +20,32 @@ impl FirmwareStatus {
         self.registers = RegisterWindow::new(self.registers.base());
     }
 
-    /// Reads the same report from either software domain.
-    pub fn read(&mut self, address: usize, out: &mut [u8]) -> Result<(), RegisterAccessError> {
+    /// Core-clock write permission input of the managed DMA instance.
+    pub fn admin_work_write_enable(&self) -> bool {
+        self.registers.values.work_write_enable.enabled()
+    }
+
+    /// Host can observe boot, but cannot inspect the privileged write-enable register.
+    pub fn host_read(&mut self, address: usize, out: &mut [u8]) -> Result<(), RegisterAccessError> {
+        if let Some(offset) = address.checked_sub(self.registers.base())
+            && (FirmwareRegisters::WORK_WRITE_ENABLE.offset()..FirmwareRegisters::EXTENT)
+                .contains(&offset)
+        {
+            return Err(RegisterAccessError::ReadForbidden { offset });
+        }
         self.registers.read(address, out)
     }
 
-    /// Publishes firmware's report through its privileged bus.
+    /// Reads the privileged firmware aperture.
+    pub fn management_read(
+        &mut self,
+        address: usize,
+        out: &mut [u8],
+    ) -> Result<(), RegisterAccessError> {
+        self.registers.read(address, out)
+    }
+
+    /// Writes a firmware-owned register through its privileged bus.
     pub fn management_write(
         &mut self,
         address: usize,

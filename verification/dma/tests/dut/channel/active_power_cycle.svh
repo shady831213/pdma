@@ -44,7 +44,7 @@ class pdma_active_power_cycle_test extends pdma_base_test;
             interrupted.cancel(1);
             // Exercise fresh AXI traffic with the same owner and reused IDs.
             interrupted.open(settings()); interrupted.submit(); interrupted.expect_fence(); interrupted.close();
-            ch.teardown(); interrupted=null; cases++;
+            env.device.driver.release_channel(ch); interrupted=null; cases++;
         end
         if(cases<expected_cases) begin
             pdma_task job=settings(`PDMA_COPY_SLOTS*BURST);

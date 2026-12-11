@@ -9,7 +9,7 @@ engine for virtualized systems. The managed resource-control and platform-integr
 outside the first RTL phase; see the [project overview](../README.md).
 
 The first implemented slice is the DMA register-access path: AXI4-Lite 32/64,
-reg/core CDC and channel/ring register owners. DMA integration tests cover it alongside the standalone frontend test in `my_common_cell/tests`.
+independent register-to-core CDC and channel/ring register owners. The standalone top exposes one unrestricted `cfg`. The two-port top gives Host a Work aperture and firmware an Admin aperture; each AXI-Lite port has its own clock, mailbox and response credit. DMA integration tests cover it alongside the standalone frontend test in `my_common_cell/tests`.
 The [DMA execution slice](../docs/rtl/minimal-copy.md) now connects
 this path to one shared execution engine. All nine command families in the
 [command contract](../model/modeling/docs/copy-engine.md) have RTL implementations.
@@ -133,7 +133,7 @@ sources. VIP and implementation consume the resolved snapshot. Install
 `rtl/flow/requirements.txt` in the environment that prepares these snapshots.
 
 Synthesis constraints and testbench probes use the public top and source-level
-instance paths (for example `dma/transport`). Treat a generic SV type name as
+instance paths (for example `dma/hardware/transport`). Treat a generic SV type name as
 compiler output. The SV testbench binding reads the actual type of each AXI
 port from the emitted top. An upgrade or a change to generic arguments can
 change generated names and source lines. Recheck source-bound coverage and

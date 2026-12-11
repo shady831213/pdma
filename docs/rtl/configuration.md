@@ -1,10 +1,35 @@
 # DMA elaboration configuration
 
-`DmaCore` connects the register frontend, `DmaControl`, `DmaDatapath`, clock crossing and memory endpoint. Within the datapath, each channel owns descriptor reservations and the shared engine selects a ready head.
+Both integration tops connect their register frontends to `DmaCoreHardware`, which contains `DmaControl`, `DmaDatapath`, the memory clock crossing and the AXI endpoint. Within the datapath, each channel owns descriptor reservations and the shared engine selects a ready head.
 An alternative engine implements the same channel-resource and memory protocols;
 it does not have to reproduce the register bridge, notifications or CDC queues.
 Channel registers remain owned by the channel register modules. Engine-private
 accepted commands and retained payloads are not shadow copies of those registers.
+
+## Register ports
+
+The profile input `register_ports` selects the pin list at elaboration. Its
+default of 1 selects `DmaCore` with `cfg` and `reg_clk`. A value of 2 selects
+`DmaManagedCore` with `work_cfg` on `work_clk` and `admin_cfg` on `admin_clk`.
+Both use the configured 32- or 64-bit AXI4-Lite width. AXI4 and AXI5 memory
+profiles support either register topology.
+
+Each physical port has its own frontend, duplex mailbox to the core clock and
+response slot. The direct port forwards the accepted request to disjoint owners
+and returns the matched result. In the managed topology each channel has independent read
+decodes of the same storage and one shared software write port. Work can
+always use it. The core-clock input `admin_work_write_enable` allows Admin
+to use it concurrently with Work writes to other channels. Work has priority
+on a same-channel write collision; the rejected Admin write returns SLVERR.
+The integration drives the pin from the effective firmware-only write-enable
+register. Tie it low to permanently disable privileged work writes. Each frontend reads hardware discovery locally
+in its core-domain target. Responses and backpressure are independent. All
+mutable registers have one owner in the core clock domain.
+
+Cold reset is coordinated across the configured domains, with synchronous
+release in each domain. The software reset register acts on DMA resources;
+pending AXI-Lite responses retain their originating port. For address scope
+and same-edge priority, see the [register access contract](../../model/modeling/docs/function-isolation.md#dma-register-access-contract).
 
 ## Engine integration contract
 
@@ -166,6 +191,15 @@ channel override is rejected. Each different integration profile requires its
 own snapshot and qualification results.
 
 ## Qualification status
+
+The managed Admin write-enable regression covers both register topologies at
+2 and 8 channels with native atomics, the default direct build, and a managed
+3-channel AXI4 build with 64-bit registers and 128-bit memory. All six closed
+the whole-core coverage gates and source-bound CDC/RDC review. Four met the
+standard mapped setup targets. A second logic optimization on each failing
+mapped database brought the 8-channel managed core from −2.0 ps to 0.0 ps.
+The 3-channel AXI4 memory read return path improved from −40.9 ps to −28.4 ps
+and remains open. See the [measurements for each configuration](../../verification/dma/results.md#mapped-timing-for-the-admin-write-enable-change).
 
 Functional checks cover every count in 1..8, the default 64-bit memory profile,
 a 64-bit register/128-bit memory profile with three channels and three slots, and

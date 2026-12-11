@@ -18,8 +18,8 @@ def open_snapshot(args):
     snapshot, output = args.snapshot.resolve(), args.output.resolve()
     subprocess.run(['sha256sum', '--check', '--status', 'snapshot.sha256'], cwd=snapshot, check=True)
     configuration = json.loads((snapshot / 'configuration.json').read_text())
-    if configuration['channels'] not in (2, 8) or args.jobs < 1:
-        raise ValueError('Select a reviewed two- or eight-channel snapshot and a positive job count')
+    if not 1 <= configuration['channels'] <= 8 or args.jobs < 1:
+        raise ValueError('Expected 1..8 DMA channels and a positive job count')
     output.mkdir(parents=True)
     return snapshot, output, configuration
 
@@ -92,3 +92,4 @@ def check_queries(binding, output, queries, jobs):
     if not results or len(results) != len(queries):
         raise ValueError('Empty proof or duplicate query name')
     complete(output, binding, results)
+    return results

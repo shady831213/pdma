@@ -16,7 +16,8 @@ except ModuleNotFoundError:  # Python 3.10
     tomllib = None
 
 ROOT = Path(__file__).resolve().parents[2]
-AXI_TOP = {4: 'top/axi4', 5: 'top/axi5'}
+TOPS = {(axi, ports): f'top/axi{axi}' + ('_managed' if ports == 2 else '')
+        for axi in (4, 5) for ports in (1, 2)}
 
 
 def default_manifest():
@@ -27,11 +28,11 @@ def default_manifest():
     return tomlkit.loads(source).unwrap()
 
 
-def top_version(sources):
+def top_configuration(sources):
     if not isinstance(sources, list) or not all(isinstance(root, str) for root in sources):
         raise ValueError('build.sources must be an array of paths')
     rtl = ROOT / 'rtl'
-    tops = {(rtl / path).resolve(): version for version, path in AXI_TOP.items()}
+    tops = {(rtl / path).resolve(): version for version, path in TOPS.items()}
     paths = [(rtl / root).resolve() for root in sources]
     versions = [tops[path] for path in paths if path in tops]
     if len(versions) != 1:
@@ -48,7 +49,7 @@ def inputs(value):
 def resolve(overrides=None):
     native = default_manifest()
     values = native['properties'].copy()
-    values['memory_axi_version'] = top_version(native['build']['sources'])
+    values['memory_axi_version'], values['register_ports'] = top_configuration(native['build']['sources'])
     overrides = inputs({} if overrides is None else overrides)
     if set(overrides) - set(values):
         raise ValueError('only independent profile inputs may be configured')
@@ -63,6 +64,8 @@ def resolve(overrides=None):
         raise ValueError('profile inputs must be positive integers')
     if not 1 <= values['channels'] <= 8:
         raise ValueError('channels must be in 1..8')
+    if values['register_ports'] not in (1, 2):
+        raise ValueError('register_ports must be 1 (direct) or 2 (work and admin)')
     if values['register_bits'] not in (32, 64):
         raise ValueError('register_bits must be 32 or 64')
     if values['memory_axi_version'] not in (4, 5):
@@ -113,8 +116,8 @@ def project(destination, values):
     rtl = ROOT / 'rtl'
     native = tomlkit.loads((rtl / 'Veryl.toml').read_text())
     roots = native['build']['sources']
-    default_top = (rtl / AXI_TOP[top_version(roots)]).resolve()
-    selected_top = (rtl / AXI_TOP[values['memory_axi_version']]).resolve()
+    default_top = (rtl / TOPS[top_configuration(roots)]).resolve()
+    selected_top = (rtl / TOPS[values['memory_axi_version'], values['register_ports']]).resolve()
     paths = [(rtl / root).resolve() for root in roots]
     native['build']['sources'] = [str(selected_top if path == default_top else path) for path in paths]
     for key in native['properties']:
@@ -128,6 +131,7 @@ def project(destination, values):
                'BURST_BEATS': 'burst_beats', 'COPY_SLOTS': 'slots', 'ID_BITS': 'id_bits', 'SLOT_BITS': 'slot_bits',
                'READ_OUTSTANDING': 'read_outstanding', 'WRITE_OUTSTANDING': 'write_outstanding'}
     (destination / 'configuration.svh').write_text('`ifndef PDMA_CONFIGURATION_SVH\n`define PDMA_CONFIGURATION_SVH\n'
+        + ('`define PDMA_SPLIT_CFG\n' if values['register_ports'] == 2 else '')
         + ''.join(f'`define PDMA_{k} {values[v]}\n' for k, v in defines.items()) + '`endif\n')
 
 

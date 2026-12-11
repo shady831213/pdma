@@ -25,7 +25,7 @@ dict set changed reset_groups cold {reg_rst_n nonexistent}
 lappend variants $changed
 foreach {field value} {source unknown destination reg_clk max_delay 0 max_delay 2} {
     set changed $base
-    dict set changed crossings dma/control/csr/crossing $field $value
+    dict set changed crossings dma/config_port/crossing $field $value
     lappend variants $changed
 }
 foreach {name value} {CHANNEL_COUNT nope bad-name 2 CHANNEL_COUNT {2;exit}} {
@@ -36,12 +36,12 @@ foreach {name value} {CHANNEL_COUNT nope bad-name 2 CHANNEL_COUNT {2;exit}} {
 set index 0
 foreach {field value} {depth 2 depth 3 depth 0 max_delay 0 max_delay 2 destination unknown} {
     set changed $base
-    dict set changed crossings dma/transport/request_crossing $field $value
+    dict set changed crossings dma/hardware/transport/request_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {provider absent cell UnknownCell} {
     set changed $base
-    dict set changed crossings dma/transport/request_crossing $field $value
+    dict set changed crossings dma/hardware/transport/request_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {depth 0 width -1 clock unknown kind RamAsync provider bad-name instance */ram} {
@@ -85,3 +85,26 @@ foreach invalid {0 9 -1 2.0 02 nope} {
 }
 unset ::env(PDMA_CHANNEL_COUNT)
 puts "PDMA_CHANNEL_PROFILES_PASS counts=1..8 invalid=6"
+
+# Each bus owns its own external pins and one crossing to the same core.
+set path [file join $directory split.tcl]
+set fd [open $path w]
+puts $fd [list return [dict replace [dict get $base configuration] register_ports 2]]
+close $fd
+set ::env(PDMA_RTL_CONFIGURATION) $path
+set split [profile::read [file join $root impl/dma/profiles/core.tcl]]
+unset ::env(PDMA_RTL_CONFIGURATION)
+if {[lsort [dict keys [dict get $split clocks]]] ne {admin_clk bus_clk core_clk work_clk} ||
+    [dict size [dict get $split crossings]] != 5} {error "Unexpected split clock or crossing set"}
+foreach role {work admin} {
+    set clk ${role}_clk
+    set crossing [dict get $split crossings dma/${role}_port/crossing]
+    if {[dict get $crossing source] ne $clk || [dict get $crossing destination] ne "core_clk" ||
+        [dict get $split clocks $clk reset] ne "${role}_rst_n"} {error "Incorrect $role CDC or reset domain"}
+    dict for {direction signals} [dict get $base ports reg_clk] {
+        dict for {pin width} $signals {
+            if {[dict get $split ports $clk $direction ${role}_$pin] != $width} {error "Incorrect $role pin $pin"}
+        }
+    }
+}
+puts "PDMA_SPLIT_PROFILE_PASS"

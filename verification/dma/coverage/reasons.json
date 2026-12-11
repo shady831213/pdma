@@ -7,6 +7,10 @@
     "reason": "These write-one action leaves supply zero as their current value. RegisterAccess::leaf only changes the returned value on an accepted write, at which time it sets write in the same result.",
     "evidence": "rtl/src/dma/control/registers/bank/channel/channel.veryl; rtl/src/dma/control/registers/access.veryl"
   },
+  "admin-read-data": {
+    "reason": "In the earlier 32-bit profiles with a management-only Admin read path, Admin could return the configured channel count (2 or 8), the two atomic capability bits, one-bit IRQ enable and reset state, or fatal code 0 or 1. Decode and access errors return zero. The recorded upper RDATA bits therefore have no driving register on this physical port. Work ring addresses, pointers and other work data are exercised on the Work port.",
+    "evidence": "rtl/src/dma/control/registers/bank/admin.veryl; rtl/src/dma/control/registers/bank/discovery.veryl; rtl/src/dma/control/registers/response.veryl; model/modeling/crates/contract/src/dma/registers.rs; verification/dma/tests/dut/registers/ports.svh"
+  },
   "advance-credit": {
     "reason": "A command advance consumes a completed Fetch head reserved strictly below the published producer. The software cursor check disallows rewind or overcommit. Event advance follows the final successful write of the sole stopping error; capacity and event geometry remain locked until reset. The engine suppresses both advances during channel reset, global reset and fatal. The ring boundary test holds advance across empty/full and blocked states and checks both cursors.",
     "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl; rtl/src/dma/channel/fetch.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/tests/registers/ring_registers.veryl"
@@ -14,6 +18,14 @@
   "atomic-b-already-collected": {
     "reason": "Each accepted old-value atomic owns one B return. When the collector has latched that B and still holds the reservation, another matching receipt must not overwrite it. AtomicReceiptCreditTest presents another matching B with a conflicting failure status for four cycles while downstream credit is withheld. It checks take_b stays low and the first result stays intact until retirement.",
     "evidence": "rtl/src/dma/memory/axi/atomic_return.veryl; rtl/src/tests/memory/atomic_receipt_credit.veryl"
+  },
+  "atomic-disabled-command": {
+    "reason": "With both atomic widths disabled the width selector always yields false. Atomic and Semaphore reach the Unsupported event before WordIssue. The RMW issue block, semaphore compare/update, overflow branch and retained old-value write therefore have no accepted operation. The frontdoor tests check the error event and unchanged operands for both descriptor widths.",
+    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
+  },
+  "atomic-disabled-receipt": {
+    "reason": "Without either native atomic width the endpoint ties the old-value reservation and R/B join controls inactive. The ordinary writer always has permission from that reservation. The read endpoint cannot consume R for an old-value return, and B is forwarded through the ordinary receipt path.",
+    "evidence": "rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/memory/axi/read.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "atomic-enabled": {
     "reason": "The width bit selects between atomic32 and atomic64. Both are set in these two elaborations. Atomic-disabled configurations have independent acceptance tests.",
@@ -57,14 +69,14 @@
   },
   "bank-available": {
     "reason": "Each internal register request arrives after the previous bank response has left. The live acceptance assertion checks every request.",
-    "evidence": "verification/dma/tb/dut.sv",
+    "evidence": "verification/dma/tb/dut.sv; verification/dma/tb/register_port.sv",
     "witnesses": [
       "available_register_bank"
     ]
   },
   "bank-response-credit": {
     "reason": "The register frontend cannot publish its next request until it accepts the previous response. Its acknowledgment reaches the core no later than the next synchronized request in the nominal mailbox. The bank registers its new response after consuming that request. A post-reset unbounded check of the emitted two-clock credit cone proved valid implies ready; a second transfer was reachable under independently timed clocks and reset release.",
-    "evidence": "verification/dma/coverage/register_credit.py; verification/dma/coverage-holes.md#register-mailbox-round-trip",
+    "evidence": "verification/dma/coverage/register_credit.py; verification/dma/coverage-holes.md#register-mailbox-round-trip; verification/dma/tb/register_port.sv",
     "witnesses": [
       "reserved_register_response"
     ]
@@ -116,6 +128,10 @@
   "cursor-owner": {
     "reason": "SOFTWARE_PRODUCER is an elaboration parameter. Software writes the command producer or event consumer, and hardware advances the opposite cursor.",
     "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl"
+  },
+  "disabled-word-offer": {
+    "reason": "The engine test holds an accepted Fence with its address and data stable. It disables the channel before giving memory credit, checks no request or cursor advance on each disabled edge, reenables, and checks the original write and its single retirement. This drives the narrow enable-versus-ready ordering at the engine boundary.",
+    "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/execution/engine.veryl"
   },
   "empty-aw": {
     "reason": "The write endpoint derives AWVALID from !address_empty and drives AWATOP to zero when address_empty.",
@@ -206,7 +222,7 @@
   },
   "lite-id": {
     "reason": "The testbench ties the optional AXI-Lite request IDs to zero. A successful read and write response must echo zero whenever valid.",
-    "evidence": "verification/dma/tb/dut.sv",
+    "evidence": "verification/dma/tb/dut.sv; verification/dma/tb/register_port.sv",
     "witnesses": [
       "lite_read_response_id",
       "lite_write_response_id"
@@ -225,7 +241,7 @@
     "evidence": "verification/dma/fsm-holes.md#context-maintenance"
   },
   "malformed-control-read": {
-    "reason": "Scalar and list accesses are single beat on both 64-bit profiles. An owned read cannot be simultaneously retryable and malformed with correct RLAST: retry requires SLVERR/DECERR and USER=1. For a joined atomic both halves must signal that same retry to set page_fault. The component tests break the length rule on purpose: a late last beat carries a page fault, the endpoint retains both flags, and a Semaphore load raises device fatal without parking or updating.",
+    "reason": "Scalar and list accesses are single beat on the reviewed 64- and 128-bit memory profiles. An owned read cannot be simultaneously retryable and malformed with correct RLAST: retry requires SLVERR/DECERR and USER=1. For a joined atomic both halves must signal that same retry to set page_fault. The component tests break the length rule on purpose: a late last beat carries a page fault, the endpoint retains both flags, and a Semaphore load raises device fatal without parking or updating.",
     "evidence": "rtl/src/tests/memory/errors.veryl; rtl/src/tests/execution/atomic_words.veryl; rtl/src/dma/memory/axi/atomic_return.veryl"
   },
   "memory-attributes": {
@@ -239,6 +255,10 @@
   "optional-clear": {
     "reason": "The request and response edge detectors have clear tied low. The write FIFOs also have clear tied low. Cold reset has an independent input and separate assignments.",
     "evidence": "verification/dma/coverage-holes.md#line-and-branch-attribution; rtl/src/dma/memory/axi/write.veryl"
+  },
+  "ordinary-write-burst": {
+    "reason": "In the atomic-disabled elaboration every write enters the address queue with the Ordinary operation. AWATOP is zero on an empty queue and for every issued AW. Every written address entry selects INCR, so no valid AW changes AWBURST. A Compare, its WRAP encoding, upper-half lane shuffle and AWATOP request encoding cannot be selected.",
+    "evidence": "rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "payload-global-stop": {
     "reason": "Device fatal and an incoming protocol error both drive copy_cancel, which suppresses payload.valid in the window. During global reset each still-enabled channel is closing or sees reset_all. An enabled window therefore cannot offer valid payload while globally_stopped. The reset/drain tests retain already-issued transfers.",
@@ -266,14 +286,14 @@
   },
   "register-request-credit": {
     "reason": "Nominal synchronizer depth and serialized dispatch return request credit before the next request. The same integration assertion is deliberately disabled in the independent variable-latency experiment.",
-    "evidence": "verification/dma/tb/dut.sv",
+    "evidence": "verification/dma/tb/dut.sv; verification/dma/tb/register_port.sv",
     "witnesses": [
       "nominal_register_credit"
     ]
   },
   "register-response-credit": {
     "reason": "The frontend reserves a response slot on dispatch. A held external R or B cannot consume that reservation.",
-    "evidence": "verification/dma/tb/dut.sv",
+    "evidence": "verification/dma/tb/dut.sv; verification/dma/tb/register_port.sv",
     "witnesses": [
       "reserved_register_response"
     ]
@@ -284,7 +304,7 @@
   },
   "response-direction": {
     "reason": "Dispatch consumes all stored request beats for its direction and holds that direction busy through the external response handshake. An active write has no earlier B in its reserved slot, and an active read has no earlier R. An opposite-direction held response is allowed. Both implications passed reset and one-edge induction on the two register frontends, including their input slices.",
-    "evidence": "verification/dma/coverage/register_frontend.py; verification/dma/coverage-holes.md#axi4-lite-response-credit; rtl/Veryl.lock",
+    "evidence": "verification/dma/coverage/register_frontend.py; verification/dma/coverage-holes.md#axi4-lite-response-credit; rtl/Veryl.lock; verification/dma/tb/register_port.sv",
     "witnesses": [
       "reserved_register_response"
     ]
@@ -346,8 +366,12 @@
     "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/segments.veryl"
   },
   "sideband-width": {
-    "reason": "Two physical channels use one bit above the 32-bit context selector. ARUSER and AWUSER bits 34 and 33 cannot toggle.",
+    "reason": "The low 32 bits of ARUSER and AWUSER carry the selector. Two channels need one identity bit and three channels need two. Each reviewed port bit above the encoded identity is tied low.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
+  },
+  "single-register-port": {
+    "reason": "The direct integration ties DUAL_PORT low. Every channel selects the Work request and commit, and the bank has no Admin response destination. The three selection expressions are replicated once per channel. The split-port regressions exercise the privileged path through independent physical AXI-Lite masters.",
+    "evidence": "rtl/src/dma/core.veryl; rtl/src/dma/control/registers/bank/bank.veryl; verification/dma/tests/dut/registers/ports.svh"
   },
   "tagged-return": {
     "reason": "Only the client which issued the request supplies channel and slot. Fetch selects a physical channel, execution uses its registered owner, and the endpoint retains that tag until RLAST/B. Orphan responses export a zero tag. A valid return outside the channel range would violate the sampled receipt-owner assertion. Payload when RETURNED is low carries no transaction.",
@@ -361,7 +385,7 @@
     "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
   },
   "transfer-width": {
-    "reason": "The largest transfer in these profiles is eight bytes (SIZE at most 3) and eight beats (LEN at most 7).",
+    "reason": "The reviewed profiles allow eight beats, so LEN is at most 7. SIZE is at most 3 on the 64-bit memory port and at most 4 on the 128-bit port. The per-profile table lists the constant bits for its width.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
   },
   "vacant-atomic-tag": {

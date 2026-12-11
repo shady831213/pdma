@@ -29,6 +29,22 @@ register_schema! {
     }
 }
 
+register_schema! {
+    #[short_description = "Admin writes to DMA work registers"]
+    #[description = "Firmware-only permission gate. Subsystem reset disables Admin writes. DMA and channel resets preserve the gate. Software serializes mutations of shared channel state."]
+    pub register WorkWriteEnable {
+        width: 4,
+        endian: Little,
+        access: ReadWrite,
+        reset: Zero(0),
+        writable_mask: 1,
+        fields: {
+            #[description = "One permits Admin writes using ordinary leaf permissions. Zero rejects Admin writes to mapped work registers. Host access and non-destructive Admin reads are independent of this bit."]
+            enabled: 0..=0,
+        },
+    }
+}
+
 register_map! {
     #[short_description = "Firmware lifecycle status"]
     #[description = "Always accessible independently of DMA window permissions. Firmware can read/write; hardware denies all Host writes."]
@@ -37,6 +53,8 @@ register_map! {
         placements: [
             #[description = "One atomic firmware boot state and error report."]
             pub boot: FirmwareBoot,
+            #[description = "Firmware-only write enable for the Admin port into DMA work registers."]
+            pub work_write_enable: WorkWriteEnable,
         ],
     }
 }

@@ -140,7 +140,7 @@ class pdma_task_flow extends uvm_object;
     task cancel(bit global_scope=0);
         pdma_result result=new;
         if(global_scope) device.finish_reset();
-        else channel.finish_reset();
+        else device.finish_channel_reset(channel);
         result.channel_id=channel.channel_id; result.outcome=TASK_RESET;
         checker_.check(job,result,TASK_RESET,memory);
         publish_observation(result);

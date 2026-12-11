@@ -30,6 +30,7 @@ def reject_changed_proofs(directory, snapshot, channels, temporary):
     reasons = {'credit': {'evidence': f'verification/dma/coverage/{name}.py'}}
     review.proofs(directory, snapshot, reasons, channels)
     receipt = (directory / name / 'result.json').read_text()
+    split = json.loads((snapshot / 'configuration.json').read_text()).get('register_ports') == 2
     damaged = temporary / 'proofs' / name
     damaged.mkdir(parents=True)
     for key in ('hardware', 'program', 'checks'):
@@ -39,9 +40,16 @@ def reject_changed_proofs(directory, snapshot, channels, temporary):
         elif key == 'program':
             result[key][name + '.py'] = 'unreviewed'
         else:
-            result[key]['stall']['verdict'] = 'reachable'
+            checks = result[key]['admin'] if split else result[key]
+            checks['stall']['verdict'] = 'reachable'
         (damaged / 'result.json').write_text(json.dumps(result))
         must_reject(f'changed waiver proof {key}', 'input or verdict mismatch',
+                    review.proofs, damaged.parent, snapshot, reasons, channels)
+    if split:
+        result = json.loads(receipt)
+        del result['checks']['admin']
+        (damaged / 'result.json').write_text(json.dumps(result))
+        must_reject('omitted Admin proof', 'Missing per-port proof',
                     review.proofs, damaged.parent, snapshot, reasons, channels)
 
 
@@ -154,7 +162,8 @@ def run(report, snapshot, temporary, proofs):
 
     review_dir = temporary / 'waivers'
     review_dir.mkdir()
-    for name in ('reasons.json', 'points.tsv'):
+    for name in ('reasons.json', 'points.tsv', 'register-port-points.tsv',
+                 'admin-work-points.tsv', 'atomic-disabled-points.tsv'):
         shutil.copyfile(review.REVIEWS / name, review_dir / name)
     reasons = review_dir / 'reasons.json'
     original = reasons.read_text()
@@ -167,9 +176,10 @@ def run(report, snapshot, temporary, proofs):
         reasons.write_text(json.dumps(damaged))
         must_reject('missing waiver anchor', 'evidence section', review.dispositions, channels, config['rows'])
         reasons.write_text(original)
+        profile = review.ATOMIC_DISABLED.get(baseline['snapshot'], str(channels))
         with (review_dir / 'points.tsv').open('a') as stream:
             reason = next(iter(damaged))
-            stream.write(f'{channels}\t{reason}\tline\tintegration.dma\t999999\tmiss\t-\n')
+            stream.write(f'{profile}\t{reason}\tline\tintegration.dma.datapath.execution\t999999\tmiss\t-\n')
         must_reject('stale waiver', 'no longer reported unhit', review.review, report, snapshot)
 
     assertions = review.assertion_results(report / 'dma')
@@ -177,7 +187,7 @@ def run(report, snapshot, temporary, proofs):
     attempts, _, failures, incomplete = assertions[witness]
     assertions[witness] = (attempts, 0, failures, incomplete)
     must_reject('missing assertion witness', 'Assertion stall review changed',
-                review.assertion_coverage, assertions, channels)
+                review.assertion_coverage, assertions, channels, config.get('register_ports'))
 
 
 if __name__ == '__main__':

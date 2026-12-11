@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use super::{AccessError, Managed};
 
+mod admin_work;
 mod atomic_memory;
 mod backpressure;
 mod boot;

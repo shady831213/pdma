@@ -1,0 +1,38 @@
+// Discovery is immutable. Each port can decode it independently.
+module DmaDiscoveryRegisters #(
+    param BASE: u32 = 0,
+    param CHANNEL_COUNT: u32 = 1,
+    param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
+) (
+    request: input my_common_cell::RegisterBus::Request,
+    result: output RegisterAccess::Result,
+) {
+    const CAPABILITIES   : u64                                             = ((if ATOMIC32 ? 64'd1 : 64'd0)
+            << DmaDiscoveryLayout::CAPABILITIES_ATOMIC32_LSB)
+        | ((if ATOMIC64 ? 64'd1 : 64'd0) << DmaDiscoveryLayout::CAPABILITIES_ATOMIC64_LSB);
+    var candidate: RegisterAccess::Result;
+    always_comb {
+        result = RegisterAccess::leaf(
+            request,
+            BASE + DmaDiscoveryLayout::CHANNEL_NUM_OFFSET,
+            DmaDiscoveryLayout::CHANNEL_NUM_BYTES,
+            CHANNEL_COUNT as u64,
+            DmaDiscoveryLayout::CHANNEL_NUM_READ,
+            DmaDiscoveryLayout::CHANNEL_NUM_WRITE,
+            DmaDiscoveryLayout::CHANNEL_NUM_WRITABLE,
+        );
+        candidate     = RegisterAccess::leaf(
+            request,
+            BASE + DmaDiscoveryLayout::CAPABILITIES_OFFSET,
+            DmaDiscoveryLayout::CAPABILITIES_BYTES,
+            CAPABILITIES,
+            DmaDiscoveryLayout::CAPABILITIES_READ,
+            DmaDiscoveryLayout::CAPABILITIES_WRITE,
+            DmaDiscoveryLayout::CAPABILITIES_WRITABLE,
+        );
+        if candidate.matched {
+            result = candidate;
+        }
+    }
+}

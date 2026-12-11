@@ -179,9 +179,11 @@ if '-hier' in args:
     result=Path(args[args.index('-report')+1])
     result.mkdir()
     instances=['cfg','memory'] if result.name=='bus-ports' else ['dma','frontend','control','datapath','transport','endpoint']
+    if result.name=='bus-ports' and '.admin_cfg 1' in Path(args[args.index('-hier')+1]).read_text():
+        instances.append('admin_cfg')
     if os.getenv('FIXTURE_MISSING_CONTROL') and result.name=='rtl':
         instances.remove('control')
-    root_count=2 if result.name=='bus-ports' else 1
+    root_count=len(instances) if result.name=='bus-ports' else 1
     (result/'hierarchy.txt').write_text(f'100.00 100.00 {root_count}/{root_count} pdma_vip_top\n'+
         ''.join(f'100.00 100.00 1/1 {name}\n' for name in instances))
     (result/'modinfo.txt').write_text('fixture coverage detail\n')
@@ -213,6 +215,13 @@ cmp "$evidence/failure/results.txt" "$evidence/coverage/regression-results.txt"
 grep -Fxq 'total  3/3  100.00%' "$evidence/coverage/dma/external-ports.txt"
 grep -Fxq 'Group : pdma_vip_pkg::complete' "$evidence/coverage/dma/functional.txt"
 grep -Fxq 'Group : pdma_vip_top.control::maintenance_results' "$evidence/coverage/dma/functional.txt"
+mkdir "$evidence/split-coverage"
+for input in merge merge-result.json report; do ln -s "$evidence/coverage/$input" "$evidence/split-coverage/$input"; done
+printf '{"register_ports":2}\n' > "$fixture/split.json"
+python3 "$reports/generate_report.py" "$evidence/split-coverage" --configuration "$fixture/split.json" \
+    --tool "$fixture/urg" --metrics line+cond+tgl+branch > "$evidence/split-coverage.log" 2>&1
+grep -Fxq 'admin_cfg  1/1  100.00%' "$evidence/split-coverage/dma/external-ports.txt"
+grep -Fxq 'total  4/4  100.00%' "$evidence/split-coverage/dma/external-ports.txt"
 mkdir "$evidence/missing-control"
 for input in merge merge-result.json; do ln -s "$evidence/coverage/$input" "$evidence/missing-control/$input"; done
 if FIXTURE_MISSING_CONTROL=1 python3 "$reports/generate_report.py" "$evidence/missing-control" \

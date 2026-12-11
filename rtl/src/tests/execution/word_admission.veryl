@@ -8,12 +8,13 @@ module WordAdmissionTest {
     inst memory: DmaMemoryPort;
     var head: CommandState::Entry;
     var valid: logic;
+    var enabled: logic;
     var action: RegisterState::ChannelActions;
     assign channels.command = '{'0};
     assign channels.events = '{'0};
     assign channels.actions = '{action};
     assign channels.configuration = '{RegisterState::ChannelConfig'{
-        enable: 1, configured: 1, ring_context: 0, irq_enable: 0, irq_mask: 0
+        enable: enabled, configured: 1, ring_context: 0, irq_enable: 0, irq_mask: 0
     }};
     assign channels.fatal_in = channels.internal_fatal;
     assign channels.global_blocked = 0;
@@ -26,7 +27,7 @@ module WordAdmissionTest {
     initial {
         for trial in 0..4 {
             let mode: Intervention = trial as Intervention;
-            valid = 0; action = '0; head = '0;
+            valid = 0; enabled = 1; action = '0; head = '0;
             head.descriptor[7:0] = CommandEncoding::FENCE;
             head.descriptor[191:128] = 'h1230;
             head.descriptor[319:256] = 'h5a;
@@ -50,7 +51,14 @@ module WordAdmissionTest {
             }
             memory.ready = 1;
             if mode == Intervention::ReturnCredit {
-                $assert(memory.valid, "WORD_TAKES_CREDIT");
+                enabled = 0;
+                for hold in 0..3 {
+                    $assert(!memory.valid && !channels.command_advance && !channels.event_advance, "DISABLED_WORD_HOLDS");
+                    clk.next();
+                }
+                enabled = 1;
+                $assert(memory.valid && memory.request.write && memory.request.address == 'h1230
+                    && memory.request.data == 'h5a, "REENABLED_WORD_TAKES_CREDIT");
                 memory.receipt.tag = memory.request.tag; clk.next();
                 memory.returned = 1;
                 $assert(memory.accepted && !memory.valid, "WORD_RETIRES_OWN_RETURN");

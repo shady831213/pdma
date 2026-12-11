@@ -37,7 +37,7 @@ class pdma_sg_reset_receipt_test extends pdma_base_test;
         owner.open(old_job); hold_list_tail(old_job,old_job.START);
         configure_owner_return();
         owner.submit(); await_hold(1);
-        owner.channel.request_reset();
+        env.device.driver.request_channel_reset(owner.channel);
         if(platform.channel_count>1 && `PDMA_READ_OUTSTANDING>1) begin
             pdma_read_witness first_payload=new;
             svt_axi_port_monitor monitor_=env.memory_bus.slave[0].monitor;
@@ -52,7 +52,7 @@ class pdma_sg_reset_receipt_test extends pdma_base_test;
             uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,first_payload);
             await_hold(2);
         end
-        owner.channel.read_reg(owner.channel.admin.reset_reg,busy);
+        env.device.driver.read_reg(env.device.driver.channel_reset_reg(owner.channel),busy);
         if(busy!==1 || old_job.read_fence(env.memory)!==0)
             `uvm_fatal("SG_RESET_EARLY","Owner reset or Fence completed with its list read held")
         platform.hold_read_end=0;
@@ -126,7 +126,7 @@ class pdma_sg_reset_walk_test extends pdma_base_test;
                 fork
                     begin
                         if(skew>0) repeat(skew) @(posedge env.control.core_clk);
-                        flow_.channel.request_reset();
+                        env.device.driver.request_channel_reset(flow_.channel);
                     end
                     begin
                         if(skew<0) repeat(-skew) @(posedge env.control.core_clk);
@@ -152,7 +152,7 @@ class pdma_sg_span_reset_test extends pdma_base_test;
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
         platform.delay_max=0; platform.memory_default_ready=1;
-        clocks.select_mode("target"); clocks.jitter='{0,0,0}; clocks.period_ns[1]=16*clocks.period_ns[2];
+        clocks.select_mode("target"); clocks.jitter='{default:0}; clocks.period_ns[1]=16*clocks.period_ns[2];
     endfunction
     virtual task run_scenario();
         pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
@@ -169,7 +169,7 @@ class pdma_sg_span_reset_test extends pdma_base_test;
             fork
                 begin
                     if(skew>0) repeat(skew) @(posedge env.control.core_clk);
-                    flow_.channel.request_reset();
+                    env.device.driver.request_channel_reset(flow_.channel);
                 end
                 begin
                     if(skew<0) repeat(-skew) @(posedge env.control.core_clk);

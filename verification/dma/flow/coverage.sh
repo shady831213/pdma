@@ -42,9 +42,11 @@ main() {
     test -s "$report/merge-result.json"
     metrics=line+cond+tgl+branch
     if [[ -f $build/coverage-metrics.txt ]]; then metrics=$(<"$build/coverage-metrics.txt"); fi
+    configuration=()
+    if [[ -f $build/configuration.txt ]]; then configuration=(--configuration "$build/configuration.txt"); fi
     pdma_execute "${PDMA_COVERAGE_TIMEOUT:-300}" "$report/dma-report.log" \
         python3 "$root/verification/dma/coverage/report/generate_report.py" "$report" \
-        --tool "${PDMA_COVERAGE_TOOL:-urg}" --metrics "$metrics"
+        --tool "${PDMA_COVERAGE_TOOL:-urg}" --metrics "$metrics" "${configuration[@]}"
     printf 'PDMA_COVERAGE_COMPLETE\n'
 }
 { main "$@"; exit $?; }

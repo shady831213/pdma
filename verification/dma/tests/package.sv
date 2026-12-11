@@ -49,6 +49,7 @@ package pdma_tests_pkg;
     `include "tests/dut/recovery/event.svh"
     `include "tests/dut/registers/model.svh"
     `include "tests/dut/registers/register_strobes.svh"
+    `include "tests/dut/registers/ports.svh"
     `include "tests/tb_selftest/fixture.svh"
     `include "tests/tb_selftest/interrupt_wait.svh"
     `include "tests/tb_selftest/reset_scope.svh"

@@ -72,7 +72,7 @@ virtual class pdma_base_test extends uvm_test;
                 if(cause!==0 || producer!==channel.event_consumer)
                     `uvm_fatal("CHANNEL_QUIESCENCE","Unexpected IRQ cause or unconsumed event at teardown")
             end
-            channel.teardown();
+            env.device.driver.release_channel(channel);
         end
         phase.drop_objection(this);
     endtask

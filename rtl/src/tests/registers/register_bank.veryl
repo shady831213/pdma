@@ -21,13 +21,15 @@ module DmaRegisterBankTest {
     var events               : RegisterState::Ring              [3];
     var configurations       : RegisterState::ChannelConfig     [3];
     var actions              : RegisterState::ChannelActions    [3];
-    inst dut: DmaRegisterBank #(
-        CHANNEL_COUNT: 3   ,
-        ATOMIC32     : true,
-    ) (
-        clk                       ,
-        rst_n                : rst,
-        port                      ,
+    inst direct: DmaRegisterOperation;
+    inst work: DmaRegisterOperation;
+    inst admin: DmaRegisterOperation;
+    inst target: DmaRegisterTarget #(CHANNEL_COUNT: 3, ATOMIC32: true) (
+        clk, rst_n: rst, port, operation: direct,
+    );
+    inst route: DmaDirectRegisterRoute (source: direct, work, admin);
+    inst dut: DmaRegisterOwners #(CHANNEL_COUNT: 3) (
+        clk, rst_n: rst, work, administration: admin,
         global_reset_busy         ,
         global_fatal              ,
         global_clear              ,

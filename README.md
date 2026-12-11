@@ -38,8 +38,11 @@ The DMA RTL supports 1–8 physical channels sharing one engine for linear and
 scatter/gather Copy, Write32/64, patterned Fill, Wait32/64, Timestamp, Fence32/64
 and Trap. An unsatisfied Wait retains its place in the channel while peers can
 use the engine. The context maintenance port accepts Drain and Abort for a
-specified set of channels. The core has a 32/64-bit AXI4-Lite register
-port. AXI5 profiles can enable native Atomic and Semaphore independently for
+specified set of channels. Standalone integration uses one 32/64-bit AXI4-Lite
+port for all DMA registers. Managed integration can split the same address map
+between a Work port for channel operations and an Admin port for lifecycle
+control. Each port has its own clock and can read immutable discovery information.
+AXI5 profiles can enable native Atomic and Semaphore independently for
 32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
 CPU, peripheral hardware and firmware integration remain future RTL work.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and

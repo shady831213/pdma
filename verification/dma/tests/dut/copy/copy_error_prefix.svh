@@ -35,7 +35,7 @@ class pdma_copy_error_prefix_test extends pdma_base_test;
             uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,probe);
         end
         flow_.expect_error(EVENT_CODE_WRITEERROR);
-        platform.fault_enabled=0; flow_.channel.reset(); flow_.close();
+        platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel); flow_.close();
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass

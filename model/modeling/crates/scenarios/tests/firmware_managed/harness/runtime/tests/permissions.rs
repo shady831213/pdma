@@ -7,6 +7,86 @@ use pdma_model_host::Management;
 use std::time::Duration;
 
 #[tokio::test]
+async fn admin_write_enable_only_gates_admin_writes_to_mapped_work_registers() {
+    use super::super::ManagementBus;
+    use pdma_model_contract::dma::{ChannelBlock, CommandRegisters};
+    let (system, host) = Managed::with_channels(SharedMemory::new(), 2).unwrap();
+    let admin = ManagementBus(Arc::clone(&system.shared));
+    let addresses = host.bus.addresses();
+    let layout = DmaRegisters::new(2).unwrap();
+    let base = addresses.dma
+        + u32::try_from(
+            layout.channels().offset(0).unwrap()
+                + ChannelBlock::COMMAND.offset()
+                + CommandRegisters::BASE.offset(),
+        )
+        .unwrap();
+    // Grant work access, then program a value through its actual owner.
+    admin
+        .write(addresses.windows, &1u32.to_le_bytes())
+        .await
+        .unwrap();
+    host.bus
+        .write(base, &0x1000u64.to_le_bytes())
+        .await
+        .unwrap();
+    let mut bytes = [0xa5; 8];
+    admin.read(base, &mut bytes).await.unwrap();
+    assert_eq!(u64::from_le_bytes(bytes), 0x1000);
+    assert!(matches!(
+        admin.write(base, &0x2000u64.to_le_bytes()).await,
+        Err(AccessError::Downstream(pdma_model_dma::Error::Access))
+    ));
+    host.bus.read(base, &mut bytes).await.unwrap();
+    assert_eq!(u64::from_le_bytes(bytes), 0x1000);
+    let enable = addresses.firmware
+        + u32::try_from(
+            pdma_model_contract::hw_components::firmware::FirmwareRegisters::WORK_WRITE_ENABLE
+                .offset(),
+        )
+        .unwrap();
+    for enabled in [false, true, false] {
+        admin
+            .write(enable, &u32::from(enabled).to_le_bytes())
+            .await
+            .unwrap();
+        let expected = if enabled { 0x2000_u64 } else { 0x1000 };
+        host.bus
+            .write(base, &0x1000_u64.to_le_bytes())
+            .await
+            .unwrap();
+        let write = admin.write(base, &0x2000_u64.to_le_bytes()).await;
+        if enabled {
+            write.unwrap();
+        } else {
+            assert!(matches!(
+                write,
+                Err(AccessError::Downstream(pdma_model_dma::Error::Access))
+            ));
+        }
+        admin.read(base, &mut bytes).await.unwrap();
+        assert_eq!(u64::from_le_bytes(bytes), expected);
+        host.bus.read(base, &mut bytes).await.unwrap();
+        assert_eq!(u64::from_le_bytes(bytes), expected);
+        let padding =
+            addresses.dma + u32::try_from(layout.channels().offset(1).unwrap() - 4).unwrap();
+        assert!(matches!(
+            admin.write(padding, &[0; 4]).await,
+            Err(AccessError::Downstream(pdma_model_dma::Error::Unmapped))
+        ));
+    }
+    // Both ports can still discover the hardware population.
+    for port_result in [
+        admin.read(addresses.dma, &mut bytes[..4]).await,
+        host.bus.read(addresses.dma, &mut bytes[4..]).await,
+    ] {
+        port_result.unwrap();
+    }
+    assert_eq!(bytes[..4], 2u32.to_le_bytes());
+    assert_eq!(bytes[4..], 2u32.to_le_bytes());
+}
+
+#[tokio::test]
 async fn granting_data_never_exposes_global_or_channel_administration() {
     // Given: two channels behind real managed runtime permissions.
     let allocator = SharedMemoryAllocator::new(

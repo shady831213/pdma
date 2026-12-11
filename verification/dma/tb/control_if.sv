@@ -5,7 +5,15 @@
 `ifndef PDMA_ATOMIC64
 `define PDMA_ATOMIC64 0
 `endif
-interface pdma_control_if #(parameter int CHANNELS=`PDMA_CHANNEL_COUNT)(input logic reg_clk, core_clk, bus_clk);
+interface pdma_control_if #(parameter int CHANNELS=`PDMA_CHANNEL_COUNT)(input logic reg_clk, core_clk, bus_clk
+`ifdef PDMA_SPLIT_CFG
+    ,admin_clk
+`endif
+);
+`ifdef PDMA_SPLIT_CFG
+    wire admin_rst_n;
+    bit admin_work_write_enable;
+`endif
     wire reg_rst_n, core_rst_n, bus_rst_n;
     wire [CHANNELS-1:0] irq;
     // Platform timebase, in core cycles, independent of DMA reset.

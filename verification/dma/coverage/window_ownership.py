@@ -6,19 +6,7 @@ from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
-ENGINE = 'dma.datapath.execution.'
-WINDOW = ENGINE + 'copy.'
-
-
-def net(state, key):
-    return f'(|{TOP}_n {WINDOW}{key}| {state})'
-
-
-def bit(state, key, index):
-    return f'(= ((_ extract {index} {index}) {net(state, key)}) #b1)'
-
-
-def claims(state, channels, slots):
+def claims(state, channels, slots, net, bit):
     def wire(key):
         return net(state, key)
 
@@ -48,14 +36,24 @@ def main():
     snapshot, output, config = open_snapshot(args)
     binding = inputs(snapshot, Path(__file__).stem)
     channels, slots = config['channels'], config['slots']
-    state = [WINDOW + key for key in ('active', 'debt', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
-    state.extend(ENGINE + key for key in ('owner', 'descriptor'))
-    observed = [WINDOW + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done', 'writable')]
+    core = 'dma.hardware' if 'register_ports' in config else 'dma'
+    engine = core + '.datapath.execution.'
+    window = engine + 'copy.'
+
+    def net(state, key):
+        return f'(|{TOP}_n {window}{key}| {state})'
+
+    def bit(state, key, index):
+        return f'(= ((_ extract {index} {index}) {net(state, key)}) #b1)'
+
+    state = [window + key for key in ('active', 'debt', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
+    state.extend(engine + key for key in ('owner', 'descriptor'))
+    observed = [window + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done', 'writable')]
     widths = transition(snapshot, output, 'core_clk', state, observed)
-    if widths[WINDOW+'states'] != 3*channels*slots or widths[WINDOW+'selected'] != 3 or slots != 8:
+    if widths[window+'states'] != 3*channels*slots or widths[window+'selected'] != 3 or slots != 8:
         raise ValueError('Unreviewed burst-row encoding')
 
-    prior, after = (claims(t, channels, slots) for t in ('a', 'b'))
+    prior, after = (claims(t, channels, slots, net, bit) for t in ('a', 'b'))
     step = f'(|{TOP}_t| a b)'
     structural = [prior[k] for k in ('owner-range', 'exclusive', 'cache-owner', 'copy-cache', 'write-row')]
     queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]

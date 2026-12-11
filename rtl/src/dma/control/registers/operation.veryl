@@ -1,0 +1,21 @@
+// Core-clock register access. Only the ingress owns request/response storage.
+interface DmaRegisterOperation {
+    var request: my_common_cell::RegisterBus::Request;
+    var commit: logic;
+    var result: RegisterAccess::Result;
+    modport ingress { request: output, commit: output, result: input }
+    modport owner   { request: input, commit: input, result: output }
+}
+
+// The direct port presents the same request to disjoint register owners.
+module DmaDirectRegisterRoute (
+    source: modport DmaRegisterOperation::owner,
+    work: modport DmaRegisterOperation::ingress,
+    admin: modport DmaRegisterOperation::ingress,
+) {
+    assign work.request = source.request;
+    assign work.commit = source.commit;
+    assign admin.request = source.request;
+    assign admin.commit = source.commit;
+    assign source.result = if admin.result.matched ? admin.result : work.result;
+}

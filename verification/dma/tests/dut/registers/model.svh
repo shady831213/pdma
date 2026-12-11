@@ -8,7 +8,7 @@ class pdma_register_model_test extends pdma_base_test;
         uvm_reg_data_t pointer_value=64'h12345678_abcde000;
         uvm_status_e status;
         uvm_reg_addr_t original_base=env.device.registers.default_map.get_base_addr();
-        channel.request_reset(); channel.finish_reset();
+        env.device.driver.request_channel_reset(channel); env.device.driver.finish_channel_reset(channel);
         channel.write_reg(channel.registers.command_block.base_reg,pointer_value);
         channel.read_reg(channel.registers.command_block.base_reg,observed);
         if(observed!==pointer_value)
@@ -45,7 +45,7 @@ class pdma_command_geometry_test extends pdma_base_test;
         foreach(env.device.channels[i]) begin
             pdma_task_flow flow_=env.device.task_flow(i);
             pdma_channel ch=flow_.channel;
-            ch.reset();
+            env.device.driver.reset_channel(ch);
             reject_geometry(ch,ch.command_address,0);
             reject_geometry(ch,ch.command_address,3);
             reject_geometry(ch,ch.command_address,32'h8000_0000);
@@ -81,7 +81,7 @@ class pdma_ring_context_lock_test extends pdma_base_test;
                 if(observed!==original)
                     `uvm_fatal("RING_CONTEXT_LOCK","Rejected write changed the ring context")
             end
-            ch.teardown();
+            env.device.driver.release_channel(ch);
             ch.read_reg(selector,observed);
             if(observed!==0) `uvm_fatal("RING_CONTEXT_RESET","Completed reset retained the context")
         end

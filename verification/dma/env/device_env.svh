@@ -18,7 +18,11 @@ class pdma_device_env extends uvm_env;
         super.build_phase(phase);
         if(cfg.channel_count!=`PDMA_CHANNEL_COUNT || !(cfg.channel_count inside {[1:8]}))
             `uvm_fatal("DUT_PROFILE","Configuration must match the elaborated channel count in 1..8")
+`ifdef PDMA_SPLIT_CFG
+        registers=pdma_managed_registers::type_id::create("registers");
+`else
         registers=DmaRegisters::type_id::create("registers");
+`endif
         registers.build(cfg.channel_count,cfg.REGISTER_WORD_BYTES);
         registers.lock_model();
         driver=new(cfg,registers,memory,allocator);

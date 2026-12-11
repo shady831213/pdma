@@ -5,6 +5,12 @@
     "register_frontend": "0c9c56e21256067db4cd4f1a9908ab3d6c184326764b84e40e9cf8973bedd7dc",
     "window_ownership": "5634e76bff17b83e50c3164a702fc15ec0bf801f9e777f40954cd823c40f384e"
   },
+  "3": {
+    "admission": "643d9b0c396e05ab7a3c99a251a7e67d3ab8bfb760bcd58df3f5fab3f43799bf",
+    "register_credit": "c2ec99c6bb246fadce3876f2bdaf14baf514852cf122fdb4cdbce03c70eba574",
+    "register_frontend": "0c9c56e21256067db4cd4f1a9908ab3d6c184326764b84e40e9cf8973bedd7dc",
+    "window_ownership": "8fc626cab0047fe18a002f4cc7a848d1099d4957faa04649b50de439bd3ea81f"
+  },
   "8": {
     "admission": "8ace7a9e2ec1b419eeb0a6ccc16080a508e9b62a9203424e05bd01036d0d6356",
     "register_credit": "c2ec99c6bb246fadce3876f2bdaf14baf514852cf122fdb4cdbce03c70eba574",

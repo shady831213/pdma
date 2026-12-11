@@ -133,3 +133,4 @@ pdma_maintenance_power_cycle_test
 pdma_active_power_cycle_test
 pdma_reset_fault_edge_test
 pdma_sg_span_reset_test
+pdma_register_roles_test

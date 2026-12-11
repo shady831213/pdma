@@ -1,13 +1,15 @@
 // Channel-owned configuration composes its two ring owners and views live execution/IRQ status.
 pub module ChannelRegisters #(
     param BASE      : u32 = DmaRegistersLayout::channels_offset(1) as u32                                    ,
-    param ADMIN_BASE: u32 = (DmaRegistersLayout::admin_offset(1) + DmaAdminLayout::channels_offset(1)) as u32,
 ) (
     clk                  : input  clock                         ,
     rst_n                : input  reset_async_low               ,
     request              : input  my_common_cell::RegisterBus::Request,
+    observe: input my_common_cell::RegisterBus::Request,
+    observation: output RegisterAccess::Result,
     commit               : input  logic                         ,
     clear                : input  logic                         ,
+    reset_start          : input logic = 0,
     global_blocked       : input  logic                         ,
     maintenance          : input  logic                         ,
     status               : input  RegisterState::ChannelStatus  ,
@@ -20,7 +22,7 @@ pub module ChannelRegisters #(
     command              : output RegisterState::Ring           ,
     events               : output RegisterState::Ring           ,
     configuration        : output RegisterState::ChannelConfig  ,
-    actions              : output RegisterState::ChannelActions ,
+    resume_request       : output logic ,
     irq                  : output logic                         ,
     result               : output RegisterAccess::Result        ,
 ) {
@@ -28,9 +30,11 @@ pub module ChannelRegisters #(
     var command_result  : RegisterAccess::Result    ;
     var event_result    : RegisterAccess::Result    ;
     var control_result  : RegisterAccess::Result    ;
-    var candidate       : RegisterAccess::Result    ;
+    var command_observation: RegisterAccess::Result;
+    var event_observation: RegisterAccess::Result;
     var command_geometry: logic                     ;
     let blocked         : logic                      = global_blocked || status.resetting || clear;
+    let writes_blocked: logic = blocked || reset_start;
     let locked          : logic                      = configuration.configured || maintenance;
     var trap_cause: logic;
     var trap_ack: logic;
@@ -52,11 +56,12 @@ pub module ChannelRegisters #(
         request                              ,
         commit                               ,
         locked                               ,
-        blocked                              ,
+        blocked, reset_start,
         clear                                ,
         advance       : command_advance      ,
         advance_ready : command_advance_ready,
         state         : command              ,
+        observe, observation: command_observation,
         result        : command_result       ,
         geometry_valid: command_geometry     ,
     );
@@ -69,63 +74,71 @@ pub module ChannelRegisters #(
         request                            ,
         commit                             ,
         locked                             ,
-        blocked                            ,
+        blocked, reset_start,
         clear                              ,
         advance       : event_advance      ,
         advance_ready : event_advance_ready,
         state         : events             ,
+        observe, observation: event_observation,
         result        : event_result       ,
         geometry_valid: event_geometry     ,
     );
 
-    always_comb {
-        control_result = RegisterAccess::leaf(
-            request,
+    function decode_control (
+        req: input my_common_cell::RegisterBus::Request,
+        settings: input RegisterState::ChannelConfig,
+        live: input RegisterState::ChannelStatus,
+        causes: input u32,
+    ) -> RegisterAccess::Result {
+        var decoded: RegisterAccess::Result;
+        var candidate: RegisterAccess::Result;
+        decoded = RegisterAccess::leaf(
+            req,
             BASE + L::CONTROL_CONFIG_ENABLE_OFFSET,
             L::CONTROL_CONFIG_ENABLE_BYTES,
-            configuration.enable as u64,
+            settings.enable as u64,
             L::CONTROL_CONFIG_ENABLE_READ,
             L::CONTROL_CONFIG_ENABLE_WRITE,
             L::CONTROL_CONFIG_ENABLE_WRITABLE,
         );
         candidate      = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_CONFIG_RING_CONTEXT_OFFSET,
             L::CONTROL_CONFIG_RING_CONTEXT_BYTES,
-            configuration.ring_context as u64,
+            settings.ring_context as u64,
             L::CONTROL_CONFIG_RING_CONTEXT_READ,
             L::CONTROL_CONFIG_RING_CONTEXT_WRITE,
             L::CONTROL_CONFIG_RING_CONTEXT_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_RECOVERY_FATAL_OFFSET,
             L::CONTROL_RECOVERY_FATAL_BYTES,
-            status.fatal as u64,
+            live.fatal as u64,
             L::CONTROL_RECOVERY_FATAL_READ,
             L::CONTROL_RECOVERY_FATAL_WRITE,
             L::CONTROL_RECOVERY_FATAL_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_RECOVERY_FAULT_STATUS_OFFSET,
             L::CONTROL_RECOVERY_FAULT_STATUS_BYTES,
-            status.faulted as u64,
+            live.faulted as u64,
             L::CONTROL_RECOVERY_FAULT_STATUS_READ,
             L::CONTROL_RECOVERY_FAULT_STATUS_WRITE,
             L::CONTROL_RECOVERY_FAULT_STATUS_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate              = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_RECOVERY_RESUME_OFFSET,
             L::CONTROL_RECOVERY_RESUME_BYTES,
             0,
@@ -133,48 +146,47 @@ pub module ChannelRegisters #(
             L::CONTROL_RECOVERY_RESUME_WRITE,
             L::CONTROL_RECOVERY_RESUME_WRITABLE,
         );
-        actions.resume_request = commit && !blocked && candidate.write && candidate.value[0];
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_IRQ_ENABLE_OFFSET,
             L::CONTROL_IRQ_ENABLE_BYTES,
-            configuration.irq_enable as u64,
+            settings.irq_enable as u64,
             L::CONTROL_IRQ_ENABLE_READ,
             L::CONTROL_IRQ_ENABLE_WRITE,
             L::CONTROL_IRQ_ENABLE_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_IRQ_CAUSE_OFFSET,
             L::CONTROL_IRQ_CAUSE_BYTES,
-            cause as u64,
+            causes as u64,
             L::CONTROL_IRQ_CAUSE_READ,
             L::CONTROL_IRQ_CAUSE_WRITE,
             L::CONTROL_IRQ_CAUSE_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_IRQ_MASK_OFFSET,
             L::CONTROL_IRQ_MASK_BYTES,
-            configuration.irq_mask as u64,
+            settings.irq_mask as u64,
             L::CONTROL_IRQ_MASK_READ,
             L::CONTROL_IRQ_MASK_WRITE,
             L::CONTROL_IRQ_MASK_WRITABLE,
         );
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
         candidate        = RegisterAccess::leaf(
-            request,
+            req,
             BASE + L::CONTROL_IRQ_TRAP_ACK_OFFSET,
             L::CONTROL_IRQ_TRAP_ACK_BYTES,
             0,
@@ -182,12 +194,23 @@ pub module ChannelRegisters #(
             L::CONTROL_IRQ_TRAP_ACK_WRITE,
             L::CONTROL_IRQ_TRAP_ACK_WRITABLE,
         );
-        trap_ack = commit && !blocked && candidate.write && candidate.value[0];
         if candidate.matched {
-            control_result = candidate;
+            decoded = candidate;
         }
+        return decoded;
+    }
+
+    always_comb {
+        observation = decode_control(observe, configuration, status, cause);
+        if command_observation.matched {
+            observation = command_observation;
+        }
+        if event_observation.matched {
+            observation = event_observation;
+        }
+        control_result = decode_control(request, configuration, status, cause);
         if control_result.write {
-            if blocked
+            if writes_blocked
                 || (request.address == BASE + L::CONTROL_CONFIG_ENABLE_OFFSET
                     && ((control_result.value != configuration.enable as u64 && maintenance)
                         || (control_result.value != 0 && !command_geometry)))
@@ -204,21 +227,11 @@ pub module ChannelRegisters #(
         if event_result.matched {
             result = event_result;
         }
-        candidate = RegisterAccess::leaf(
-            request,
-            ADMIN_BASE + ChannelAdminLayout::RESET_OFFSET,
-            ChannelAdminLayout::RESET_BYTES,
-            status.resetting as u64,
-            ChannelAdminLayout::RESET_READ,
-            ChannelAdminLayout::RESET_WRITE,
-            ChannelAdminLayout::RESET_WRITABLE,
-        );
-        if candidate.matched {
-            result = candidate;
-        }
-        // The decoded admin leaf commits independently of the MMIO response mux.
-        actions.reset_request = commit && candidate.write && candidate.value[0];
     }
+    let action: logic = commit && control_result.write && control_result.value[0];
+    assign resume_request = action && request.address == BASE + L::CONTROL_RECOVERY_RESUME_OFFSET;
+    assign trap_ack = action && request.address == BASE + L::CONTROL_IRQ_TRAP_ACK_OFFSET;
+
     // A new Trap wins over a simultaneous software ACK.
     always_ff (clk, rst_n) {
         if_reset {

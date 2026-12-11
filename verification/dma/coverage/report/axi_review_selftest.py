@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from axi_returns import ERROR, SPLIT, WORD, atomic_goals, atomic_samples
-from axi_vip import PORTS, PREFIX, READ, STROBE, WRITE, goals, report_bins
+from axi_vip import port_instances, PREFIX, READ, STROBE, WRITE, goals, report_bins
 from review_axi import COPY, RESET, pin_goals, pin_samples, review
 
 
@@ -77,11 +77,20 @@ class AtomicReturns(unittest.TestCase):
 
 
 class ProtocolReview(unittest.TestCase):
+    def test_split_register_monitors_keep_independent_counts(self):
+        cfg = dict(PROFILE, register_ports=2)
+        text = (f'Group : {PREFIX}{READ}\n'
+                + page(f'Group Instance : uvm_test_top.env.work_port.bus.master[0]_{READ}', 3)
+                + page(f'Group Instance : uvm_test_top.env.admin_port.bus.master[0]_{READ}', 2))
+        rows = report_bins(text, cfg)['required_vip_bins']
+        hits = {row['port']: row['hit'] for row in rows if row['point'] == 'ARVALID_before_ARREADY'}
+        self.assertEqual(hits, {'register': True, 'admin': False, 'memory': False})
+
     def test_monitor_and_shape_thresholds(self):
         def group(package, shape, register, memory):
             return (page(f'Group : {package}{READ}::SHAPE{shape}', 100)
-                    + page(f'Group Instance : uvm_test_top.env.{PORTS["register"]}_{READ}', register)
-                    + page(f'Group Instance : uvm_test_top.env.{PORTS["memory"]}_{READ}', memory))
+                    + page(f'Group Instance : uvm_test_top.env.{port_instances(PROFILE)["register"]}_{READ}', register)
+                    + page(f'Group Instance : uvm_test_top.env.{port_instances(PROFILE)["memory"]}_{READ}', memory))
 
         text = group(PREFIX, 1, 2, 3) + group(PREFIX, 2, 2, 0) + group('other::', 1, 10, 10)
         result = report_bins(text, PROFILE)
@@ -102,7 +111,7 @@ class ProtocolReview(unittest.TestCase):
                     + rows + '--------------------\n')
 
         def page(port, tables):
-            return f'Group Instance : uvm_test_top.env.{PORTS[port]}_{group}\n' + tables
+            return f'Group Instance : uvm_test_top.env.{port_instances(PROFILE)[port]}_{group}\n' + tables
 
         row = 'read_xact incr_burst burst_length_008 okay_resp 1 2\n'
         error = 'read_xact incr_burst burst_length_003 decerr_resp 2 2\n'

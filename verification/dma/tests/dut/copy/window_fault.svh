@@ -38,7 +38,7 @@ class pdma_window_reset_test extends pdma_window_fault_test;
     virtual task recover(pdma_task_flow flow_,bit writing,int offset);
         pdma_task replacement=settings(flow_.job.length);
         replacement.payload_alignment=pdma_configuration::AXI_BOUNDARY_BYTES;
-        flow_.channel.request_reset();
+        env.device.driver.request_channel_reset(flow_.channel);
         flow_.cancel();
         // Reprogram the same rings and overwrite every burst row with fresh work.
         flow_.open(replacement);

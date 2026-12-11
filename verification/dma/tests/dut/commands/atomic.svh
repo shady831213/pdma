@@ -30,7 +30,7 @@ class pdma_semaphore_fault_resume_test extends pdma_base_test;
             end else begin
                 flow_.expect_error(EVENT_CODE_UNSUPPORTED);
                 platform.fault_enabled=0;
-                flow_.channel.reset();
+                env.device.driver.reset_channel(flow_.channel);
             end
             flow_.close(); cases++;
         end
@@ -71,7 +71,7 @@ class pdma_atomic_word_test extends pdma_base_test;
             flow_.open(job); flow_.submit();
             if(!job.supported() || i==10) begin
                 flow_.expect_error(job.supported() ? EVENT_CODE_ARITHMETICOVERFLOW : EVENT_CODE_UNSUPPORTED);
-                flow_.channel.reset();
+                env.device.driver.reset_channel(flow_.channel);
             end else flow_.expect_fence();
             flow_.close(); cases++;
         end
@@ -113,7 +113,7 @@ class pdma_semaphore_dependency_test extends pdma_base_test;
             end else begin
                 waiter.expect_error(EVENT_CODE_UNSUPPORTED);
                 if(probe.observed) `uvm_fatal("SEMAPHORE_ACCESS","Disabled width accessed its operand")
-                waiter.channel.reset();
+                env.device.driver.reset_channel(waiter.channel);
             end
             waiter.close(); cases++;
         end
@@ -142,12 +142,12 @@ class pdma_atomic_reset_overlap_test extends pdma_base_test;
         old.open(first);
         if(!first.supported()) begin
             old.submit(); old.expect_error(EVENT_CODE_UNSUPPORTED);
-            old.channel.reset(); old.close();
+            env.device.driver.reset_channel(old.channel); old.close();
         end else begin
             platform.hold_write=1; old.submit();
             wait(platform.held.size()==1);
             platform.hold_write=0;
-            old.channel.request_reset();
+            env.device.driver.request_channel_reset(old.channel);
             if(platform.channel_count>1) begin
                 peer.open(second); peer.submit();
                 // Read through MMIO until the peer has admitted its descriptor.
@@ -158,7 +158,7 @@ class pdma_atomic_reset_overlap_test extends pdma_base_test;
                 end
                 if(consumer==0) `uvm_fatal("ATOMIC_OVERLAP","Peer did not consume its descriptor during owner reset")
             end
-            old.channel.read_reg(old.channel.admin.reset_reg,busy);
+            env.device.driver.read_reg(env.device.driver.channel_reset_reg(old.channel),busy);
             if(busy!==1 || first.read_fence(env.memory)!==0)
                 `uvm_fatal("ATOMIC_DRAIN","Owner reset or Fence retired before its atomic returns")
             platform.held[0].suspend_response=0; platform.held.delete();
@@ -203,14 +203,14 @@ class pdma_semaphore_overflow_retry_test extends pdma_base_test;
                 job.expect_payload_unchanged=1;
                 flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
             end
-            flow_.channel.reset(); flow_.close();
+            env.device.driver.reset_channel(flow_.channel); flow_.close();
             // The same maximum value is a legal Wait input.
             job=new; job.select_width(width!=0,0);
             job.initial_word='1; job.expected_word=job.initial_word-1;
             job.opcode=COMMANDHEADER_OPCODE_SEMAPHORE; job.operation=SEMAPHORECOMMAND_OPERATION_WAIT;
             flow_.open(job); flow_.submit();
             if(job.supported()) flow_.expect_fence();
-            else begin flow_.expect_error(EVENT_CODE_UNSUPPORTED); flow_.channel.reset(); end
+            else begin flow_.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(flow_.channel); end
             flow_.close();
         end
         cases++;
@@ -257,7 +257,7 @@ class pdma_semaphore_disable_update_test extends pdma_base_test;
                 flow_.channel.write_reg(enable_reg,1<<enable_reg.enabled_field.get_lsb_pos());
                 flow_.expect_fence();
             end else begin
-                flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED); flow_.channel.reset();
+                flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(flow_.channel);
             end
             flow_.close(); cases++;
         end

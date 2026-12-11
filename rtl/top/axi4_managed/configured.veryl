@@ -1,0 +1,64 @@
+// Physical AXI4 boundary. Select one top source root in Veryl.toml.
+pub module DmaConfigured (
+    work_clk        : input   'work_domain clock                                                      ,
+    work_rst_n      : input   'work_domain reset_async_low                                            ,
+    admin_clk: input 'admin_domain clock,
+    admin_rst_n: input 'admin_domain reset_async_low,
+    core_clk       : input   'core      clock                                                      ,
+    core_rst_n     : input   'core      reset_async_low                                            ,
+    admin_work_write_enable: input 'core logic,
+    timer_available: input   'core      logic                                                      ,
+    timer_value    : input   'core      logic                                 <64>                 ,
+    maint_valid    : input   'core      logic                                                      ,
+    maint_abort    : input   'core      logic                                                      ,
+    maint_context  : input   'core      logic                                 <32>                 ,
+    maint_channels : input   'core      logic                                 <DmaConfig::CHANNELS>,
+    maint_ready    : output  'core      logic                                                      ,
+    maint_status   : output  'core      MaintenanceState::Status                                   ,
+    maint_failed   : output  'core      logic                                 <DmaConfig::CHANNELS>,
+    bus_clk        : input   'bus       clock                                                      ,
+    bus_rst_n      : input   'bus       reset_async_low                                            ,
+    admin_cfg: modport 'admin_domain $std::axi4_lite_if::<DmaRegBus>::slave,
+    work_cfg       : modport 'work_domain $std::axi4_lite_if::<DmaRegBus>::slave                     ,
+    memory         : modport 'bus       $std::axi4_if::<DmaMemBus>::master                         ,
+    irq            : output  'core      logic                                 <DmaConfig::CHANNELS>,
+    fatal_irq      : output  'core      logic                                                      ,
+    fatal          : output  'core      logic                                                      ,
+) {
+    initial {
+        if $prop::atomic32 != 0 || $prop::atomic64 != 0 {
+            $fatal(1, "Native atomics require the AXI5 top");
+        }
+    }
+    inst dma: DmaManagedCore::<DmaRegBus, DmaMemBus, DmaConfig::BURST_BEATS, DmaConfig::SLOTS> #(
+        CHANNEL_COUNT    : DmaConfig::CHANNELS            ,
+        PREFETCH_DEPTH   : $prop::prefetch_depth as u32   ,
+        READ_OUTSTANDING : $prop::read_outstanding as u32 ,
+        WRITE_OUTSTANDING: $prop::write_outstanding as u32,
+        REQUEST_DEPTH    : $prop::request_depth as u32    ,
+        RECEIPT_DEPTH    : $prop::receipt_depth as u32    ,
+    ) (
+        work_clk           ,
+        work_rst_n         ,
+        core_clk          ,
+        core_rst_n        ,
+        bus_clk           ,
+        bus_rst_n         ,
+        timer_available   ,
+        timer_value       ,
+        maint_valid       ,
+        maint_abort       ,
+        maint_context     ,
+        maint_channels    ,
+        maint_ready       ,
+        maint_status      ,
+        maint_failed      ,
+        admin_clk, admin_rst_n, admin_cfg, admin_work_write_enable,
+        work_cfg               ,
+        memory            ,
+        awatop         : _,
+        irq               ,
+        fatal_irq         ,
+        fatal             ,
+    );
+}

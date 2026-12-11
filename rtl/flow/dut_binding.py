@@ -14,12 +14,17 @@ def binding(snapshot):
     if not module:
         raise ValueError('missing public DMA top declaration')
     header = module[1]
-    axi5 = json.loads((snapshot / 'configuration.json').read_text())['memory_axi_version'] == 5
+    configuration = json.loads((snapshot / 'configuration.json').read_text())
+    axi5 = configuration['memory_axi_version'] == 5
+    split = configuration['register_ports'] == 2
     if bool(re.search(r'\bawatop\b', header)) != axi5:
         raise ValueError('AXI top port list disagrees with the snapshot configuration')
     # Define types at the use site. SV requires concrete interface names here.
     defines = []
-    for port, modport, macro in [('cfg', 'slave', 'CFG'), ('memory', 'master', 'MEMORY')]:
+    ports = [('work_cfg' if split else 'cfg', 'slave', 'CFG'), ('memory', 'master', 'MEMORY')]
+    if split:
+        ports.append(('admin_cfg', 'slave', 'ADMIN_CFG'))
+    for port, modport, macro in ports:
         names = re.findall(rf'\b(\w+)\.{modport}\s+{port}\b', header)
         if len(names) != 1:
             raise ValueError(f'missing unique native interface type for {port}')

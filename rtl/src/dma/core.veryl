@@ -1,5 +1,4 @@
-// Static composition: control resources, one execution engine and bus transport.
-// Geometry is derived from independent profile inputs; no runtime engine mux.
+// Direct integration exposes all DMA registers through one AXI-Lite port.
 pub module DmaCore::<
     R          : $std::axi4_lite_prototype = $std::axi4_lite_pkg::<32, 4, 1>,
     B          : $std::axi4_prototype      = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>,
@@ -37,75 +36,19 @@ pub module DmaCore::<
     fatal_irq      : output  'core      logic                                        ,
     fatal          : output  'core      logic                                        ,
 ) {
-    initial {
-        if B::ID_LENGTH <: $clog2(2 * CHANNEL_COUNT) || PREFETCH_DEPTH == 0 {
-            $fatal(1, "Invalid command depth or AXI ID width");
-        }
-    }
-    inst channels     : 'core      DmaChannels #( CHANNEL_COUNT );
-    inst requests     : 'core      DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
-    inst register_port: 'registers my_common_cell::RegisterPort;
-    inst transactions : 'bus       DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
-    var fetch_valid: 'bus       logic                                                              ;
-    var fetch_ready: 'bus       logic                                                              ;
-    var fetch      : 'bus       DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress;
-    assign maint_ready = channels.maint_status != MaintenanceState::Status::Busy;
-    assign maint_status = channels.maint_status;
-    assign maint_failed = channels.maint_failed;
-    inst frontend: my_common_cell::AxiLiteRegisterFrontend::<R> (
-        clk  : reg_clk      ,
-        rst_n: reg_rst_n    ,
-        axi  : cfg          ,
-        core : register_port,
+    inst work: 'core DmaRegisterOperation;
+    inst admin: 'core DmaRegisterOperation;
+    inst direct: 'core DmaRegisterOperation;
+    inst config_port: DmaConfigurationPort::<R> #(CHANNEL_COUNT, ATOMIC32, ATOMIC64) (
+        reg_clk, reg_rst_n, core_clk, core_rst_n, cfg, operation: direct,
     );
-    inst control: DmaControl #(
-        CHANNEL_COUNT, ATOMIC32, ATOMIC64,
+    inst route: DmaDirectRegisterRoute (source: direct, work, admin);
+    inst hardware: DmaCoreHardware::<B, BURST_BEATS, SLOTS> #(
+        CHANNEL_COUNT, PREFETCH_DEPTH, READ_OUTSTANDING, WRITE_OUTSTANDING,
+        REQUEST_DEPTH, RECEIPT_DEPTH, ATOMIC32, ATOMIC64,
     ) (
-        reg_clk                       ,
-        reg_rst_n                     ,
-        core_clk                      ,
-        core_rst_n                    ,
-        cfg            : register_port,
-        channels                      ,
-        irq                           ,
-        fatal_irq                     ,
-        fatal                         ,
-    );
-    inst datapath: DmaDatapath::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
-        CHANNEL_COUNT   ,
-        PREFETCH_DEPTH, ATOMIC32, ATOMIC64,
-    ) (
-        clk     : core_clk  ,
-        rst_n   : core_rst_n,
-        channels            ,
+        core_clk, core_rst_n, bus_clk, bus_rst_n, work, admin,
         timer_available, timer_value, maint_valid, maint_abort, maint_context, maint_channels,
-        memory  : requests  ,
-    );
-    inst transport: DmaMemoryCrossing::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
-        REQUEST_DEPTH  ,
-        RECEIPT_DEPTH  ,
-    ) (
-        core_clk              ,
-        core_rst_n            ,
-        bus_clk               ,
-        bus_rst_n             ,
-        requests    : requests,
-        transactions          ,
-        fetch_valid           ,
-        fetch_ready           ,
-        fetch                 ,
-    );
-    inst endpoint: DmaAxiMaster::<B, BURST_BEATS, SLOTS> #(
-        READ_OUTSTANDING   ,
-        WRITE_OUTSTANDING, ATOMIC32, ATOMIC64,
-    ) (
-        clk        : bus_clk     ,
-        rst_n      : bus_rst_n   ,
-        awatop,
-        port       : transactions,
-        fetch_valid              ,
-        fetch_ready              ,
-        fetch                    ,
-        axi        : memory      ,
+        maint_ready, maint_status, maint_failed, memory, awatop, irq, fatal_irq, fatal,
     );
 }

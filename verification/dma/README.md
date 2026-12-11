@@ -91,7 +91,14 @@ fault status. Scenarios with channel interrupts disabled can read the error ring
 or channel fatal status directly. Each channel IRQ wire connects to a one-bit
 `jvs_int_if` under its own `pdma_channel_env`; device fatal has its own one-bit
 interface and IRQ environment. All handlers register local pin 0.
-The snapshot profile selects 1..8 channels (default 2 for iteration).
+The snapshot profile selects 1..8 channels (default 2 for iteration). With
+`"register_ports": 2` in the snapshot profile, the testbench connects a second AXI-Lite VIP, clock and
+RAL map for administration. Channel drivers use the Work frontdoor. The device
+driver sends resets through the Admin frontdoor. The register-port scenario
+uses real AXI traffic to verify live diagnostic reads, access errors for gated
+writes, and Host access while Admin writes are enabled. The split-port Copy/Fence
+smoke runs first through Admin with the Work clock stopped, drains a channel
+reset, then disables Admin writes and repeats the transfer through Work.
 The memory oracle checks both the channel
 sideband and context against task/ring allocations. Compile a separate immutable
 binary for each channel count. The final qualification must include 8, with
@@ -121,8 +128,11 @@ each native denominator before writing JSON. Internal toggle is summarized.
 Functional bins and assertion attempts remain in the native reports. This
 inventory contains raw misses and applies no waivers.
 
-For the reviewed two- and eight-channel Atomic32/64 profiles, run the waiver
-proofs on the selected snapshot. The proof runners use pyosys, Z3 and ABC as
+For the reviewed coverage profiles, run the waiver proofs on the selected
+snapshot. The four dual-atomic builds use the two- or eight-channel column
+of the [scenario matrix](plans/dual-atomic.tsv). The two atomic-disabled
+builds start with the two-channel column and add their own column from the
+[additional seed plan](plans/atomic-disabled-extra.tsv). The proof runners use pyosys, Z3 and ABC as
 described in [coverage holes](coverage-holes.md). A successful proof can be reused
 for identical hardware and proof sources.
 
@@ -269,8 +279,8 @@ Each configuration has a separate merged database and report.
 | `dma/assertions/asserts.txt` | Assertions and cover properties under the DUT wrapper for assertion-instrumented builds. For the Fetch range invariant, inspect both assertion failures and the per-channel `fetch_reserved` witness. Assertion hits are reported separately from the DUT's code metrics. |
 | `dma/module-ports/hierarchy.txt` | Port-only toggle across that same hierarchy, including the ports between modules. |
 | `dma/top-ports/hierarchy.txt` | Direct HDL ports of the top DMA instance, including clocks, reset, interrupts, fatal and ATOP. |
-| `dma/bus-ports/hierarchy.txt` | Toggle directions for each AXI-Lite and memory interface instance. The simulator attributes the modport signals to `dut.cfg` and `dut.memory` in the wrapper. |
-| `dma/external-ports.txt` | External DMA port toggle, summed over the direct top ports and the two bus interfaces. |
+| `dma/bus-ports/hierarchy.txt` | Toggle directions for each AXI-Lite and memory interface instance. The simulator attributes the modport signals to `dut.cfg`, `dut.memory` and, in the split configuration, `dut.admin_cfg` in the wrapper. |
+| `dma/external-ports.txt` | External DMA port toggle, summed over the direct top ports and all configured bus interfaces. |
 | `dma/functional.txt` | Task outcomes, checked Copy paths, command and SG transitions, IRQ service, and checked context maintenance outcomes. The original `report/groups.txt` also contains VIP groups. |
 
 The `dma` row of the RTL hierarchy aggregates the descendant **instances**.

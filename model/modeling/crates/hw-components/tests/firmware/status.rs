@@ -17,7 +17,7 @@ fn reset_discards_ready_and_failure_reports() {
         status.reset();
         // Then: Host sees Booting with no stale error.
         let mut bytes = [0xff; 4];
-        status.read(0x100, &mut bytes).unwrap();
+        status.host_read(0x100, &mut bytes).unwrap();
         let value = FirmwareBootValues::new(u32::from_le_bytes(bytes));
         assert_eq!(value.state().unwrap(), FirmwareBootState::Booting);
         assert_eq!(value.error().unwrap(), FirmwareBootError::None);
@@ -35,7 +35,7 @@ fn ready_does_not_open_the_dma_window() {
         .unwrap();
     // Then: readiness is visible without granting DMA access.
     let mut bytes = [0; 4];
-    status.read(0x100, &mut bytes).unwrap();
+    status.host_read(0x100, &mut bytes).unwrap();
     assert_eq!(bytes, 1_u32.to_le_bytes());
     assert!(!window.is_open());
 }
@@ -52,7 +52,7 @@ fn host_cannot_publish_firmware_status() {
         Err(RegisterAccessError::WriteForbidden { .. })
     ));
     let mut bytes = [0xff; 4];
-    status.read(0x100, &mut bytes).unwrap();
+    status.host_read(0x100, &mut bytes).unwrap();
     assert_eq!(bytes, [0; 4]);
 }
 
@@ -62,7 +62,10 @@ fn malformed_status_access_preserves_state_and_output() {
     let mut status = FirmwareStatus::new(0x100);
     // When: accesses use an unknown address, wrong width or reserved bit.
     assert!(matches!(
-        status.management_write(0x104, &[0; 4]),
+        status.management_write(
+            0x100 + pdma_model_contract::hw_components::firmware::FirmwareRegisters::EXTENT,
+            &[0; 4]
+        ),
         Err(RegisterAccessError::OutsideWindow { .. })
     ));
     assert!(status.management_write(0x100, &[1; 3]).is_err());
@@ -72,10 +75,37 @@ fn malformed_status_access_preserves_state_and_output() {
             .is_err()
     );
     let mut output = [0xa5; 3];
-    assert!(status.read(0x100, &mut output).is_err());
+    assert!(status.host_read(0x100, &mut output).is_err());
     // Then: no failed access changed status or the destination buffer.
     assert_eq!(output, [0xa5; 3]);
     let mut bytes = [0xff; 4];
-    status.read(0x100, &mut bytes).unwrap();
+    status.host_read(0x100, &mut bytes).unwrap();
     assert_eq!(bytes, [0; 4]);
+}
+
+#[test]
+fn only_firmware_can_enable_work_writes_until_subsystem_reset() {
+    use pdma_model_contract::hw_components::firmware::FirmwareRegisters;
+    let base = 0x100;
+    let address = base + FirmwareRegisters::WORK_WRITE_ENABLE.offset();
+    let mut hardware = FirmwareStatus::new(base);
+    assert!(!hardware.admin_work_write_enable());
+    hardware
+        .management_write(address, &1_u32.to_le_bytes())
+        .unwrap();
+    assert!(hardware.host_write(address, &[0; 4]).is_err());
+    let mut out = [0xa5; 4];
+    assert!(hardware.host_read(address, &mut out).is_err());
+    assert_eq!(out, [0xa5; 4]);
+    let mut straddling = [0xa5; 8];
+    assert!(hardware.host_read(base, &mut straddling).is_err());
+    assert_eq!(straddling, [0xa5; 8]);
+    assert!(
+        hardware
+            .management_write(address, &2_u32.to_le_bytes())
+            .is_err()
+    );
+    assert!(hardware.admin_work_write_enable());
+    hardware.reset();
+    assert!(!hardware.admin_work_write_enable());
 }

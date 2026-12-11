@@ -93,9 +93,9 @@ MMU 身份；后续外围可做映射，而普通直连适配可以按其平台�
 testbench 承担寄存器 driver、memory responder、fault/timer 注入和通知接收，使用
 独立期望检查。它不实现另一套 DMA engine，也不为了驱动这些接口先造 CPU/firmware。
 
-## 三个时钟域的职责
+## 时钟域的职责
 
-以下是建议的状态归属，尚未冻结模块端口名称和 FIFO 深度。
+下图是直连配置。双口配置将寄存器前端分别接到 Work 和 Admin 时钟域，每个前端通过独立的请求与响应 mailbox 进入 core。两端可以同时访问各自的寄存器，见[寄存器端口配置](configuration.md#register-ports)。
 
 ```mermaid
 flowchart LR

@@ -81,7 +81,13 @@ impl RegisterView {
         ResolvedRegisterMap<FirmwareRegistersRegisterId>,
         RegisterViewError<FirmwareRegistersRegisterId>,
     > {
-        Ok(FirmwareRegisters::resolve()?.project_access(|_| Some(self.boot_access()))?)
+        Ok(
+            FirmwareRegisters::resolve()?.project_access(|r| match (self, r.id()) {
+                (Self::Firmware, _) => Some(r.definition().access()),
+                (Self::Host, FirmwareRegistersRegisterId::Boot) => Some(Access::ReadOnly),
+                (Self::Host, _) => None,
+            })?,
+        )
     }
 
     /// Resolves control-channel configuration and notifications for this role.
@@ -148,14 +154,6 @@ impl RegisterView {
                 Some(Access::ReadWrite)
             }
             Self::Host | Self::Firmware => None,
-        }
-    }
-
-    /// Access to the atomic firmware boot report.
-    pub const fn boot_access(self) -> Access {
-        match self {
-            Self::Host => Access::ReadOnly,
-            Self::Firmware => Access::ReadWrite,
         }
     }
 

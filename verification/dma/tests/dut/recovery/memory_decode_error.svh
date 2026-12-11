@@ -24,7 +24,7 @@ class pdma_memory_decode_error_test extends pdma_base_test;
                 flow_.channel.resume_task(); flow_.expect_fence();
             end else begin
                 flow_.expect_error(writing ? EVENT_CODE_WRITEERROR : EVENT_CODE_READERROR);
-                platform.fault_enabled=0; flow_.channel.reset();
+                platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel);
             end
             platform.read_beat_reasons.delete();
             flow_.close(); cases++;

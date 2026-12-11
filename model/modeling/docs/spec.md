@@ -22,7 +22,7 @@ positioning does not move Function/PASID tables or allocation policy into the DM
 | --- | --- |
 | [Reset](reset.md) | Stop, retire, drain and reset completion; memory lifetime |
 | [Control channel](control-channel.md) | PF/firmware requests, responses, ring ownership and cancellation |
-| [Function isolation](function-isolation.md) | Grants, routing, permissions and pre-FLR obligations |
+| [Function isolation](function-isolation.md) | Grants, routing, managed DMA register access, privileged debug writes and pre-FLR obligations |
 | [Contexts](context-contract.md) | Context bindings, maintenance frontiers, lifetime and non-faulting migration-copy obligations |
 | [Pageable copy](page-fault-recovery.md) | Selected ranges, retained suspension, owner write-one resume and repair/lifetime obligations |
 | [Fatal and events](fatal-events.md) | System fatal handling, PF events and managed recovery |

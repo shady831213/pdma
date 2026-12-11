@@ -1,0 +1,135 @@
+#[test(dma_split_port_commit_priority)]
+module DmaSplitCommitTest {
+    inst clk : $tb::clock_gen #( period: 10 );
+    inst rst : $tb::reset_gen ( clk );
+    var global_reset_busy    : logic                               ;
+    var global_fatal         : logic                               ;
+    var global_clear         : logic                               ;
+    var global_reset_request : logic                               ;
+    var global_irq_enable    : logic                               ;
+    var clear_channels       : logic                        <3>    ;
+    var trap_executed: logic<3>;
+    var maintenance          : logic                        <3>    ;
+    var command_advance      : logic                        <3>    ;
+    var event_advance        : logic                        <3>    ;
+    var command_advance_ready: logic                        <3>    ;
+    var event_advance_ready  : logic                        <3>    ;
+    var event_geometry       : logic                        <3>    ;
+    var statuses             : RegisterState::ChannelStatus     [3];
+    var commands             : RegisterState::Ring              [3];
+    var events               : RegisterState::Ring              [3];
+    var configurations       : RegisterState::ChannelConfig     [3];
+    var actions              : RegisterState::ChannelActions    [3];
+    var admin_work_write_enable: logic;
+    inst work: DmaRegisterOperation;
+    inst admin: DmaRegisterOperation;
+    inst dut: DmaRegisterOwners #(DUAL_PORT: true, CHANNEL_COUNT: 3) (
+        clk, rst_n: rst, admin_work_write_enable, work, administration: admin,
+        global_reset_busy         ,
+        global_fatal              ,
+        global_clear              ,
+        global_reset_request      ,
+        global_irq_enable         ,
+        channel_irq: _,
+        clear_channels            ,
+        maintenance               ,
+        command_advance           ,
+        trap_executed,
+        event_advance             ,
+        command_advance_ready     ,
+        event_advance_ready       ,
+        event_geometry            ,
+        statuses                  ,
+        commands                  ,
+        events                    ,
+        configurations            ,
+        actions                   ,
+    );
+    const WORK: u32 = DmaRegistersLayout::channels_offset(3) as u32 + ChannelBlockLayout::CONTROL_IRQ_ENABLE_OFFSET as u32;
+    const ADMIN: u32 = DmaRegistersLayout::admin_offset(3) as u32;
+    const RESET: u32 = ADMIN + DmaAdminLayout::channels_offset(3) as u32 + ChannelAdminLayout::RESET_OFFSET as u32;
+    initial {
+        admin_work_write_enable = 0;
+        global_reset_busy   = 0;
+        global_fatal        = 0;
+        global_clear        = 0;
+        clear_channels      = 0;
+        trap_executed       = 0;
+        maintenance         = 0;
+        command_advance     = 0;
+        event_advance       = 0;
+        statuses            = '{default: '0};
+        work.commit = 0;
+        admin.commit = 0;
+        work.request = '0;
+        admin.request = '0;
+        rst.assert();
+        clk.next(2);
+        work.request.write = 1;
+        work.request.address = WORK;
+        work.request.strobe = 8'h0f;
+        work.request.data = 1;
+        admin.request = work.request;
+        admin.request.address = RESET;
+        work.commit = 1;
+        admin.commit = 1;
+        $assert(actions[0].reset_request && work.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "SAME_CHANNEL_RESET_WINS");
+        clk.next();
+        $assert(!configurations[0].irq_enable, "REJECTED_WRITE_HAS_NO_EFFECT");
+        admin.request.address = RESET + DmaAdminLayout::channels_stride(3) as u32;
+        $assert(actions[1].reset_request && work.result.status == my_common_cell::RegisterBus::SUCCESS, "PEER_RESET_IS_INDEPENDENT");
+        clk.next();
+        $assert(configurations[0].irq_enable, "PEER_WRITE_COMMITTED");
+        admin.request.address = ADMIN + DmaAdminLayout::control_offset(3) as u32 + DmaControlLayout::RESET_OFFSET as u32;
+        work.request.data = 0;
+        $assert(global_reset_request && work.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "GLOBAL_RESET_WINS");
+        clk.next();
+        $assert(configurations[0].irq_enable, "GLOBAL_RESET_BLOCKED_WRITE");
+        work.request.write = 0;
+        $assert(work.result.status == my_common_cell::RegisterBus::SUCCESS && work.result.data == 1, "STATUS_STILL_READABLE");
+        // A diagnostic read and the real owner's write can commit at the same edge.
+        admin.request = work.request;
+        work.request.write = 1;
+        work.request.data = 0;
+        $assert(admin.result.data == 1 && admin.result.matched && !admin.result.write, "PRE_EDGE_OBSERVATION");
+        clk.next();
+        $assert(admin.result.data == 0 && !configurations[0].irq_enable, "LIVE_OBSERVATION");
+        admin.request.write = 1;
+        admin.request.data = 1;
+        admin.request.strobe = 0;
+        $assert(admin.result.status == my_common_cell::RegisterBus::ACCESS_ERROR && !admin.result.write, "DISABLED_EVEN_WITH_EMPTY_STROBES");
+        admin.request.strobe = 8'h0f;
+        admin_work_write_enable = 1;
+        $assert(work.result.write && !admin.result.write && admin.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "WORK_WINS_COLLISION");
+        clk.next();
+        $assert(!configurations[0].irq_enable, "COLLIDING_ADMIN_WRITE_REJECTED");
+        work.request.write = 0;
+        $assert(work.result.matched && work.result.data == 0 && admin.result.write, "WORK_OBSERVES_ADMIN_WRITE_PRE_EDGE");
+        clk.next();
+        $assert(work.result.data == 1 && configurations[0].irq_enable, "WORK_REMAINS_OPEN");
+        work.request.write = 1;
+        admin.request.address = WORK + DmaRegistersLayout::channels_stride(3) as u32;
+        $assert(work.result.write && admin.result.write, "INDEPENDENT_CHANNEL_WRITES");
+        clk.next();
+        $assert(!configurations[0].irq_enable && configurations[1].irq_enable, "BOTH_CHANNELS_COMMITTED");
+        admin_work_write_enable = 0;
+        $assert(!admin.result.write && admin.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "ADMIN_GATE_CLOSED");
+        work.commit = 0;
+        admin.request.address = DmaRegistersLayout::channels_offset(3) as u32 + ChannelBlockLayout::CONTROL_IRQ_TRAP_ACK_OFFSET;
+        trap_executed = 1;
+        clk.next();
+        trap_executed = 0;
+        $assert(admin.result.matched && admin.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "DENIED_ACK");
+        clk.next();
+        admin.request.address = DmaRegistersLayout::channels_offset(3) as u32 + ChannelBlockLayout::CONTROL_IRQ_CAUSE_OFFSET;
+        admin.request.write = 0;
+        $assert(admin.result.data[ChannelBlockLayout::CONTROL_IRQ_CAUSE_TRAP_LSB], "DENIED_ACK_PRESERVES_CAUSE");
+        admin.request.address = DmaRegistersLayout::channels_offset(3) as u32 + ChannelBlockLayout::CONTROL_RECOVERY_RESUME_OFFSET;
+        $assert(admin.result.status == my_common_cell::RegisterBus::ACCESS_ERROR, "DIAGNOSTICS_CANNOT_READ_WRITE_ONLY");
+        admin.request.write = 1;
+        $assert(!actions[0].resume_request, "DISABLED_RESUME_HAS_NO_EFFECT");
+        admin_work_write_enable = 1;
+        $assert(actions[0].resume_request, "ENABLED_RESUME_ACTION");
+        $finish();
+    }
+}

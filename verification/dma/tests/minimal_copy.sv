@@ -8,15 +8,34 @@ module MinimalCopyTest;
     localparam int SOURCE_ADDRESS='h200, DEST_ADDRESS='h300, FENCE_ADDRESS='h380;
     localparam int RING_CONTEXT=7, SOURCE_CONTEXT=11, DEST_CONTEXT=13;
     logic reg_clk = 0, core_clk = 0, bus_clk = 0;
+`ifdef PDMA_SPLIT_CFG
+    bit work_clock_running;
+    always #5 if (work_clock_running) reg_clk = ~reg_clk;
+`else
     always #5 reg_clk = ~reg_clk;
+`endif
     always #7 core_clk = ~core_clk;
     always #4 bus_clk = ~bus_clk;
     logic reg_rst_n = 0, core_rst_n = 0, bus_rst_n = 0;
+`ifdef PDMA_SPLIT_CFG
+    logic admin_clk = 0, admin_rst_n = 0;
+    always #3 admin_clk = ~admin_clk;
+    pdma_control_if control(reg_clk, core_clk, bus_clk, admin_clk);
+    assign control.admin_rst_n = admin_rst_n;
+`else
     pdma_control_if control(reg_clk, core_clk, bus_clk);
+`endif
     assign control.reg_rst_n = reg_rst_n;
     assign control.core_rst_n = core_rst_n;
     assign control.bus_rst_n = bus_rst_n;
     `include "dut_binding.svh"
+    MinimalRegisterMaster work(reg_clk,cfg);
+`ifdef PDMA_SPLIT_CFG
+    MinimalRegisterMaster admin(admin_clk,admin_cfg);
+    `define PDMA_SMOKE_ADMIN admin
+`else
+    `define PDMA_SMOKE_ADMIN work
+`endif
     logic [63:0] words[0:127];
     logic reading = 0, aw_seen = 0, w_seen = 0, b_pending = 0;
     logic hold_aw = 0, hold_b = 0;
@@ -92,34 +111,6 @@ module MinimalCopyTest;
             completed_writes <= completed_writes + 1;
         end
     end
-    task automatic write_reg(input logic[31:0] address, data);
-        @(negedge reg_clk);
-        cfg.awaddr = address; cfg.wdata = data;
-        cfg.awvalid = 1; cfg.wvalid = 1;
-        fork
-            begin
-                do @(posedge reg_clk); while (!cfg.awready);
-                @(negedge reg_clk); cfg.awvalid = 0;
-            end
-            begin
-                do @(posedge reg_clk); while (!cfg.wready);
-                @(negedge reg_clk); cfg.wvalid = 0;
-            end
-        join
-        cfg.bready = 1;
-        do @(posedge reg_clk); while (!cfg.bvalid);
-        if (cfg.bresp != 0) $fatal(1, "MMIO write rejected at %h", address);
-        @(negedge reg_clk); cfg.bready = 0;
-    endtask
-    task automatic read_reg(input logic[31:0] address, output logic[31:0] data);
-        @(negedge reg_clk); cfg.araddr = address; cfg.arvalid = 1;
-        do @(posedge reg_clk); while (!cfg.arready);
-        @(negedge reg_clk); cfg.arvalid = 0; cfg.rready = 1;
-        do @(posedge reg_clk); while (!cfg.rvalid);
-        if (cfg.rresp != 0) $fatal(1, "MMIO read rejected");
-        data = cfg.rdata;
-        @(negedge reg_clk); cfg.rready = 0;
-    endtask
     localparam int CHANNEL = pdma_rtl_DmaRegistersLayout::channels_offset(`PDMA_CHANNEL_COUNT);
     localparam int RESET = pdma_rtl_DmaRegistersLayout::admin_offset(`PDMA_CHANNEL_COUNT)
         + pdma_rtl_DmaAdminLayout::channels_offset(`PDMA_CHANNEL_COUNT);
@@ -160,20 +151,24 @@ module MinimalCopyTest;
             if(words[DEST_ADDRESS/WORD_BYTES+i]!==words[SOURCE_ADDRESS/WORD_BYTES+i])
                 $fatal(1,"Fence preceded correct Copy data");
     endtask
+    task automatic write_channel(input logic[31:0] address, data);
+`ifdef PDMA_SPLIT_CFG
+        if(control.admin_work_write_enable) admin.write_reg(address,data);
+        else
+`endif
+        work.write_reg(address,data);
+    endtask
     task automatic configure;
-        write_reg(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_CAPACITY_OFFSET, RING_CAPACITY);
-        write_reg(CHANNEL + pdma_rtl_ChannelBlockLayout::CONTROL_CONFIG_RING_CONTEXT_OFFSET, RING_CONTEXT);
-        write_reg(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_PRODUCER_OFFSET, 2);
-        write_reg(CHANNEL + pdma_rtl_ChannelBlockLayout::CONTROL_CONFIG_ENABLE_OFFSET, 1);
+        write_channel(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_CAPACITY_OFFSET, RING_CAPACITY);
+        write_channel(CHANNEL + pdma_rtl_ChannelBlockLayout::CONTROL_CONFIG_RING_CONTEXT_OFFSET, RING_CONTEXT);
+        write_channel(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_PRODUCER_OFFSET, 2);
+        write_channel(CHANNEL + pdma_rtl_ChannelBlockLayout::CONTROL_CONFIG_ENABLE_OFFSET, 1);
     endtask
     logic [31:0] value;
     int before_reset, after_reset;
     initial begin
         if (`PDMA_REGISTER_BITS != 32 || `PDMA_MEMORY_BITS != 64)
             $fatal(1, "The minimal responder requires 32-bit registers and 64-bit memory");
-        cfg.awvalid=0; cfg.wvalid=0; cfg.bready=0; cfg.arvalid=0; cfg.rready=0;
-        cfg.awaddr=0; cfg.awprot='0; cfg.awid=0; cfg.wdata=0; cfg.wstrb='1;
-        cfg.araddr=0; cfg.arprot='0; cfg.arid=0;
         for (int i=0; i<128; i++) words[i] = 64'hdeadbeefdeadbeef;
         install(0,copy_record('h100)); install(1,fence_record('h101,1));
         install(2,copy_record('h200)); install(3,fence_record('h201,2));
@@ -181,11 +176,18 @@ module MinimalCopyTest;
         for (int i=0; i<COPY_BYTES/WORD_BYTES; i++) words[SOURCE_ADDRESS/WORD_BYTES+i]=64'h1020304050607000+i;
         #100;
         fork
+`ifndef PDMA_SPLIT_CFG
             begin @(negedge reg_clk); reg_rst_n=1; end
+`else
+            begin @(negedge admin_clk); admin_rst_n=1; end
+`endif
             begin @(negedge core_clk); core_rst_n=1; end
             begin @(negedge bus_clk); bus_rst_n=1; end
         join
-        repeat (20) @(posedge reg_clk);
+`ifdef PDMA_SPLIT_CFG
+        @(negedge core_clk); control.admin_work_write_enable=1;
+`endif
+        repeat (20) @(posedge core_clk);
         configure();
         await_fence(1);
         // Injection setup waits for the responder to finish the prior Fence's B.
@@ -193,18 +195,18 @@ module MinimalCopyTest;
         wait(!b_pending && !aw_seen && !w_seen);
         hold_aw=1; hold_b=1;
         words[FENCE_ADDRESS/WORD_BYTES]=0;
-        write_reg(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_PRODUCER_OFFSET, 4);
+        write_channel(CHANNEL + pdma_rtl_ChannelBlockLayout::COMMAND_PRODUCER_OFFSET, 4);
         wait (memory.awvalid && w_seen);
         before_reset=completed_writes;
-        write_reg(RESET, 1);
-        read_reg(RESET, value);
+        `PDMA_SMOKE_ADMIN.write_reg(RESET, 1);
+        `PDMA_SMOKE_ADMIN.read_reg(RESET, value);
         if (value != 1 || !memory.awvalid) $fatal(1, "Reset retracted AW");
         @(negedge bus_clk); hold_aw=0;
         wait (b_pending);
-        read_reg(RESET, value);
+        `PDMA_SMOKE_ADMIN.read_reg(RESET, value);
         if (value != 1) $fatal(1, "Reset completed before B");
         @(negedge bus_clk); hold_b=0;
-        do read_reg(RESET, value); while (value != 0);
+        do `PDMA_SMOKE_ADMIN.read_reg(RESET, value); while (value != 0);
         after_reset=completed_writes;
         // A full-width transaction carries at least one word. Do not assume
         // that the implementation always chooses the maximum burst length.
@@ -218,10 +220,55 @@ module MinimalCopyTest;
         quiet=0;
         for(int i=0;i<COPY_BYTES/WORD_BYTES;i++) words[SOURCE_ADDRESS/WORD_BYTES+i]=64'h9080706050403000+i;
         install(0,copy_record('h300)); install(1,fence_record('h301,3));
+`ifdef PDMA_SPLIT_CFG
+        // All Admin responses drained. Disable privileged writes and start the Host clock.
+        @(negedge core_clk); control.admin_work_write_enable=0;
+        work_clock_running=1;
+        repeat(3) @(negedge reg_clk);
+        reg_rst_n=1;
+`endif
         configure(); await_fence(3);
         if (control.fatal || |control.irq || control.awatop != 0) $fatal(1, "Unexpected fatal/IRQ/atomic");
         $display("PDMA_MINIMAL_SV_PASS");
         $finish;
     end
     initial begin #200000; $fatal(1, "Global test timeout"); end
+endmodule
+`undef PDMA_SMOKE_ADMIN
+
+// One physical AXI-Lite master. The direct configuration uses it for both roles.
+module MinimalRegisterMaster(input logic reg_clk, interface cfg);
+    initial begin
+        cfg.awvalid=0; cfg.wvalid=0; cfg.bready=0; cfg.arvalid=0; cfg.rready=0;
+        cfg.awaddr=0; cfg.awprot='0; cfg.awid=0; cfg.wdata=0; cfg.wstrb='1;
+        cfg.araddr=0; cfg.arprot='0; cfg.arid=0;
+    end
+    task automatic write_reg(input logic[31:0] address, data);
+        @(negedge reg_clk);
+        cfg.awaddr = address; cfg.wdata = data;
+        cfg.awvalid = 1; cfg.wvalid = 1;
+        fork
+            begin
+                do @(posedge reg_clk); while (!cfg.awready);
+                @(negedge reg_clk); cfg.awvalid = 0;
+            end
+            begin
+                do @(posedge reg_clk); while (!cfg.wready);
+                @(negedge reg_clk); cfg.wvalid = 0;
+            end
+        join
+        cfg.bready = 1;
+        do @(posedge reg_clk); while (!cfg.bvalid);
+        if (cfg.bresp != 0) $fatal(1, "MMIO write rejected at %h", address);
+        @(negedge reg_clk); cfg.bready = 0;
+    endtask
+    task automatic read_reg(input logic[31:0] address, output logic[31:0] data);
+        @(negedge reg_clk); cfg.araddr = address; cfg.arvalid = 1;
+        do @(posedge reg_clk); while (!cfg.arready);
+        @(negedge reg_clk); cfg.arvalid = 0; cfg.rready = 1;
+        do @(posedge reg_clk); while (!cfg.rvalid);
+        if (cfg.rresp != 0) $fatal(1, "MMIO read rejected");
+        data = cfg.rdata;
+        @(negedge reg_clk); cfg.rready = 0;
+    endtask
 endmodule

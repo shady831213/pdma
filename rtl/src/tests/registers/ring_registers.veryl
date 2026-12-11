@@ -32,6 +32,7 @@ module RingRegistersTest {
         advance_ready : consume_ready   ,
         state         : command         ,
         result        : command_result  ,
+        observation: _,
         geometry_valid: command_geometry,
     );
     inst evt: RingRegisters #(
@@ -49,6 +50,7 @@ module RingRegistersTest {
         advance_ready : publish_ready ,
         state         : events        ,
         result        : event_result  ,
+        observation: _,
         geometry_valid: event_geometry,
     );
     initial {

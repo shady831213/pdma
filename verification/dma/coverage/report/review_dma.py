@@ -22,14 +22,29 @@ NATIVE_TOP = {
     2: '2ba771205065e93078057922aba010638e871bc2cbca761889c7663ccc3317c0',
     8: 'f62ce66aa2461a6b046eb2fc165c621afc948340a2f360bab4ed6b4419bd6423',
 }
+# Register owners with gated Admin writes have different decode and toggle points.
+ADMIN_WORK = {
+    2: {'56acacad529b12027bc483786872e62229549a519708e0e690c71e2b2a6c3f09',
+        'aafa212a75f9df06a590d982c79c9769270ac7f1dac02f9da2ce79557f787e23'},
+    8: {'97071f928cea651303efea81908a07edf2c6931a240a6082ea642d474a17aacd',
+        '1e23accfcc8a172077f43db60b141cc5b30dd65057489c0d5f9576734096b7e6'},
+}
+ATOMIC_DISABLED = {
+    'bf3a5a7e2d2c76475d8b439b85d2efccbfd65796295a432fe7dff18af98c74f3': 'direct-basic-2',
+    'b5e174d20f18e220b7f95707887e07cc6e15d787bc52e54de03a13f5f1dbf52a': 'split-wide-3',
+}
 HARDWARE = {
     2: {
         NATIVE_TOP[2],
+        '629ed45d876ee62290554aba295aad35b3ab78326dc0c45ab1043993c94c86aa',
+        '8b9d876abf2fd7069cee3d16e3e4e0ece1a8782d9056ad0e4da3da2283225ff2',
         '6e6fe48dbe89c3ac66709b58f08aaf9e13568ae4f05483bfe9218cdc5ce518fb',
         'f96ea122fb931a707db7b00e324f9bd89369a7d441cdef07d1e2f08ee4bc0bcf',
     },
     8: {
         NATIVE_TOP[8],
+        'e8c5721ca76b7664b1cda58681dd7398195d5db4e6bd57ea5ec17f1ccdbdaece',
+        '8aba6e1181da786f504eadb0088adffe0bf9f334b3c28693f46d5e472702df88',
         '964d894f23fbeeb4ab489ac8b02e620b1135e08aeb8e7caa7083f326a552cb01',
         'b2de56276f3655506ceb09109a927ecd0e44d482216526494bc414caf18b270d',
     },
@@ -43,7 +58,8 @@ def bound_inputs(report, snapshot, *, verify_logs=False):
     if (snapshot / 'simulation-only.json').exists():
         raise ValueError('Simulation-only snapshot cannot qualify production coverage')
     hardware = identity(snapshot)
-    if hardware not in HARDWARE.get(channels, ()):
+    if (hardware not in HARDWARE.get(channels, ()) and hardware not in ADMIN_WORK.get(channels, ())
+            and hardware not in ATOMIC_DISABLED):
         raise ValueError('RTL snapshot requires a new coverage review')
     records = build_digests(build)
     binding = build / 'hardware.txt'
@@ -68,7 +84,32 @@ class Bin:
         return cls(point['metric'], point['owner'], point['site'], point['outcome'], detail)
 
 
-def dispositions(channels, rows, *, native_top=False):
+# (RTL ingress, verification binding, physical AXI interface) on qualified builds.
+REGISTER_PORTS = {
+    1: [('config_port', 'direct_pins', 'cfg')],
+    2: [('work_port', 'work_pins', 'cfg'), ('admin_port', 'admin_pins', 'admin_cfg')],
+}
+
+
+def relocated_owners(owner, metric, count):
+    """Exact paths of unchanged blocks in the split-owner integration."""
+    core = 'integration.dma.'
+    if owner == 'cfg':
+        return tuple(axi for _, _, axi in REGISTER_PORTS[count])
+    if owner == 'memory' or (owner == core[:-1] and metric == 'port'):
+        return (owner,)
+    if owner.startswith(tuple(core + block for block in ('datapath', 'endpoint', 'transport'))):
+        return (core + 'hardware.' + owner[len(core):],)
+    for old, new in [('frontend', 'frontend'), ('control.csr.crossing', 'crossing')]:
+        if owner == core + old or owner.startswith(core + old + '.'):
+            suffix = owner[len(core + old):]
+            return tuple(f'{core}{port}.{new}{suffix}' for port, _, _ in REGISTER_PORTS[count])
+    # The register owners and their source coordinates changed. Their bins
+    # have separate, explicit dispositions in register-port-points.tsv.
+    return ()
+
+
+def dispositions(channels, rows, *, native_top=False, register_ports=None, admin_work=False, profile=None):
     reasons = json.loads((REVIEWS / 'reasons.json').read_text())
     root = Path(__file__).resolve().parents[4]
     anchors = {}
@@ -87,29 +128,45 @@ def dispositions(channels, rows, *, native_top=False):
                 if anchor not in anchors[source]:
                     raise ValueError(f'Missing waiver evidence section for {name}: {reference}')
     rules = {}
-    with (REVIEWS / 'points.tsv').open() as stream:
-        table = csv.reader(stream, delimiter='\t')
-        if next(table) != 'profiles reason metric owner site outcome detail'.split():
-            raise ValueError('Unexpected coverage review columns')
-        for profiles, reason, metric, owner, site, outcome, detail in table:
-            if str(channels) not in profiles.split(','):
-                continue
-            # A changed SV location or expression has one exact spelling per layout.
-            # Choose using the reviewed snapshot, never by trying both against a hole.
-            coordinate = -1 if native_top else 0
-            site = site.split(' => ')[coordinate]
-            detail = detail.split(' => ')[coordinate]
-            if reason not in reasons:
-                raise ValueError(f'Unknown coverage rationale {reason}')
-            ports = ('0->1', '1->0') if metric == 'port' and outcome == 'both' else (outcome,)
-            count = channels if '{channel}' in owner else rows if '{row}' in site else 1
-            for index in range(count):
-                path = WRAPPER + '.' + owner.replace('{channel}', str(index))
-                for direction in ports:
-                    key = Bin(metric, path, site.replace('{row}', str(index)), direction, '' if detail == '-' else detail)
-                    if key in rules:
-                        raise ValueError(f'Duplicate review of {key}')
-                    rules[key] = reason
+    topology = {None: 'legacy', 1: 'direct', 2: 'split'}[register_ports]
+    selectors = {profile} if profile else {str(channels), f'{topology}-{channels}'}
+    profile = profile or f'{topology}-{channels}'
+    tables = [('points.tsv', selectors)]
+    if register_ports is not None:
+        tables.append(('admin-work-points.tsv' if admin_work else 'register-port-points.tsv', {profile}))
+    if profile in ATOMIC_DISABLED.values():
+        tables.append(('atomic-disabled-points.tsv', {profile}))
+    for filename, profiles in tables:
+        with (REVIEWS / filename).open() as stream:
+            table = csv.DictReader(stream, delimiter='\t')
+            if table.fieldnames != 'profiles reason metric owner site outcome detail'.split():
+                raise ValueError('Unexpected coverage review columns')
+            for entry in table:
+                if profiles.isdisjoint(entry['profiles'].split(',')):
+                    continue
+                reason, metric, owner = entry['reason'], entry['metric'], entry['owner']
+                if reason not in reasons:
+                    raise ValueError(f'Unknown coverage rationale {reason}')
+                if register_ports is not None and filename == 'points.tsv':
+                    owners = relocated_owners(owner, metric, register_ports)
+                elif '{ingress}' in owner:
+                    owners = [owner.replace('{ingress}', port) for port, _, _ in REGISTER_PORTS[register_ports]]
+                else:
+                    owners = [owner]
+                coordinate = -1 if native_top or register_ports is not None else 0
+                site = entry['site'].split(' => ')[coordinate]
+                detail = entry['detail'].split(' => ')[coordinate]
+                directions = ('0->1', '1->0') if metric == 'port' and entry['outcome'] == 'both' else (entry['outcome'],)
+                for owner in owners:
+                    count = channels if '{channel}' in owner + detail else rows if '{row}' in site else 1
+                    for index in range(count):
+                        path = WRAPPER + '.' + owner.replace('{channel}', str(index))
+                        for direction in directions:
+                            key = Bin(metric, path, site.replace('{row}', str(index)), direction,
+                                      '' if detail == '-' else detail.replace('{channel}', str(index)))
+                            if key in rules:
+                                raise ValueError(f'Duplicate review of {key}')
+                            rules[key] = reason
     return rules, reasons
 
 
@@ -130,18 +187,25 @@ def assertion_results(directory):
     return result
 
 
-def assertion_coverage(assertions, channels):
+def assertion_coverage(assertions, channels, register_ports=None):
     # Each implication below observes the same handshake as its hold checker.
     # A real success witnesses VALID with READY; a failure would expose a stall.
-    custody = DUT + '.control.csr.crossing.'
-    witnesses = {
-        WRAPPER + '.register_request': 'nominal_register_credit',
-        WRAPPER + '.register_response': 'reserved_register_response',
-        custody + 'request_custody.unnamed$$_7': 'available_register_bank',
-        custody + 'response_custody.unnamed$$_7': 'reserved_register_response',
-        DUT + '.transport.response_crossing.custody.unnamed$$_8': 'owned_core_receipt',
-    }
-    expected = 33 + 12 * channels
+    if register_ports is None:  # Snapshots before the register ports were separated.
+        ports = [('', 'control.csr')]
+        transport = DUT + '.transport'
+    else:
+        ports = [(pins + '.', ingress) for ingress, pins, _ in REGISTER_PORTS[register_ports]]
+        transport = DUT + '.hardware.transport'
+    witnesses = {transport + '.response_crossing.custody.unnamed$$_8': 'owned_core_receipt'}
+    for pins, ingress in ports:
+        custody = f'{DUT}.{ingress}.crossing.'
+        witnesses.update({
+            WRAPPER + '.' + pins + 'register_request': pins + 'nominal_register_credit',
+            WRAPPER + '.' + pins + 'register_response': pins + 'reserved_register_response',
+            custody + 'request_custody.unnamed$$_7': pins + 'available_register_bank',
+            custody + 'response_custody.unnamed$$_7': pins + 'reserved_register_response',
+        })
+    expected = 33 + 12 * channels + 15 * (len(ports) - 1)
     if len(assertions) != expected or any(attempts == 0 for attempts, _, _, _ in assertions.values()):
         raise ValueError('Missing assertion instances or clock samples')
     unhit = {path for path, (_, hits, _, _) in assertions.items() if hits == 0}
@@ -204,8 +268,13 @@ def review(report, snapshot, *, qualification=None):
     report_sources.verify(report / 'dma', fingerprint, [*report_sources.DMA_PAGES, report_sources.ASSERTIONS, report_sources.FSM])
     tests = {name for name, _ in runs}
     data = inventory(report / 'dma', snapshot)
-    rows = json.loads((snapshot / 'configuration.json').read_text())['rows']
-    rules, reasons = dispositions(channels, rows, native_top=digest == NATIVE_TOP[channels])
+    configuration = json.loads((snapshot / 'configuration.json').read_text())
+    rows = configuration['rows']
+    profile = ATOMIC_DISABLED.get(digest)
+    rules, reasons = dispositions(channels, rows, native_top=digest == NATIVE_TOP.get(channels),
+                                  register_ports=configuration.get('register_ports'),
+                                  admin_work=profile is not None or digest in ADMIN_WORK.get(channels, ()),
+                                  profile=profile)
     assertions = assertion_results(report / 'dma')
     counts = data['counts']
     seen = set()
@@ -218,6 +287,10 @@ def review(report, snapshot, *, qualification=None):
         for name in proof.get('witnesses', []):
             index = re.search(r'\[(\d+)\]', point['owner'])
             path = WRAPPER + '.' + name.replace('{channel}', index[1] if index else '')
+            for port, pins, axi in REGISTER_PORTS.get(configuration.get('register_ports'), []):
+                if f'.{port}.' in key.owner or key.owner == WRAPPER + '.' + axi:
+                    path = WRAPPER + '.' + pins + '.' + name
+                    break
             if path not in assertions or assertions[path][1] == 0:
                 raise ValueError(f'Missing assertion witness {path}')
         if key in seen:
@@ -231,8 +304,10 @@ def review(report, snapshot, *, qualification=None):
     for count in counts.values():
         count['open'] = count['measured'] - count['hit'] - count.get('waived', 0)
     required = set((Path(__file__).resolve().parents[2] / 'plans/dut.list').read_text().splitlines())
+    if 'register_ports' not in configuration:
+        required.discard('pdma_register_roles_test')
     data.update(snapshot=digest, merged_database=fingerprint, reasons=reasons, missing_tests=sorted(required - tests),
-                assertions=assertion_coverage(assertions, channels),
+                assertions=assertion_coverage(assertions, channels, configuration.get('register_ports')),
                 functional=functional_coverage(report / 'dma', channels))
     if qualification is not None:
         plan, controls, proof_directory = qualification

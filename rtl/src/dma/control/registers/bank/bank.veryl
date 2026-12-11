@@ -1,13 +1,14 @@
-// Routes operations to their owners and holds the response; no shadow copy of channel state.
-pub module DmaRegisterBank #(
+// Disjoint core-clock register owners. Work and administration can commit together.
+module DmaRegisterOwners #(
+    param DUAL_PORT: bbool = false,
     param CHANNEL_COUNT: u32   = 1    ,
     param BASE_ADDR    : u32   = 0    ,
-    param ATOMIC32     : bbool = false,
-    param ATOMIC64     : bbool = false,
 ) (
     clk                  : input   clock                                                       ,
     rst_n                : input   reset_async_low                                             ,
-    port                 : modport my_common_cell::RegisterPort::slave                               ,
+    admin_work_write_enable: input logic = 0,
+    work: modport DmaRegisterOperation::owner,
+    administration: modport DmaRegisterOperation::owner,
     global_reset_busy    : input   logic                                                       ,
     global_fatal         : input   logic                                                       ,
     global_clear         : input   logic                                                       ,
@@ -32,37 +33,41 @@ pub module DmaRegisterBank #(
         + DmaRegistersLayout::channels_offset(CHANNEL_COUNT as u64) as u32;
     const ADMIN_BASE     : u32                                             = BASE_ADDR
         + DmaRegistersLayout::admin_offset(CHANNEL_COUNT as u64) as u32;
-    const CONTROL_BASE   : u32                                             = ADMIN_BASE
-        + DmaAdminLayout::control_offset(CHANNEL_COUNT as u64) as u32;
-    const DISCOVERY_BASE : u32                                             = BASE_ADDR
-        + DmaRegistersLayout::discovery_offset(CHANNEL_COUNT as u64) as u32;
-    const CAPABILITIES   : u64                                             = ((if ATOMIC32 ? 64'd1 : 64'd0)
-            << DmaDiscoveryLayout::CAPABILITIES_ATOMIC32_LSB)
-        | ((if ATOMIC64 ? 64'd1 : 64'd0) << DmaDiscoveryLayout::CAPABILITIES_ATOMIC64_LSB);
-    let   fatal_value    : u64                                             = (if global_fatal ?
-            DmaControlLayout::FATAL_CODE_INTERNAL
-        :
-            DmaControlLayout::FATAL_CODE_NONE
-        ) << DmaControlLayout::FATAL_CODE_LSB;
-    let   commit         : logic                                           = port.request_valid && port.request_ready;
-    var   channel_results: RegisterAccess::Result          [CHANNEL_COUNT];
-    var   selected       : RegisterAccess::Result                         ;
-    var   global_result  : RegisterAccess::Result                         ;
-    var   candidate      : RegisterAccess::Result                         ;
-    var   accepting      : logic                                          ;
-    var   response_valid : logic                                          ;
-    var   response       : my_common_cell::RegisterBus::Response                ;
+    var reset_requests: logic<CHANNEL_COUNT>;
+    var channel_results: RegisterAccess::Result [CHANNEL_COUNT];
 
+    var admin_selected: logic<CHANNEL_COUNT>;
+    var observations: RegisterAccess::Result [CHANNEL_COUNT];
+    var admin_result: RegisterAccess::Result;
+    inst admin: DmaAdminRegisters #(
+        BASE: ADMIN_BASE, CHANNEL_COUNT,
+    ) (
+        clk, rst_n, request: administration.request, commit: administration.commit,
+        global_reset_busy, global_fatal, global_clear, statuses,
+        global_reset_request, global_irq_enable, channel_reset_request: reset_requests,
+        result: admin_result,
+    );
     for i in 0..CHANNEL_COUNT :channels {
+        const STRIDE: u64 = DmaRegistersLayout::channels_stride(CHANNEL_COUNT as u64);
+        const BASE: u32 = CHANNEL_BASE + i * STRIDE as u32;
+        // Each channel owns one software write port. Only an accepted Work write
+        // to this channel reserves it. A stalled or unrelated Work request cannot.
+        let work_write: logic = work.commit && work.request.write
+            && work.request.address >= BASE && (work.request.address as u64) <: ((BASE as u64) + STRIDE);
+        assign admin_selected[i] = DUAL_PORT && admin_work_write_enable && administration.request.write && !work_write;
+        let owner_request: my_common_cell::RegisterBus::Request = if admin_selected[i] ? administration.request : work.request;
+        let owner_commit: logic = if admin_selected[i] ? administration.commit : work.commit;
+        let observe: my_common_cell::RegisterBus::Request = if admin_selected[i] ? work.request : administration.request;
+        assign actions[i].reset_request = reset_requests[i];
         inst owner: ChannelRegisters #(
-            BASE      : CHANNEL_BASE + i * DmaRegistersLayout::channels_stride(CHANNEL_COUNT as u64) as u32,
-            ADMIN_BASE: ADMIN_BASE + DmaAdminLayout::channels_offset(CHANNEL_COUNT as u64) as u32 + i
-                * DmaAdminLayout::channels_stride(CHANNEL_COUNT as u64) as u32,
+            BASE,
         ) (
             clk                                                     ,
             rst_n                                                   ,
-            request              : port.request                     ,
-            commit                                                  ,
+            request              : owner_request                     ,
+            commit               : owner_commit,
+            observe, observation: observations[i],
+            reset_start          : global_reset_request || reset_requests[i],
             clear                : global_clear || clear_channels[i],
             global_blocked       : global_fatal || global_reset_busy,
             maintenance          : maintenance[i]                   ,
@@ -76,112 +81,30 @@ pub module DmaRegisterBank #(
             command              : commands[i]                      ,
             events               : events[i]                        ,
             configuration        : configurations[i]                ,
-            actions              : actions[i]                       ,
+            resume_request       : actions[i].resume_request                       ,
             irq                  : channel_irq[i],
             result               : channel_results[i]               ,
         );
     }
 
-    // Admit MMIO after the first core edge out of cold reset. Committed
-    // reset actions can inhibit a descriptor fetch in this same cycle.
-    assign port.request_ready  = accepting && (!response_valid || port.response_ready);
-    assign port.response_valid = response_valid;
-    assign port.response       = response;
-
     always_comb {
-        global_result = RegisterAccess::leaf(
-            port.request,
-            DISCOVERY_BASE + DmaDiscoveryLayout::CHANNEL_NUM_OFFSET,
-            DmaDiscoveryLayout::CHANNEL_NUM_BYTES,
-            CHANNEL_COUNT as u64,
-            DmaDiscoveryLayout::CHANNEL_NUM_READ,
-            DmaDiscoveryLayout::CHANNEL_NUM_WRITE,
-            DmaDiscoveryLayout::CHANNEL_NUM_WRITABLE,
-        );
-        candidate     = RegisterAccess::leaf(
-            port.request,
-            DISCOVERY_BASE + DmaDiscoveryLayout::CAPABILITIES_OFFSET,
-            DmaDiscoveryLayout::CAPABILITIES_BYTES,
-            CAPABILITIES,
-            DmaDiscoveryLayout::CAPABILITIES_READ,
-            DmaDiscoveryLayout::CAPABILITIES_WRITE,
-            DmaDiscoveryLayout::CAPABILITIES_WRITABLE,
-        );
-        if candidate.matched {
-            global_result = candidate;
-        }
-        candidate = RegisterAccess::leaf(
-            port.request,
-            CONTROL_BASE + DmaControlLayout::IRQ_ENABLE_OFFSET,
-            DmaControlLayout::IRQ_ENABLE_BYTES,
-            global_irq_enable as u64,
-            DmaControlLayout::IRQ_ENABLE_READ,
-            DmaControlLayout::IRQ_ENABLE_WRITE,
-            DmaControlLayout::IRQ_ENABLE_WRITABLE,
-        );
-        if candidate.write && (global_reset_busy || global_clear) {
-            candidate.write  = 0;
-            candidate.status = my_common_cell::RegisterBus::ACCESS_ERROR;
-        }
-        if candidate.matched {
-            global_result = candidate;
-        }
-        candidate = RegisterAccess::leaf(
-            port.request,
-            CONTROL_BASE + DmaControlLayout::FATAL_OFFSET,
-            DmaControlLayout::FATAL_BYTES,
-            fatal_value,
-            DmaControlLayout::FATAL_READ,
-            DmaControlLayout::FATAL_WRITE,
-            DmaControlLayout::FATAL_WRITABLE,
-        );
-        if candidate.matched {
-            global_result = candidate;
-        }
-        candidate = RegisterAccess::leaf(
-            port.request,
-            CONTROL_BASE + DmaControlLayout::RESET_OFFSET,
-            DmaControlLayout::RESET_BYTES,
-            global_reset_busy as u64,
-            DmaControlLayout::RESET_READ,
-            DmaControlLayout::RESET_WRITE,
-            DmaControlLayout::RESET_WRITABLE,
-        );
-        if candidate.matched {
-            global_result = candidate;
-        }
-        global_reset_request = commit && candidate.write && candidate.value[0];
-        selected             = global_result;
+        work.result = '0;
+        work.result.status = my_common_cell::RegisterBus::UNMAPPED;
+        administration.result = admin_result;
         for i in 0..CHANNEL_COUNT {
-            if channel_results[i].matched {
-                selected = channel_results[i];
+            let from_work: RegisterAccess::Result = if admin_selected[i] ? observations[i] : channel_results[i];
+            let from_admin: RegisterAccess::Result = if admin_selected[i] ? channel_results[i] : observations[i];
+            if from_work.matched {
+                work.result = from_work;
             }
-        }
-        if port.request.address[1:0] != 0 {
-            selected.status = my_common_cell::RegisterBus::ACCESS_ERROR;
-            selected.data   = 0;
-        }
-    }
-    always_ff (clk, rst_n) {
-        if_reset {
-            accepting         = 0;
-            response_valid    = 0;
-            response          = '0;
-            global_irq_enable = 0;
-        } else {
-            accepting = 1;
-            if global_clear {
-                global_irq_enable = 0;
-            } else if commit && global_result.write && port.request.address == CONTROL_BASE
-                + DmaControlLayout::IRQ_ENABLE_OFFSET {
-                global_irq_enable = global_result.value[0];
-            }
-            if commit {
-                response_valid  = 1;
-                response.data   = selected.data;
-                response.status = selected.status;
-            } else if port.response_ready {
-                response_valid = 0;
+            if DUAL_PORT && from_admin.matched {
+                if administration.request.write && !admin_selected[i] {
+                    administration.result = '0;
+                    administration.result.matched = 1;
+                    administration.result.status = my_common_cell::RegisterBus::ACCESS_ERROR;
+                } else {
+                    administration.result = from_admin;
+                }
             }
         }
     }

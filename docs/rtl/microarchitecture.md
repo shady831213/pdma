@@ -12,7 +12,7 @@
 ## 1. 范围、层次和边界
 
 当前实现：1..8 个物理 channel、一套共享 linear/SG Copy、Fill、Write32/64、Wait32/64、Timestamp、Fence32/64 和 Trap 执行资源，
-三个异步时钟域。配置不可通过软件改变 channel 数。命令记录为 96B，错误事件
+直连配置有三个异步时钟域；双口配置有独立的 Work 和 Admin 寄存器时钟域，共四个。配置不可通过软件改变 channel 数。命令记录为 96B，错误事件
 为 24B。正常完成不写 event；软件通过后继 Fence 的内存标记确认完成。
 Fence 保证本 channel 的先前任务已退休再发标记；它不是跨 channel/global barrier，
 也不替平台实现 cache coherence。平台仍须满足其事务完成与内存可见性合同。
@@ -32,8 +32,8 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 
 | 关系 | 例子 | 对硬件的含义 |
 | --- | --- | --- |
-| 实例包含 | `control.csr.owners.channels[i].owner.command_ring` | 真正的 module instance 层次 |
-| 类型/接口依赖 | AxiLiteRegisterFrontend 和 DmaRegisterBank 使用 RegisterPort | 同一协议，两端各有自己的实例/状态，不是类型声明拥有使用者 |
+| 实例包含 | `hardware.control.registers.channels[i].owner.command_ring` | 真正的 module instance 层次 |
+| 类型/接口依赖 | AxiLiteRegisterFrontend 与 DuplexMailbox 之间使用 RegisterPort | 同一协议，两端各有自己的实例/状态，不是类型声明拥有使用者 |
 | 共享算法 | 多处调用 `my_common_cell::RoundRobin::select` | 每个调用者拥有自己的候选与授权状态，没有一个隐藏的全局仲裁 module |
 
 上一次目录图只展示了部分包含关系，不能替代这里的协议、状态和共享资源关系。
@@ -44,33 +44,36 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 ### 1.2 实际实例树与源码
 
 ```text
-DmaConfigured                               由静态 profile 生成，无状态
-└─ dma: DmaCore                               core.veryl
-   ├─ channels: DmaChannels                  control/interface.veryl，连线接口
-   ├─ frontend: my_common_cell::AxiLiteRegisterFrontend
-   ├─ control: DmaControl                    control/control.veryl
-   │  └─ csr: DmaRegisterInterface           control/registers/interface.veryl
-   │     ├─ crossing: DuplexMailbox
-   │     └─ owners: DmaRegisterBank
-   │        └─ channels[i].owner: ChannelRegisters
-   │           ├─ command_ring: RingRegisters
-   │           └─ event_ring: RingRegisters
-   ├─ datapath: DmaDatapath                   datapath.veryl
-   │  ├─ producers[c].active.fetch           ChannelFetch，私有描述符 FIFO
-   │  └─ execution: DmaExecutionEngine        execution/engine.veryl
-   │     ├─ maintenance: DmaContextMaintenance  context Drain/Abort
-   │     ├─ segments: CopySegments            execution/copy/segments.veryl
-   │     └─ copy: CopyWindow                 execution/copy/window.veryl
-   │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
-   ├─ transport: DmaMemoryCrossing
-   │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
-   │  ├─ request_crossing: AsyncQueue        执行请求
-   │  └─ response_crossing: AsyncQueue       完整 burst 回执
-   └─ endpoint: DmaAxiMaster                  memory/axi/endpoint.veryl
-      ├─ reader: DmaAxiRead                   AR/R、按 ID 组装数据
-      ├─ writer: DmaAxiWrite                  AW/W/B、按 ID 归还写回执
-      ├─ native_atomic.collect: AtomicWordReturn  启用原子操作时合并 R/B
-      └─ result: ReadyValidSlice
+DmaConfigured
+└─ dma: DmaCore 或 DmaManagedCore              core.veryl / managed_core.veryl
+   ├─ config_port（直连）或 work_port、admin_port（双口）
+   │  ├─ frontend: AxiLiteRegisterFrontend
+   │  ├─ crossing: DuplexMailbox
+   │  └─ target: DmaRegisterTarget           只读发现信息、独立响应槽
+   └─ hardware: DmaCoreHardware              hardware.veryl
+      ├─ channels: DmaChannels               control/interface.veryl，连线接口
+      ├─ control: DmaControl                 control/control.veryl
+      │  └─ registers: DmaRegisterOwners
+      │     ├─ admin: DmaAdminRegisters
+      │     └─ channels[i].owner: ChannelRegisters
+      │        ├─ command_ring: RingRegisters
+      │        └─ event_ring: RingRegisters
+      ├─ datapath: DmaDatapath                   datapath.veryl
+      │  ├─ producers[c].active.fetch           ChannelFetch，私有描述符 FIFO
+      │  └─ execution: DmaExecutionEngine        execution/engine.veryl
+      │     ├─ maintenance: DmaContextMaintenance  context Drain/Abort
+      │     ├─ segments: CopySegments            execution/copy/segments.veryl
+      │     └─ copy: CopyWindow                 execution/copy/window.veryl
+      │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
+      ├─ transport: DmaMemoryCrossing
+      │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
+      │  ├─ request_crossing: AsyncQueue        执行请求
+      │  └─ response_crossing: AsyncQueue       完整 burst 回执
+      └─ endpoint: DmaAxiMaster                  memory/axi/endpoint.veryl
+         ├─ reader: DmaAxiRead                   AR/R、按 ID 组装数据
+         ├─ writer: DmaAxiWrite                  AW/W/B、按 ID 归还写回执
+         ├─ native_atomic.collect: AtomicWordReturn  启用原子操作时合并 R/B
+         └─ result: ReadyValidSlice
 ```
 
 主要实现入口：[顶层][top]、[寄存器桥接](../../rtl/src/dma/control/registers/interface.veryl)、
@@ -89,7 +92,7 @@ interface 则有真实连线实例，例如 `source_port/target_port`、`request
 
 ### 1.3 顶层框图
 
-下图以默认 8 槽、8 深度 profile 表示容量；它们均为静态配置输入。
+下图采用直连配置，静态配置为 8 槽、深度 8。双口配置为 Work 和 Admin 分别例化前端与 mailbox，两个端口在 core 域访问同一份 channel 状态。Admin 可独立观察可读寄存器。打开固件写使能后，两个端口可同拍写不同 channel；若同拍争用同一 channel 的写口，Work 优先，Admin 返回 SLVERR。
 
 ```mermaid
 flowchart LR
@@ -97,9 +100,9 @@ flowchart LR
     subgraph REG["reg_clk：寄存器域"]
         FE["frontend：AW/W 配对、AR、方向 credit"]
     end
-    FE --> MB["csr.crossing：请求/响应 mailbox"]
+    FE --> MB["config_port.crossing：请求/响应 mailbox"]
     subgraph CORE["core_clk：核心域"]
-        BANK["csr.owners：全局与 channel/ring 寄存器"]
+        BANK["control.registers：全局与 channel/ring 寄存器"]
         CTX["execution.contexts：每 channel 一个命令上下文"]
         FETCH["各 channel：描述符预取和私有 FIFO"]
         FETCH -->|"就绪队头"| ENG["execution：仲裁、执行、退休"]

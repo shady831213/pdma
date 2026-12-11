@@ -2,7 +2,7 @@ virtual class pdma_admission_race_test extends pdma_base_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase); platform.delay_max=0; platform.memory_default_ready=1; platform.memory_outstanding=8;
-        clocks.select_mode("target"); clocks.jitter='{0,0,0}; clocks.period_ns[1]=16*clocks.period_ns[2];
+        clocks.select_mode("target"); clocks.jitter='{default:0}; clocks.period_ns[1]=16*clocks.period_ns[2];
     endfunction
     protected function pdma_read_witness command_tail(pdma_channel channel_);
         pdma_read_witness witness=new;

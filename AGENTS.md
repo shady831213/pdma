@@ -64,7 +64,11 @@ make their register redesign prerequisites for this phase.
 `docs/rtl/architecture.md` records confirmed inputs and unresolved design choices;
 it does not supersede the system specification under `model/modeling/docs`.
 The DMA register-access slice has native tests: a 32/64-bit AXI4-Lite frontend,
-reg/core CDC and object-owned registers. `DmaCore` implements configurable 1..8 physical channels with one shared
+reg/core CDC and object-owned registers. Standalone `DmaCore` exposes one direct
+AXI4-Lite port. `DmaManagedCore` exposes separate Work and Admin ports, each
+with its own register clock, mailbox to the core and response credit. Both tops
+reuse the same DMA hardware and register ABI. The channel grant and Function
+window remain outside the DMA core. `DmaCore` implements configurable 1..8 physical channels with one shared
 linear/scatter-gather Copy, Write, Fill, Wait, Timestamp, Fence32/64 and Trap engine, statically configurable register/memory data widths,
 reserved burst rows per channel, independent read/write outstanding capacities,
 core/bus asynchronous queues, a reg/core mailbox and reset drain. Software

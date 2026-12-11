@@ -14,7 +14,7 @@ from snapshot_sources import sources
 
 DUT = 'pdma_vip_top.dut.integration.dma'
 WRAPPER = 'pdma_vip_top.dut'
-AXI = {WRAPPER + '.cfg', WRAPPER + '.memory'}
+AXI = {WRAPPER + '.' + port for port in ('cfg', 'admin_cfg', 'memory')}
 
 
 @dataclass(frozen=True)
@@ -66,9 +66,16 @@ def logic(directory, snapshot):
             elif metric == 'Branch':
                 sites = [int(n) for n,t,h in re.findall(r'^(?:IF|CASE|TERNARY|DOWHILE|FOR|WHILE)\s+(\d+)\s+(\d+)\s+(\d+)\s+[\d.]+', body, re.M) if t != h]
                 tables = re.findall(r'(?:Branches|Cases):\s*\n(.*?)(?:\n\s*\n|\Z)', body, re.S)
+                occurrences = Counter()
                 for num, table in zip(sites, tables, strict=True):
                     for row in misses(table):
-                        yield Point('branch', owner, str(num-start), row, lines[num-1].strip(), f'{path.name}:{num}')
+                        # A generated loop can repeat the same branch table in
+                        # one native instance. Retain each reported outcome.
+                        occurrences[num, row] += 1
+                        site = str(num-start)
+                        if occurrences[num, row] > 1:
+                            site += f'#{occurrences[num, row]}'
+                        yield Point('branch', owner, site, row, lines[num-1].strip(), f'{path.name}:{num}')
             elif metric == 'Cond':
                 occurrences = Counter()
                 terms = iter(re.split(r'^ LINE\s+(\d+)\s*\n', body, flags=re.M)[1:])

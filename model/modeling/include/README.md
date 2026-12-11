@@ -24,8 +24,9 @@ holes. Read-only projections have zero writable masks. Descriptions are preserve
 | --- | --- | --- |
 | DMA discovery | Read-only, always available | Read-only |
 | DMA global control and channel admin | Hidden | Original leaf permissions |
-| DMA channel data | Original leaf permissions, dynamically gated | Original leaf permissions |
+| DMA channel data | Original leaf permissions, subject to Function/grant | Non-destructive reads; leaf writes require the Admin write enable |
 | Boot report | Read-only | Read/write |
+| Admin work write enable (firmware aperture +4) | Hidden | Read/write, cold reset zero |
 | Window control | Hidden | Read/write |
 | Window readiness | Read-only | Hidden (not mapped on management bus) |
 | Control bootstrap / enable | PF only, read/write | Read-only |

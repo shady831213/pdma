@@ -12,6 +12,10 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Admin write permission, concurrent Work access and diagnostic readback.
+    'c253a7e8cfafc51d6b8f0e4623538099b9d6a58c6dc2244cbfcefe624123ecb1',
+    # Direct and split AXI-Lite masters, independent role maps and per-port checks.
+    '2dbba1f7646237785a08ea17a78d2b762b98a60efbd1863ba2f04a0e175e4303',
     # Checked-in SV integration wiring for the native Veryl tops.
     '2d22f1744cee8390546bfcaba299106a5a43c6f8a8074d97b15d1fc4c4493cee',
     # Registry cell names in the DUT bindings and the CDC custody test.

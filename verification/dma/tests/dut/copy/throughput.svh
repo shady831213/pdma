@@ -11,7 +11,7 @@ virtual class pdma_throughput_test extends pdma_base_test;
         super.build_phase(phase);
         platform.delay_max=0; platform.memory_default_ready=1; platform.memory_outstanding=32;
         clocks.select_mode("target");
-        clocks.jitter='{0,0,0};
+        clocks.jitter='{default:0};
         performance=make_monitor();
     endfunction
     virtual function void connect_phase(uvm_phase phase);

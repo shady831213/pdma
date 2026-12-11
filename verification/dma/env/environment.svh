@@ -1,8 +1,10 @@
 class pdma_env extends uvm_env;
     `uvm_component_utils(pdma_env)
-    svt_axi_system_env host_bus, memory_bus;
-    svt_axi_system_configuration host_cfg;
-    pdma_register_adapter register_adapter;
+    svt_axi_system_env memory_bus;
+    pdma_register_port work_port;
+`ifdef PDMA_SPLIT_CFG
+    pdma_register_port admin_port;
+`endif
     pdma_configuration cfg;
     pdma_memory memory;
     pdma_memory_policy memory_policy;
@@ -23,13 +25,12 @@ class pdma_env extends uvm_env;
         if(!uvm_config_db#(pdma_configuration)::get(this,"","cfg",cfg))
             `uvm_fatal("ENV_CONFIG","Missing test-owned platform configuration")
         uvm_config_db#(pdma_configuration)::set(this,"memory_bus.slave[0].sequencer","behavior",cfg);
-        host_cfg=cfg.system_config(1);
-        uvm_config_db#(svt_axi_system_configuration)::set(this,"host_bus","cfg",host_cfg);
         uvm_config_db#(svt_axi_system_configuration)::set(this,"memory_bus","cfg",cfg.system_config(0));
-        host_bus=svt_axi_system_env::type_id::create("host_bus",this);
+        work_port=pdma_register_port::type_id::create("work_port",this); work_port.cfg=cfg;
+`ifdef PDMA_SPLIT_CFG
+        admin_port=pdma_register_port::type_id::create("admin_port",this); admin_port.cfg=cfg;
+`endif
         memory_bus=svt_axi_system_env::type_id::create("memory_bus",this);
-        register_adapter=pdma_register_adapter::type_id::create("register_adapter");
-        register_adapter.p_cfg=host_cfg.master_cfg[0];
         backing=new("memory","AMBA3",cfg.MEMORY_DATA_BITS,0,0,64'hffff_ffff_ffff_ffff);
         svt_config_object_db#(svt_mem)::set(this,"memory_bus.slave*","axi_slave_mem",backing);
         memory=new; memory.backing=backing;
@@ -46,9 +47,10 @@ class pdma_env extends uvm_env;
     endfunction
     virtual function void connect_phase(uvm_phase phase);
         uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::add(memory_bus.slave[0].monitor,memory_policy);
-        device.registers.default_map.set_sequencer(host_bus.master[0].sequencer,register_adapter);
-        device.registers.default_map.set_auto_predict(1);
-        device.registers.default_map.set_check_on_read(0);
+        work_port.bind_map(device.registers.default_map);
+`ifdef PDMA_SPLIT_CFG
+        admin_port.bind_map(device.registers.get_map_by_name("admin"));
+`endif
         device.observations.connect(coverage_.analysis_export);
     endfunction
 endclass

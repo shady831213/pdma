@@ -12,17 +12,24 @@ impl Channel {
         address: usize,
         out: &mut [u8],
     ) -> Result<(), RegisterAccessError<Error>> {
-        let result = register_dispatch!(
+        self.peek(address, out)?;
+        self.update_irq();
+        Ok(())
+    }
+
+    /// Side-effect-free register observations available to the managed Admin port.
+    pub(crate) fn peek(
+        &mut self,
+        address: usize,
+        out: &mut [u8],
+    ) -> Result<(), RegisterAccessError<Error>> {
+        register_dispatch!(
             self.command.read(address, out),
             self.event.read(address, out),
             self.registers
                 .read(address, out)
                 .map_err(RegisterAccessError::widen),
-        );
-        if result.is_ok() {
-            self.update_irq();
-        }
-        result
+        )
     }
 
     pub(crate) fn write(

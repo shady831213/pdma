@@ -1,8 +1,8 @@
 // Selected only by pdma_clock_selftest; ordinary DUT tests create no such observer.
 class pdma_checked_clocks extends pdma_clocks;
     `uvm_component_utils(pdma_checked_clocks)
-    int unsigned period_samples[3]='{default:0};
-    int unsigned reset_samples[3]='{default:0};
+    int unsigned period_samples[pdma_clocks_config::DOMAINS]='{default:0};
+    int unsigned reset_samples[pdma_clocks_config::DOMAINS]='{default:0};
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     task check_reset(int index);
         realtime last_rise=-1;
@@ -32,6 +32,9 @@ class pdma_checked_clocks extends pdma_clocks;
                         check_reset(0);
                         check_reset(1);
                         check_reset(2);
+`ifdef PDMA_SPLIT_CFG
+                        check_reset(3);
+`endif
                     join
                 end
                 begin #(watchdog_delay()*2.0); `uvm_fatal("TB_RESET_TIMEOUT","Reset selftest did not finish") end
@@ -62,7 +65,11 @@ class pdma_checked_clocks extends pdma_clocks;
         phase.raise_objection(this);
         fork begin
             fork
-                begin fork check_period(0); check_period(1); check_period(2); join end
+                begin fork check_period(0); check_period(1); check_period(2);
+`ifdef PDMA_SPLIT_CFG
+                    check_period(3);
+`endif
+                    join end
                 begin #(watchdog_delay()*2.0); `uvm_fatal("TB_CLOCK_TIMEOUT","Clock selftest did not finish") end
             join_any
             disable fork;

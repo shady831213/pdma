@@ -1487,7 +1487,7 @@
  * boot
  * Always accessible independently of DMA window permissions. Firmware can read/write; hardware denies all Host writes.
  */
-#define C_HBOOT_SIZE UINT64_C(4)
+#define C_HBOOT_SIZE UINT64_C(8)
 #define C_HBOOT_ACCESS_READ_ONLY UINT32_C(0)
 #define C_HBOOT_ACCESS_READ_WRITE UINT32_C(1)
 #define C_HBOOT_ACCESS_WRITE_ONLY UINT32_C(2)

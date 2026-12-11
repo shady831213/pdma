@@ -19,14 +19,14 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
     cold {reg_rst_n core_rst_n bus_rst_n}
 } memories {
     copy_buffer {
-        instance dma/datapath/execution/copy/buffers/u_ram provider my_generic_tech_cell_Ram1R1W
+        instance dma/hardware/datapath/execution/copy/buffers/u_ram provider my_generic_tech_cell_Ram1R1W
         kind Ram1R1W clock core_clk
     }
 } crossings {
-    dma/control/csr/crossing {provider my_common_cell cell DuplexMailbox source reg_clk destination core_clk max_delay 0.5}
-    dma/transport/fetch_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/transport/request_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/transport/response_crossing {provider my_common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
+    dma/config_port/crossing {provider my_common_cell cell DuplexMailbox source reg_clk destination core_clk max_delay 0.5}
+    dma/hardware/transport/fetch_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/hardware/transport/request_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/hardware/transport/response_crossing {provider my_common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
 } ports {
     reg_clk {
         input {
@@ -62,9 +62,9 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
 dict set result configuration $configuration
 dict set result memories copy_buffer depth [dict get $configuration rows]
 dict set result memories copy_buffer width [dict get $configuration row_bits]
-dict set result crossings dma/transport/fetch_crossing depth [dict get $configuration request_depth]
-dict set result crossings dma/transport/request_crossing depth [dict get $configuration request_depth]
-dict set result crossings dma/transport/response_crossing depth [dict get $configuration receipt_depth]
+dict set result crossings dma/hardware/transport/fetch_crossing depth [dict get $configuration request_depth]
+dict set result crossings dma/hardware/transport/request_crossing depth [dict get $configuration request_depth]
+dict set result crossings dma/hardware/transport/response_crossing depth [dict get $configuration receipt_depth]
 dict set result ports reg_clk input cfg.wdata [dict get $configuration register_bits]
 dict set result ports reg_clk input cfg.wstrb [dict get $configuration register_bytes]
 dict set result ports reg_clk output cfg.rdata [dict get $configuration register_bits]
@@ -78,4 +78,24 @@ dict set result ports bus_clk output memory.wdata [dict get $configuration memor
 dict set result ports bus_clk output memory.wstrb [dict get $configuration memory_bytes]
 dict set result ports core_clk input [dict create timer_available 1 timer_value 64 maint_valid 1 maint_abort 1 maint_context 32 maint_channels $channels]
 dict set result ports core_clk output [dict create irq $channels fatal 1 fatal_irq 1 maint_ready 1 maint_status 3 maint_failed $channels]
+if {[dict get $configuration register_ports] == 2} {
+    dict set result ports core_clk input admin_work_write_enable 1
+    set regclock [dict get $result clocks reg_clk]
+    set regports [dict get $result ports reg_clk]
+    set crossing [dict get $result crossings dma/config_port/crossing]
+    dict unset result clocks reg_clk
+    dict unset result ports reg_clk
+    dict unset result crossings dma/config_port/crossing
+    foreach role {work admin} {
+        set clock ${role}_clk
+        dict set result clocks $clock [dict replace $regclock reset ${role}_rst_n]
+        dict for {direction pins} $regports {
+            dict for {pin width} $pins {
+                dict set result ports $clock $direction ${role}_$pin $width
+            }
+        }
+        dict set result crossings dma/${role}_port/crossing [dict replace $crossing source $clock]
+    }
+    dict set result reset_groups cold {work_rst_n admin_rst_n core_rst_n bus_rst_n}
+}
 return $result

@@ -1,5 +1,67 @@
 # PF-managed Function channels
 
+## DMA register access contract
+
+Direct integration exposes discovery, administration and all channel work windows
+through one port. Managed integration has two ports using the same DMA-relative
+addresses and register widths.
+
+| DMA register window | Work port | Admin port |
+| --- | --- | --- |
+| Discovery | Read | Read |
+| Global control and per-channel reset | Unmapped | Register-defined access |
+| Channel work registers | Register-defined access after Function/grant checks | Non-destructive reads; writes require `WORK_WRITE_ENABLE.enabled` |
+
+The managed subsystem owns one firmware-only 32-bit `WORK_WRITE_ENABLE` at
+firmware aperture offset 4. Subsystem reset clears bit 0. DMA and channel resets
+preserve it. Setting the bit permits the trusted Admin port to write any channel
+work register subject to ordinary leaf permissions, configuration locks and reset
+priority. Clearing it revokes subsequent Admin writes. The Work port stays
+available in both modes. The bit does not grant a Host window, change the
+channel's Function/context, reroute an IRQ, stop a command or transfer ring ownership.
+
+A disabled Admin write to a mapped work leaf returns an access error (AXI
+`SLVERR`), including an empty write strobe. Aligned accesses to holes return
+`DECERR`. A rejected write never publishes a pointer, acknowledges an IRQ or
+requests a resume. Admin reads see live readable values independently of the
+write enable and the Host grant. Write-only actions remain unreadable. A future
+destructive read must define a side-effect-free diagnostic view before it is
+exposed. Each read samples one transaction; a sequence of reads can span DMA
+advances.
+
+Firmware must coordinate with the channel driver before changing shared state,
+including descriptor memory, ring cursors, IRQ acknowledgements and recovery.
+Two software producers can overwrite the same descriptor slot even if all MMIO
+transactions were serialized. For bring-up firmware can use an unassigned
+channel with its Host window closed, run Copy/Fence, drain/reset its channel and
+disable Admin writes before making it available to the driver. Other channels
+can continue running throughout.
+
+The managed DMA samples `admin_work_write_enable` at core acceptance. The
+platform supplies a core-synchronous level and orders CSR updates with DMA
+MMIO: firmware confirms the new effective permission before issuing a dependent
+write, and waits for preceding write responses before disabling it. A change
+between AXI address and data arrival cannot authorize a partial write; a later
+change cannot alter an already captured response. Each channel has one physical
+write port. On coincident accepted write requests to its aperture, Work keeps
+that port and Admin returns `SLVERR` for a mapped work leaf. Independent channels
+can commit concurrently. An ordinary diagnostic read overlapping a write
+samples the pre-edge value. The semantic model has atomic MMIO operations and
+represents no same-cycle collisions.
+
+A register write takes effect when the register owner accepts it. If an admin
+reset request and a work write commit together, a global reset rejects the
+work write on every channel; a channel reset rejects it only on the selected
+channel. Reads still observe the pre-edge state. A zero-strobe operation has
+no side effect. Reset completion retains the drain obligations in [Reset](reset.md).
+
+Closing a peripheral window stops new admissions. Before reassigning it, the
+integration must also account for work MMIO it already admitted: those accesses
+must either commit under the old grant or be cancelled before the grant can be
+reused. A software channel reset does not flush either register transport.
+The semantic model serializes each complete MMIO operation and has no
+in-flight register transfers between grant checking and execution.
+
 ## Current checkpoint
 
 The managed platform supports an instance-configured number of Functions sharing

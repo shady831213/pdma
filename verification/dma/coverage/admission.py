@@ -6,46 +6,43 @@ from proof import inputs
 from induction import TOP, check_queries, open_snapshot, transition
 
 
-ENGINE = 'dma.datapath.execution.'
-
-
-def admission_state(snapshot, output, channels):
-    state = [ENGINE + name for name in ('locked', 'owner', 'contexts', 'closing', 'bug',
+def admission_state(snapshot, output, channels, core, prefix):
+    state = [prefix + name for name in ('locked', 'owner', 'contexts', 'closing', 'bug',
                                         'segments.waiting', 'segments.states', 'descriptor',
                                         'copy_start', 'copy.active', 'copy.frozen', 'copy.protocol_error',
                                         'copy.recovering', 'copy.states', 'copy.debt', 'copy.error_code')]
-    state.append('dma.control.global_pending')
+    state.append(core + '.control.global_pending')
     for channel in range(channels):
-        state.append(ENGINE + f'parked_descriptor[{channel}]')
-        state.extend(f'dma.datapath.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
+        state.append(prefix + f'parked_descriptor[{channel}]')
+        state.extend(f'{core}.datapath.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
 
-    observed = [ENGINE + name for name in ('current', 'head_valid', 'span_last', 'segmented',
+    observed = [prefix + name for name in ('current', 'head_valid', 'span_last', 'segmented',
                                                'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error')]
     return transition(snapshot, output, 'core_clk', state, observed, memory='*parked_descriptor')
 
 
-def claims(state, channels, widths):
+def claims(state, channels, widths, core, prefix):
     def net(name):
         return f'(|{TOP}_n {name}| {state})'
 
     def engine(name):
-        return net(ENGINE + name)
+        return net(prefix + name)
 
     def bit(vector, index):
         return f'(= ((_ extract {index} {index}) {vector}) #b1)'
 
     # Both packed structs declare phase first, and the unpacked channel arrays
     # descend from the most significant record (channel zero) in slang's model.
-    context_bits = widths[ENGINE + 'current']
-    walk_bits, remainder = divmod(widths[ENGINE + 'segments.states'], channels)
-    if remainder or walk_bits != 454 or widths[ENGINE + 'contexts'] != channels * context_bits:
+    context_bits = widths[prefix + 'current']
+    walk_bits, remainder = divmod(widths[prefix + 'segments.states'], channels)
+    if remainder or walk_bits != 454 or widths[prefix + 'contexts'] != channels * context_bits:
         raise ValueError('Inconsistent per-channel state widths')
     owner, locked = engine('owner'), engine('locked')
-    pending = net('dma.control.global_pending')
+    pending = net(core + '.control.global_pending')
     busy = f'(distinct {pending} (_ bv0 {channels}))'
-    result = {'owner-range': f'(bvule {owner} (_ bv{channels-1} {widths[ENGINE+"owner"]}))'}
+    result = {'owner-range': f'(bvule {owner} (_ bv{channels-1} {widths[prefix+"owner"]}))'}
     for index in range(channels):
-        named = f'(= {owner} (_ bv{index} {widths[ENGINE+"owner"]}))'
+        named = f'(= {owner} (_ bv{index} {widths[prefix+"owner"]}))'
         chosen = f'(and {locked} {named})'
         top = (channels-index)*context_bits-1
         phase = f'((_ extract {top} {top-3}) {engine("contexts")})'
@@ -125,11 +122,13 @@ def main():
     snapshot, output, config = open_snapshot(args)
     binding = inputs(snapshot, Path(__file__).stem)
     channels = config['channels']
-    widths = admission_state(snapshot, output, channels)
-    prior = claims('a', channels, widths)
+    core = 'dma.hardware' if 'register_ports' in config else 'dma'
+    prefix = core + '.datapath.execution.'
+    widths = admission_state(snapshot, output, channels, core, prefix)
+    prior = claims('a', channels, widths, core, prefix)
     queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]
     derived = ('walker-layout-', 'done-owner-', 'completed-copy-')
-    for name, claim in claims('b', channels, widths).items():
+    for name, claim in claims('b', channels, widths, core, prefix).items():
         # Each copy of the property must hold independently. Only assume the
         # inductive facts about this channel and the shared owner's range.
         suffix = '-' + name.rsplit('-', 1)[-1]
@@ -142,19 +141,19 @@ def main():
         else:
             assumptions = [f'(|{TOP}_t| a b)', *local, f'(not {claim})']
         queries.append((name, assumptions, 'unsat'))
-    high = widths[ENGINE + 'current']-1
-    queries.append(('admitted-head-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}locked| a)',
-          f'(= ((_ extract {high} {high-3}) (|{TOP}_n {ENGINE}current| a)) #b0000)'], 'sat'))
+    high = widths[prefix + 'current']-1
+    queries.append(('admitted-head-witness', [*prior.values(), f'(|{TOP}_n {prefix}locked| a)',
+          f'(= ((_ extract {high} {high-3}) (|{TOP}_n {prefix}current| a)) #b0000)'], 'sat'))
     for name, sg in [('linear', False), ('intermediate-sg', True)]:
-        queries.append((name + '-copy-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}locked| a)',
-              f'(= ((_ extract {high} {high-3}) (|{TOP}_n {ENGINE}current| a)) #b0010)',
-              f'(= (|{TOP}_n {ENGINE}closing| a) (_ bv0 {channels}))',
-              f'(= (|{TOP}_n {ENGINE}segmented| a) {str(sg).lower()})',
-              f'(= (|{TOP}_n {ENGINE}span_last| a) {str(not sg).lower()})'], 'sat'))
-    queries.append(('completed-span-witness', [*prior.values(), f'(|{TOP}_n {ENGINE}segmented| a)',
-                    f'(|{TOP}_n {ENGINE}copying| a)', f'(= (|{TOP}_n {ENGINE}owner| a) (_ bv0 {widths[ENGINE+"owner"]}))',
-                    f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_done| a)) #b1)',
-                    f'(= ((_ extract 0 0) (|{TOP}_n {ENGINE}copy_cancel| a)) #b0)'], 'sat'))
+        queries.append((name + '-copy-witness', [*prior.values(), f'(|{TOP}_n {prefix}locked| a)',
+              f'(= ((_ extract {high} {high-3}) (|{TOP}_n {prefix}current| a)) #b0010)',
+              f'(= (|{TOP}_n {prefix}closing| a) (_ bv0 {channels}))',
+              f'(= (|{TOP}_n {prefix}segmented| a) {str(sg).lower()})',
+              f'(= (|{TOP}_n {prefix}span_last| a) {str(not sg).lower()})'], 'sat'))
+    queries.append(('completed-span-witness', [*prior.values(), f'(|{TOP}_n {prefix}segmented| a)',
+                    f'(|{TOP}_n {prefix}copying| a)', f'(= (|{TOP}_n {prefix}owner| a) (_ bv0 {widths[prefix+"owner"]}))',
+                    f'(= ((_ extract 0 0) (|{TOP}_n {prefix}copy_done| a)) #b1)',
+                    f'(= ((_ extract 0 0) (|{TOP}_n {prefix}copy_cancel| a)) #b0)'], 'sat'))
     check_queries(binding, output, queries, args.jobs)
 
 

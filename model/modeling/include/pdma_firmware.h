@@ -1970,7 +1970,7 @@
  * boot
  * Always accessible independently of DMA window permissions. Firmware can read/write; hardware denies all Host writes.
  */
-#define C_FBOOT_SIZE UINT64_C(4)
+#define C_FBOOT_SIZE UINT64_C(8)
 #define C_FBOOT_ACCESS_READ_ONLY UINT32_C(0)
 #define C_FBOOT_ACCESS_READ_WRITE UINT32_C(1)
 #define C_FBOOT_ACCESS_WRITE_ONLY UINT32_C(2)
@@ -2005,6 +2005,25 @@
 #define C_FBOOT_C_BOOT_RESET_KIND C_FBOOT_RESET_ZERO
 #define C_FBOOT_C_BOOT_RESET_VALUE UINT64_C(0)
 #define C_FBOOT_C_BOOT_WRITABLE_MASK UINT64_C(65539)
+/*
+ * WORK_WRITE_ENABLE
+ * Admin writes to DMA work registers
+ */
+/*
+ * WORK_WRITE_ENABLE
+ * Firmware-only write enable for the Admin port into DMA work registers.
+ */
+
+/*
+ * enabled
+ * One permits Admin writes using ordinary leaf permissions. Zero rejects Admin writes to mapped work registers. Host access and non-destructive Admin reads are independent of this bit.
+ */
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_OFFSET UINT64_C(4)
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_WIDTH UINT64_C(4)
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_ACCESS C_FBOOT_ACCESS_READ_WRITE
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_RESET_KIND C_FBOOT_RESET_ZERO
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_RESET_VALUE UINT64_C(0)
+#define C_FBOOT_C_WORKQSWRITEQSENABLE_WRITABLE_MASK UINT64_C(1)
 
 /*
  * control

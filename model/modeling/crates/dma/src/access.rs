@@ -1,6 +1,17 @@
 use super::{Channel, Dma, Error};
-use hw_model_schema::{RegisterAccessError, register_dispatch};
-use pdma_model_contract::dma::{ChannelId, DmaControl, ResetValues};
+use hw_model_schema::{RegisterAccessError, RegisterMapLayout, register_dispatch};
+use pdma_model_contract::dma::{
+    ChannelBlock, ChannelId, DmaControl, DmaDiscovery, DmaRegisters, ResetValues,
+};
+
+/// The two independent register views of a managed DMA core.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegisterPort {
+    /// Discovery and channel work. Function grant checks precede this port.
+    Work,
+    /// Discovery, administration and channel diagnostics with gated work writes.
+    Admin,
+}
 
 impl<M, S> Dma<M, S> {
     /// Reads a register and applies the owning channel's immediate side effects.
@@ -40,6 +51,67 @@ impl<M, S> Dma<M, S> {
             }
         }
         result
+    }
+
+    /// Reads through a managed port. The ordinary direct port uses [`Self::read`].
+    pub fn read_port(
+        &mut self,
+        port: RegisterPort,
+        offset: usize,
+        bytes: &mut [u8],
+    ) -> Result<(), Error> {
+        self.check_port(port, offset, bytes.len())?;
+        if port == RegisterPort::Admin
+            && let Some((index, local)) = self.layout.channels().locate(offset)
+        {
+            return self
+                .channels
+                .get_mut(index)
+                .ok_or(Error::Unmapped)?
+                .peek(local, bytes)
+                .map_err(Error::from);
+        }
+        self.read(offset, bytes)
+    }
+
+    /// Writes through a managed port to the same register owners as [`Self::write`].
+    pub fn write_port(
+        &mut self,
+        port: RegisterPort,
+        admin_work_write_enable: bool,
+        offset: usize,
+        bytes: &[u8],
+    ) -> Result<(), Error> {
+        self.check_port(port, offset, bytes.len())?;
+        if port == RegisterPort::Admin
+            && !admin_work_write_enable
+            && let Some((_, local)) = self.layout.channels().locate(offset)
+        {
+            return Err(if ChannelBlock::register_definition(local).is_some() {
+                Error::Access
+            } else {
+                Error::Unmapped
+            });
+        }
+        self.write(offset, bytes)
+    }
+
+    fn check_port(&self, port: RegisterPort, offset: usize, width: usize) -> Result<(), Error> {
+        let end = offset
+            .checked_add(width)
+            .filter(|_| width != 0)
+            .ok_or(Error::Unmapped)?;
+        let start = DmaRegisters::DISCOVERY.offset();
+        let work = self.layout.channels();
+        let admin = self.layout.admin();
+        if (offset >= start && end <= start + DmaDiscovery::EXTENT)
+            || (port == RegisterPort::Admin && offset >= admin.base() && end <= admin.end())
+            || (offset >= work.base() && end <= work.end())
+        {
+            Ok(())
+        } else {
+            Err(Error::Unmapped)
+        }
     }
 
     pub(super) fn write_control(

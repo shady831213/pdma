@@ -25,7 +25,7 @@ class pdma_fetch_pressure_test extends pdma_base_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        clocks.select_mode("target"); clocks.jitter='{0,0,0};
+        clocks.select_mode("target"); clocks.jitter='{default:0};
         clocks.period_ns[2]=128*clocks.period_ns[0];
         platform.fence_poll_interval=clocks.period_ns[2]*1ns;
         platform.command_ring_address=platform.heap_base+
@@ -70,7 +70,7 @@ class pdma_multichannel_park_test extends pdma_base_test;
         end
         platform.fault_enabled=0;
         if(flows.size()>1) begin
-            flows[0].channel.request_reset(); flows[0].cancel(); cases++;
+            env.device.driver.request_channel_reset(flows[0].channel); flows[0].cancel(); cases++;
         end else begin flows[0].close(); cases++; end
         // No source reread is permitted for the retained successful reads.
         for(int i=1;i+1<flows.size();i++) begin
@@ -98,8 +98,8 @@ class pdma_multichannel_reset_test extends pdma_base_test;
         foreach(flows[i]) begin flows[i]=env.device.task_flow(i); flows[i].open(settings(512)); end
         platform.hold_write=1; flows[0].submit();
         wait(platform.held.size()!=0);
-        flows[0].channel.request_reset();
-        flows[0].channel.read_reg(flows[0].channel.admin.reset_reg,busy);
+        env.device.driver.request_channel_reset(flows[0].channel);
+        env.device.driver.read_reg(env.device.driver.channel_reset_reg(flows[0].channel),busy);
         if(!busy[0]) `uvm_fatal("RESET_DRAIN","Target reset completed with an outstanding write")
         // Queue peers while the old owner's responses are still retained. Their IDs
         // are independent while they still share the bounded response trackers.
@@ -132,11 +132,11 @@ class pdma_reset_reordered_b_test extends pdma_base_test;
         old.open(old_command()); platform.hold_write=1; old.submit();
         wait(platform.held.size()==1);
         platform.hold_write=0;
-        old.channel.request_reset();
+        env.device.driver.request_channel_reset(old.channel);
         if(independent) begin
             peer.open(single_burst_copy()); peer.submit(); peer.expect_fence();
         end
-        old.channel.read_reg(old.channel.admin.reset_reg,busy);
+        env.device.driver.read_reg(env.device.driver.channel_reset_reg(old.channel),busy);
         if(!busy[0]) `uvm_fatal("RESET_DRAIN","Reset completed while its B was withheld")
         platform.held[0].suspend_response=0; platform.held.delete();
         old.cancel(); cases++;
@@ -163,7 +163,7 @@ class pdma_atomic_reset_peer_copy_test extends pdma_reset_reordered_b_test;
             pdma_task_flow old=env.device.task_flow();
             expected_cases=1;
             old.open(old_command()); old.job.expect_payload_unchanged=1; old.submit();
-            old.expect_error(EVENT_CODE_UNSUPPORTED); old.channel.reset(); old.close(); cases++;
+            old.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(old.channel); old.close(); cases++;
         end
     endtask
 endclass
@@ -200,7 +200,7 @@ class pdma_multichannel_irq_test extends pdma_base_test;
         flows[0].expect_interrupt(TASK_ERROR,EVENT_CODE_UNSUPPORTED);
         foreach(flows[i]) begin
             if(flows[i].channel.delivered!=1) `uvm_fatal("CHANNEL_IRQ_COUNT","Wrong channel interrupt count")
-            flows[i].channel.reset(); flows[i].close(); cases++;
+            env.device.driver.reset_channel(flows[i].channel); flows[i].close(); cases++;
         end
         if(env.device.driver.fatal_irqs_serviced!=0) `uvm_fatal("CHANNEL_IRQ_SCOPE","Channel error delivered as device fatal")
     endtask

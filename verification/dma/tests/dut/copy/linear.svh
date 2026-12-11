@@ -82,7 +82,7 @@ class pdma_copy_enable_stall_test extends pdma_base_test;
         end
         uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,first);
         if(reset_disabled) begin
-            flow_.channel.request_reset(); flow_.cancel();
+            env.device.driver.request_channel_reset(flow_.channel); flow_.cancel();
             flow_.open(single_burst_copy()); flow_.submit();
         end else flow_.channel.write_reg(enable_reg,1<<enable_reg.enabled_field.get_lsb_pos());
         flow_.expect_fence(); flow_.close(); cases++;

@@ -33,21 +33,16 @@ module DmaRegisterInterfaceTest {
     var wide_commands        : 'core RegisterState::Ring               [1];
     var wide_actions         : 'core RegisterState::ChannelActions     [1];
     var wide_resume_count    : 'core logic                        <32>    ;
-    inst port             : 'cfg  my_common_cell::RegisterPort;
-    inst dut_frontend: my_common_cell::AxiLiteRegisterFrontend::<B> (
-        clk  : reg_clk,
-        rst_n: reg_rst,
-        axi  : axi    ,
-        core : port   ,
+    inst direct: 'core DmaRegisterOperation;
+    inst work: 'core DmaRegisterOperation;
+    inst admin: 'core DmaRegisterOperation;
+    inst port: DmaConfigurationPort::<B> #(BASE_ADDR: 0) (
+        reg_clk, reg_rst_n: reg_rst, core_clk, core_rst_n: core_rst,
+        cfg: axi, operation: direct,
     );
-    inst dut: DmaRegisterInterface #(
-        CHANNEL_COUNT: 1,
-    ) (
-        reg_clk                        ,
-        reg_rst_n            : reg_rst ,
-        core_clk                       ,
-        core_rst_n           : core_rst,
-        source_port          : port    ,
+    inst route: DmaDirectRegisterRoute (source: direct, work: work, admin: admin);
+    inst dut: DmaRegisterOwners #(BASE_ADDR: 0) (
+        clk: core_clk, rst_n: core_rst, work: work, administration: admin,
         global_reset_busy              ,
         global_fatal                   ,
         global_clear                   ,
@@ -68,22 +63,16 @@ module DmaRegisterInterfaceTest {
         configurations                 ,
         actions                        ,
     );
-    inst wide_port        : 'cfg  my_common_cell::RegisterPort;
-    inst wide_dut_frontend: my_common_cell::AxiLiteRegisterFrontend::<WideBus> (
-        clk  : reg_clk  ,
-        rst_n: reg_rst  ,
-        axi  : wide_axi ,
-        core : wide_port,
+    inst wide_direct: 'core DmaRegisterOperation;
+    inst wide_work: 'core DmaRegisterOperation;
+    inst wide_admin: 'core DmaRegisterOperation;
+    inst wide_port: DmaConfigurationPort::<WideBus> #(BASE_ADDR: 32'h10000) (
+        reg_clk, reg_rst_n: reg_rst, core_clk, core_rst_n: core_rst,
+        cfg: wide_axi, operation: wide_direct,
     );
-    inst wide_dut: DmaRegisterInterface #(
-        CHANNEL_COUNT: 1        ,
-        BASE_ADDR    : 32'h10000,
-    ) (
-        reg_clk                             ,
-        reg_rst_n            : reg_rst      ,
-        core_clk                            ,
-        core_rst_n           : core_rst     ,
-        source_port          : wide_port    ,
+    inst wide_route: DmaDirectRegisterRoute (source: wide_direct, work: wide_work, admin: wide_admin);
+    inst wide_dut: DmaRegisterOwners #(BASE_ADDR: 32'h10000) (
+        clk: core_clk, rst_n: core_rst, work: wide_work, administration: wide_admin,
         global_reset_busy                   ,
         global_fatal                        ,
         global_clear                        ,

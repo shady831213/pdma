@@ -21,15 +21,21 @@ endclass
 class pdma_clocks_config extends uvm_object;
     `uvm_object_utils(pdma_clocks_config)
     // Array indices are reg, core, bus. Only the test chooses randomization.
-    rand int unsigned period_ns[3];
-    rand int unsigned jitter[3];
-    rand int unsigned initial_phase[3];
-    rand int unsigned reset_cycles[3];
+`ifdef PDMA_SPLIT_CFG
+    localparam int DOMAINS=4;
+`else
+    localparam int DOMAINS=3;
+`endif
+    rand int unsigned period_ns[DOMAINS];
+    rand int unsigned jitter[DOMAINS];
+    rand int unsigned initial_phase[DOMAINS];
+    rand int unsigned reset_cycles[DOMAINS];
     constraint valid_clocks {
         period_ns[0] inside {[9:15]};
         period_ns[1] inside {[5:17]};
         period_ns[2] inside {[4:11]};
         foreach(jitter[i]) {
+            if(i>=3) period_ns[i] inside {[7:19]};
             jitter[i] inside {[0:63]};
             initial_phase[i] inside {[1:255]};
             reset_cycles[i] inside {[5:12]};
@@ -37,10 +43,10 @@ class pdma_clocks_config extends uvm_object;
     }
     function new(string name="clocks_config");
         super.new(name);
-        period_ns='{10,6,14};
-        jitter='{0,0,0};
-        initial_phase='{64,128,192};
-        reset_cycles='{8,8,8};
+        period_ns='{0:10,1:6,default:14};
+        jitter='{default:0};
+        initial_phase='{0:64,1:128,2:192,default:96};
+        reset_cycles='{default:8};
     endfunction
     function void select_mode(string mode);
         case(mode)
@@ -48,7 +54,7 @@ class pdma_clocks_config extends uvm_object;
                 `uvm_fatal("CLOCK_CONFIG","Cannot randomize constrained clock configuration")
             "fixed": ;
             // Independent phase offsets remain; equal frequency is not a synchronous promise.
-            "target": period_ns='{2,1,1};
+            "target": period_ns='{1:1,2:1,default:2};
             default: `uvm_fatal("CLOCK_CONFIG","clock_mode must be fixed, random or target")
         endcase
     endfunction
@@ -57,6 +63,7 @@ class pdma_clocks_config extends uvm_object;
             0: return "reg";
             1: return "core";
             2: return "bus";
+            3: return "admin";
             default: begin
                 `uvm_fatal("CLOCK_DOMAIN","Invalid clock domain index")
                 return "";
@@ -92,7 +99,7 @@ class pdma_clocks extends uvm_component;
     pdma_clocks_config cfg;
     jvs_clk_top_cfg driver_cfg;
     jvs_clk_env driver;
-    virtual jvs_gen_clk_if vif[3];
+    virtual jvs_gen_clk_if vif[pdma_clocks_config::DOMAINS];
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual function void build_phase(uvm_phase phase);
         super.build_phase(phase);

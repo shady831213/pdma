@@ -33,7 +33,7 @@ class pdma_maintenance_power_cycle_test extends pdma_base_test;
         endcase
         if(cases<expected_cases-1) env.control.expect_maintenance(terminal,failed,platform.poll_limit);
         if(cases==2) begin
-            flow_.channel.reset(); flow_.close();
+            env.device.driver.reset_channel(flow_.channel); flow_.close();
             env.control.timer_available=1;
         end
         cases++;

@@ -4,6 +4,227 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Managed Admin writes to channel work registers, 2026-12-11
+
+The [access contract](../../model/modeling/docs/function-isolation.md) allows
+firmware to inspect a channel and optionally write its work registers. The Work
+port remains available throughout. In the managed model, firmware ran Copy and
+Fence with the Host window closed and retained its write permission across
+channel and DMA reset. The full-feature Rust workspace passed 633 tests.
+
+Both native Veryl backends passed 53 tests each. The split-port tests exercise
+concurrent writes to separate channels, Work priority for same-channel writes,
+pre-write readback, and the absence of ACK and Resume side effects on a rejected
+write. Changing permission between AXI address and data checks when access is
+authorized. Changing it while B is stalled checks that the captured response is
+stable.
+
+The AXI VIP register queue, role, strobe and decode tests passed at seeds 19
+and 41 on each of the following profiles. All nine checker mutations were
+rejected on each profile. Mapped writes with permission disabled returned
+`SLVERR`, including a zero-strobe write. Aligned holes returned `DECERR`.
+
+| Ports | Channels | Register width | Memory interface | Native atomic widths | Passing runs |
+| --- | ---: | ---: | --- | --- | ---: |
+| Direct | 2 | 32 | 64-bit AXI5 | 32, 64 | 8 |
+| Work + Admin | 2 | 32 | 64-bit AXI5 | 32, 64 | 8 |
+| Direct | 8 | 32 | 64-bit AXI5 | 32, 64 | 8 |
+| Work + Admin | 8 | 32 | 64-bit AXI5 | 32, 64 | 8 |
+| Direct | 2 | 32 | 64-bit AXI5 | Disabled | 8 |
+| Work + Admin | 3 | 64 | 128-bit AXI4 | Disabled | 8 |
+
+In independent SV runs at two and eight channels, Admin ran Copy/Fence with
+the Work clock stopped. Channel reset waited for a withheld AXI write response.
+After firmware permission was disabled and the Work clock started, Work ran a
+fresh Copy/Fence. The two-channel direct build passed the same data and reset
+checks through its single port.
+
+The standalone Copy/Fence and reset-drain test passed with native atomics
+disabled at every channel count from one through eight on both topologies.
+The first managed two-channel compiler invocation timed out before simulation.
+A fresh invocation compiled the same snapshot and passed the DUT checks.
+
+Static crossing checks used the 32-bit register and 64-bit AXI5 profiles with
+both atomic widths enabled. Each source-bound policy matched the CDC and RDC
+reports for its elaboration. All eight checks finished with zero unresolved
+findings.
+
+| Ports | Channels | Reviewed CDC | Reviewed RDC | Review policy |
+| --- | ---: | ---: | ---: | --- |
+| Direct | 2 | 33 | 2,382 | [Direct 2](../../impl/dma/reviews/direct-ports-2ch.tcl) |
+| Direct | 8 | 33 | 4,494 | [Direct 8](../../impl/dma/reviews/direct-ports-8ch.tcl) |
+| Work + Admin | 2 | 40 | 2,388 | [Managed 2](../../impl/dma/reviews/split-ports-2ch.tcl) |
+| Work + Admin | 8 | 40 | 4,500 | [Managed 8](../../impl/dma/reviews/split-ports-8ch.tcl) |
+
+Two atomic-disabled profiles also passed both checks with zero unresolved
+findings. The two-channel direct AXI5 build had 33 CDC and 1,962 RDC findings.
+The three-channel managed build with 64-bit registers and 128-bit AXI4 memory
+had 40 CDC and 2,140 RDC findings. Its policy accounts for the wider register
+payloads and channel tags at their elaborated endpoints. See the
+[direct profile](../../impl/dma/reviews/direct-default-2ch.tcl) and
+[wide profile](../../impl/dma/reviews/split-wide-3ch.tcl).
+
+### Whole-core coverage
+
+The whole-DMA regression uses the [dual-atomic test and seed plan](plans/dual-atomic.tsv).
+The directed register checks additionally compare Admin diagnostic reads with
+Work reads on every channel, check write-only actions and exercise write
+contention. Both 2- and 8-channel managed configurations toggled every Admin
+RDATA bit in both directions through the frontdoor. The earlier high-bit
+exclusions applied to the management-only read path.
+
+| Ports | Channels | Native atomic widths | Passing runs | Functional bins | Selected AXI VIP bins | Reviewed code and port waivers |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Direct | 2 | 32, 64 | 281 | 125/125 | 80/80 | 632 |
+| Work + Admin | 2 | 32, 64 | 281 | 125/125 | 108/108 | 676 |
+| Direct | 8 | 32, 64 | 438 | 233/233 | 80/80 | 1,489 |
+| Work + Admin | 8 | 32, 64 | 438 | 233/233 | 108/108 | 1,496 |
+| Direct | 2 | Disabled | 297 | 121/121 | 68/68 | 714 |
+| Work + Admin | 3 | Disabled | 343 | 138/138 | 96/96 | 883 |
+
+Each listed row passed the native code and external port-toggle review with
+zero open points, the per-instance functional checks, the AXI VIP gate and
+all nine checker mutations. The review also checked the snapshot-bound
+admission, burst-window ownership and register credit proofs. Internal toggle
+is diagnostic.
+
+The two atomic-disabled builds ran the two-channel scenario matrix and the
+[supplemental seeds](plans/atomic-disabled-extra.tsv). The baseline direct
+merge missed a Copy stall with a stale cache entry. Window replay exercised
+it on the unchanged executable. The initial three-channel merge missed six
+specific row transitions across five burst rows. The expanded campaign hit
+all six, including a buffered successful read, read retry and cancellation.
+Both builds observed overlapping read bursts, cross-ID read completions,
+same-ID Fetch occupancy and a peer B response during reset.
+
+### Mapped timing for the Admin write-enable change
+
+Core and memory AXI clocks have a 1 ns period. Each AXI-Lite register clock
+has a 2 ns period. The table reports worst setup slack in ps after mapping
+and logic optimization. A split port has two register clocks.
+
+| Ports | Channels | Register / memory bits | AXI | Atomic widths | Hardware fingerprint | Register | Core | Memory AXI |
+| --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: |
+| Direct | 2 | 32 / 64 | 5 | Disabled | `bf3a5a7e2d2c` | 307.0 | 0.0 | 0.0 |
+| Direct | 2 | 32 / 64 | 5 | 32, 64 | `56acacad529b` | 307.0 | 0.0 | 0.0 |
+| Work + Admin | 2 | 32 / 64 | 5 | 32, 64 | `aafa212a75f9` | 307.0 each | 0.0 | 0.0 |
+| Work + Admin | 3 | 64 / 128 | 4 | Disabled | `b5e174d20f18` | 307.0 each | 0.0 | **−40.9** |
+| Direct | 8 | 32 / 64 | 5 | 32, 64 | `97071f928cea` | 307.0 | 0.0 | 0.0 |
+| Work + Admin | 8 | 32 / 64 | 5 | 32, 64 | `1e23accfcc8a` | 307.0 each | **−2.0** | 0.0 |
+
+In the eight-channel managed build, 665 core endpoints missed setup with
+−610.5 ps total negative slack. The worst path runs from the Work mailbox's
+core-side address register to channel 5's command-ring producer. The twenty
+reported paths also include the Admin work-write-enable input to an event-ring
+consumer and the execution owner to segment state. An independent reopen of
+the eight-channel database reproduced the −2.0 ps core violation. A second
+`syn_opt` on this mapped database, with the same constraints, produced a
+candidate with 0.0 ps core and bus WNS, 307.0 ps on each register clock and
+zero violating endpoints. Its independent database audit also verified the
+64 × 512-bit Copy RAM and all fourteen synchronizer chains and seven
+bundled-data paths. The table records the standard single-pass result.
+
+The three-channel AXI4 build missed setup in the memory AXI domain, with
+9,161 violating endpoints and −328,923.6 ps total negative slack. Its worst
+paths start at `memory_rid`. In the [AXI read
+endpoint](../../rtl/src/dma/memory/axi/read.veryl), the ID selects the oldest
+tracker, which determines the beat alignment and position in the 1,024-bit
+burst. The critical paths end in the partial-burst or completed-receipt
+data registers. A separate reopen of the mapped database reproduced −40.9 ps
+and the 24 × 1,024-bit Copy RAM geometry. The mapped crossing budgets passed
+on this build. An additional logic optimization on the saved netlist, using
+the same clocks and constraints, improved bus slack to −28.4 ps. Reopening
+that candidate showed 9,000 endpoints still violating setup, including the
+same ID-to-receipt path.
+
+All four passing profiles reproduced their setup results and Copy RAM
+geometry after a database reopen. The mapped crossing checks passed on all
+six profiles with ten synchronizer chains and five bundled-data paths per
+direct build, and fourteen chains and seven paths per managed build.
+
+The control-budget RAM model includes pin load. Physical SRAM timing, area
+and power and post-route setup and hold require separate qualification.
+
+## Direct and managed DMA register ports, 2026-12-11
+
+Four 32-bit register / 64-bit AXI5 memory builds enable both atomic widths.
+The hardware fingerprints below identify the emitted HDL and configuration.
+The two-port builds have independent Work and Admin AXI-Lite clocks. The
+single-port builds retain the original direct pins.
+
+| Ports | Channels | Hardware fingerprint | Reviewed CDC | Reviewed RDC |
+| --- | ---: | --- | ---: | ---: |
+| Direct | 2 | `629ed45d876ee62290554aba295aad35b3ab78326dc0c45ab1043993c94c86aa` | 33 | 2,382 |
+| Direct | 8 | `e8c5721ca76b7664b1cda58681dd7398195d5db4e6bd57ea5ec17f1ccdbdaece` | 33 | 4,494 |
+| Work + Admin | 2 | `8b9d876abf2fd7069cee3d16e3e4e0ece1a8782d9056ad0e4da3da2283225ff2` | 40 | 2,388 |
+| Work + Admin | 8 | `8aba6e1181da786f504eadb0088adffe0bf9f334b3c28693f46d5e472702df88` | 40 | 4,500 |
+
+All eight static gates have zero unresolved findings. The additional
+port introduces a second mailbox and another set of resetless AXI slice
+payload registers qualified by resettable valid bits. Each policy identifies
+its actual synchronized endpoints and core convergence point. Historical
+replay requires the policies from this checkpoint's revision.
+
+Both native simulation backends passed 53 tests. The register-owner test
+commits an admin reset and a work access on the same core edge and checks
+which channel changed. The AXI test holds one port's response while the
+other completes a request. Independent SV smoke runs also completed a
+Copy/Fence after draining a reset with B withheld, using both physical
+topologies. Per-port formal checks proved the frontend credit invariants
+and the response mailbox's reserved credit, and witnessed successive
+transfers on each elaborated port.
+
+All four hardware fingerprints also passed the admission and burst-window
+ownership proofs. The 64-bit register / AXI4 memory build at three channels
+passed the split-port queue, aperture, strobe and address-alias cases at two
+seeds and rejected all nine checker mutations. In the 32-bit register
+configurations, the zero-delay 16 KiB Copy transferred 2,048 beats in 2,048
+bus cycles in each direction at both channel counts and with either register
+topology.
+
+The standalone Copy/Fence and reset-drain smoke passed for each channel count
+from one through eight, with both register topologies and native atomics disabled.
+Two direct-profile compiler launches timed out at startup. Fresh invocations
+against the same snapshots completed compilation and passed the simulation.
+
+The [whole-DMA regression plan](plans/dual-atomic.tsv) passed on both
+topologies. The table counts distinct test/seed pairs for each executable.
+Each build also rejected all nine checker mutations.
+
+| Ports | Channels | Passing runs | Functional bins | Selected AXI VIP bins | Reviewed code and port waivers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 281 | 125/125 | 80/80 | 619 |
+| Work + Admin | 2 | 281 | 125/125 | 108/108 | 740 |
+| Direct | 8 | 438 | 233/233 | 80/80 | 1,452 |
+| Work + Admin | 8 | 438 | 233/233 | 108/108 | 1,570 |
+
+Each profile has zero open line, branch, condition, FSM or external port
+toggle points after the [point-by-point review](coverage-holes.md). Internal
+toggle remains diagnostic. The extra 28 managed VIP bins are measured on
+the Admin interface independently of Work. At two channels, replay seeds
+73 and 149 respectively exercise a deferred Copy write and simultaneous
+buffer access to different rows on the split topology.
+
+### Implementation estimates
+
+All four control-budget builds met the 1 ns core/bus and 2 ns register-clock
+targets after mapping and logic optimization. Core and bus setup slack was
+0.0 ps in each build. Every register clock had 307 ps slack.
+
+| Channels | Register ports | Cell area (µm²) | Vectorless power (mW) |
+| ---: | --- | ---: | ---: |
+| 2 | Direct | 42,132.972 | 78.812 |
+| 2 | Work + Admin | 41,796.993 | 78.980 |
+| 8 | Direct | 97,746.518 | 160.460 |
+| 8 | Work + Admin | 96,835.424 | 160.599 |
+
+The whole-core estimates use the same constraints and include changes in
+mapping across the design. The RAM model accounts for pin loading. Physical
+SRAM area, power and intrinsic timing, and post-route timing, remain unqualified.
+Each profile passed an independent mapped-database reopen and RAM audit.
+The mapped crossing checks verified ten synchronizer chains and five payload
+paths per direct build, and fourteen chains and seven payload paths per split build.
+
 ## Native Veryl integration top, 2026-12-09
 
 The default project builds `pdma_rtl_DmaConfigured` directly. The AXI4

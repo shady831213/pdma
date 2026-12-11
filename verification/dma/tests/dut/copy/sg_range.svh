@@ -51,7 +51,7 @@ class pdma_sg_range_test extends pdma_base_test;
         if(kind==ClippedTail) flow_.expect_fence();
         else begin
             flow_.expect_error(EVENT_CODE_INVALIDLENGTH);
-            flow_.channel.reset();
+            env.device.driver.reset_channel(flow_.channel);
         end
         flow_.close(); cases++;
     endtask

@@ -47,7 +47,7 @@ class pdma_sg_list_address_test extends pdma_base_test;
                     pdma_invalid_list_task::Unaligned: flow_.expect_error(EVENT_CODE_LISTREADERROR);
                     default: flow_.expect_error(EVENT_CODE_INVALIDLENGTH);
                 endcase
-                flow_.channel.reset(); flow_.close(); cases++;
+                env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
                 reason=reason.next();
             end
         end

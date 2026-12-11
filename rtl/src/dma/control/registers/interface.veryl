@@ -1,35 +1,21 @@
-// Control-plane assembly only. Execution, IRQ and lifecycle owners connect at the core-domain ports.
-pub module DmaRegisterInterface #(
-    param CHANNEL_COUNT: u32   = 1    ,
-    param BASE_ADDR    : u32   = 0    ,
-    param ATOMIC32     : bbool = false,
-    param ATOMIC64     : bbool = false,
+// One physical AXI-Lite port, with independent request credit and read/write return.
+module DmaConfigurationPort::<R: $std::axi4_lite_prototype> #(
+    param CHANNEL_COUNT: u32 = 1,
+    param BASE_ADDR: u32 = 0,
+    param ATOMIC32: bbool = false,
+    param ATOMIC64: bbool = false,
 ) (
-    reg_clk              : input   'cfg  clock                                                       ,
-    reg_rst_n            : input   'cfg  reset_async_low                                             ,
-    core_clk             : input   'core clock                                                       ,
-    core_rst_n           : input   'core reset_async_low                                             ,
-    source_port          : modport 'cfg  my_common_cell::RegisterPort::slave                               ,
-    global_reset_busy    : input   'core logic                                                       ,
-    global_fatal         : input   'core logic                                                       ,
-    global_clear         : input   'core logic                                                       ,
-    global_reset_request : output  'core logic                                                       ,
-    global_irq_enable    : output  'core logic                                                       ,
-    channel_irq          : output  'core logic<CHANNEL_COUNT>                                                       ,
-    clear_channels       : input   'core logic                        <CHANNEL_COUNT>                ,
-    maintenance          : input   'core logic                        <CHANNEL_COUNT>                ,
-    command_advance      : input   'core logic                        <CHANNEL_COUNT>                ,
-    trap_executed        : input   'core logic                        <CHANNEL_COUNT>                ,
-    event_advance        : input   'core logic                        <CHANNEL_COUNT>                ,
-    command_advance_ready: output  'core logic                        <CHANNEL_COUNT>                ,
-    event_advance_ready  : output  'core logic                        <CHANNEL_COUNT>                ,
-    event_geometry       : output  'core logic                        <CHANNEL_COUNT>                ,
-    statuses             : input   'core RegisterState::ChannelStatus                 [CHANNEL_COUNT],
-    commands             : output  'core RegisterState::Ring                          [CHANNEL_COUNT],
-    events               : output  'core RegisterState::Ring                          [CHANNEL_COUNT],
-    configurations       : output  'core RegisterState::ChannelConfig                 [CHANNEL_COUNT],
-    actions              : output  'core RegisterState::ChannelActions                [CHANNEL_COUNT],
+    reg_clk: input 'registers clock,
+    reg_rst_n: input 'registers reset_async_low,
+    core_clk: input 'core clock,
+    core_rst_n: input 'core reset_async_low,
+    cfg: modport 'registers $std::axi4_lite_if::<R>::slave,
+    operation: modport 'core DmaRegisterOperation::ingress,
 ) {
+    inst source_port: 'registers my_common_cell::RegisterPort;
+    inst frontend: my_common_cell::AxiLiteRegisterFrontend::<R> (
+        clk: reg_clk, rst_n: reg_rst_n, axi: cfg, core: source_port,
+    );
     inst target_port: 'core my_common_cell::RegisterPort;
     inst crossing: my_common_cell::DuplexMailbox #(
         REQUEST_TYPE : my_common_cell::RegisterBus::Request ,
@@ -52,33 +38,7 @@ pub module DmaRegisterInterface #(
         d_response_ready: target_port.response_ready,
         d_response      : target_port.response      ,
     );
-    inst owners: DmaRegisterBank #(
-        CHANNEL_COUNT  ,
-        BASE_ADDR      ,
-        ATOMIC32       ,
-        ATOMIC64       ,
-    ) (
-        clk                  : core_clk   ,
-        rst_n                : core_rst_n ,
-        port                 : target_port,
-        global_reset_busy                 ,
-        global_fatal                      ,
-        global_clear                      ,
-        global_reset_request              ,
-        global_irq_enable                 ,
-        channel_irq,
-        clear_channels                    ,
-        maintenance                       ,
-        command_advance                   ,
-        trap_executed,
-        event_advance                     ,
-        command_advance_ready             ,
-        event_advance_ready               ,
-        event_geometry                    ,
-        statuses                          ,
-        commands                          ,
-        events                            ,
-        configurations                    ,
-        actions                           ,
+    inst target: DmaRegisterTarget #(BASE_ADDR, CHANNEL_COUNT, ATOMIC32, ATOMIC64) (
+        clk: core_clk, rst_n: core_rst_n, port: target_port, operation,
     );
 }

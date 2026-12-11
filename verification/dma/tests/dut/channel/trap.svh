@@ -115,7 +115,7 @@ class pdma_trap_pending_test extends pdma_base_test;
         flow_.open(job); flow_.submit(); ch.await_consumed();
         flow_.expect_fence(); flow_.close(); cases++;
         if(env.control.irq[0]!==1) `uvm_fatal("TRAP_LEVEL","Missing retained IRQ before reset")
-        ch.request_reset(); ch.finish_reset();
+        env.device.driver.request_channel_reset(ch); env.device.driver.finish_channel_reset(ch);
         begin
             uvm_reg_data_t cause;
             ch.read_reg(irq.cause_reg,cause);

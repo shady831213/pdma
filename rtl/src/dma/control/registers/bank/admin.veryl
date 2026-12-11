@@ -1,0 +1,102 @@
+// Administration aperture. Channel lifecycle remains owned by the execution resources.
+module DmaAdminRegisters #(
+    param BASE: u32 = 0,
+    param CHANNEL_COUNT: u32 = 1,
+) (
+    clk: input clock,
+    rst_n: input reset_async_low,
+    request: input my_common_cell::RegisterBus::Request,
+    commit: input logic,
+    global_reset_busy: input logic,
+    global_fatal: input logic,
+    global_clear: input logic,
+    statuses: input RegisterState::ChannelStatus [CHANNEL_COUNT],
+    global_reset_request: output logic,
+    global_irq_enable: output logic,
+    channel_reset_request: output logic<CHANNEL_COUNT>,
+    result: output RegisterAccess::Result,
+) {
+    const CONTROL_BASE: u32 = BASE + DmaAdminLayout::control_offset(CHANNEL_COUNT as u64) as u32;
+    const CHANNEL_BASE: u32 = BASE + DmaAdminLayout::channels_offset(CHANNEL_COUNT as u64) as u32;
+    const CHANNEL_STRIDE: u32 = DmaAdminLayout::channels_stride(CHANNEL_COUNT as u64) as u32;
+    let   fatal_value    : u64                                             = (if global_fatal ?
+            DmaControlLayout::FATAL_CODE_INTERNAL
+        :
+            DmaControlLayout::FATAL_CODE_NONE
+        ) << DmaControlLayout::FATAL_CODE_LSB;
+    var candidate: RegisterAccess::Result;
+    var channel_results: RegisterAccess::Result [CHANNEL_COUNT];
+    var irq_enable_write: logic;
+    for i in 0..CHANNEL_COUNT :channels {
+        var reset_access: RegisterAccess::Result;
+        always_comb {
+            reset_access = RegisterAccess::leaf(
+                request,
+                CHANNEL_BASE + i * CHANNEL_STRIDE + ChannelAdminLayout::RESET_OFFSET,
+                ChannelAdminLayout::RESET_BYTES,
+                statuses[i].resetting as u64,
+                ChannelAdminLayout::RESET_READ,
+                ChannelAdminLayout::RESET_WRITE,
+                ChannelAdminLayout::RESET_WRITABLE,
+            );
+            channel_results[i] = reset_access;
+            channel_reset_request[i] = commit && reset_access.write && reset_access.value[0];
+        }
+    }
+    always_comb {
+        candidate = RegisterAccess::leaf(
+            request,
+            CONTROL_BASE + DmaControlLayout::IRQ_ENABLE_OFFSET,
+            DmaControlLayout::IRQ_ENABLE_BYTES,
+            global_irq_enable as u64,
+            DmaControlLayout::IRQ_ENABLE_READ,
+            DmaControlLayout::IRQ_ENABLE_WRITE,
+            DmaControlLayout::IRQ_ENABLE_WRITABLE,
+        );
+        if candidate.write && (global_reset_busy || global_clear) {
+            candidate.write  = 0;
+            candidate.status = my_common_cell::RegisterBus::ACCESS_ERROR;
+        }
+        result = candidate;
+        irq_enable_write = candidate.write;
+        candidate = RegisterAccess::leaf(
+            request,
+            CONTROL_BASE + DmaControlLayout::FATAL_OFFSET,
+            DmaControlLayout::FATAL_BYTES,
+            fatal_value,
+            DmaControlLayout::FATAL_READ,
+            DmaControlLayout::FATAL_WRITE,
+            DmaControlLayout::FATAL_WRITABLE,
+        );
+        if candidate.matched {
+            result = candidate;
+        }
+        candidate = RegisterAccess::leaf(
+            request,
+            CONTROL_BASE + DmaControlLayout::RESET_OFFSET,
+            DmaControlLayout::RESET_BYTES,
+            global_reset_busy as u64,
+            DmaControlLayout::RESET_READ,
+            DmaControlLayout::RESET_WRITE,
+            DmaControlLayout::RESET_WRITABLE,
+        );
+        if candidate.matched {
+            result = candidate;
+        }
+        global_reset_request = commit && candidate.write && candidate.value[0];
+        for i in 0..CHANNEL_COUNT {
+            if channel_results[i].matched {
+                result = channel_results[i];
+            }
+        }
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            global_irq_enable = 0;
+        } else if global_clear {
+            global_irq_enable = 0;
+        } else if commit && irq_enable_write {
+            global_irq_enable = result.value[0];
+        }
+    }
+}

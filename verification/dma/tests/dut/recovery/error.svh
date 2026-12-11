@@ -32,7 +32,7 @@ virtual class pdma_error_irq_test extends pdma_base_test;
         flow_.submit();
         flow_.expect_interrupt(TASK_ERROR,writing ? EVENT_CODE_WRITEERROR : EVENT_CODE_READERROR);
         if(channel.delivered!=delivered_before+1) `uvm_fatal("IRQ_DELIVERY","Unexpected channel notification count")
-        platform.fault_enabled=0; flow_.channel.reset(); flow_.close(); cases++;
+        platform.fault_enabled=0; env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass
 

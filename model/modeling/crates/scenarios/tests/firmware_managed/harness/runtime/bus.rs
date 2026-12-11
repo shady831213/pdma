@@ -2,6 +2,7 @@ use super::{AccessError, Hardware, ManagementBus, Shared};
 use hw_model_io::register::RegisterAccess;
 use hw_model_schema::{RegisterAccessError, register_dispatch};
 use pdma_model_contract::memory::FunctionId;
+use pdma_model_dma::RegisterPort;
 use std::sync::Arc;
 
 /// Host work MMIO, checked by the hardware access window on every transaction.
@@ -67,13 +68,14 @@ impl<M: Send> RegisterAccess for HostBus<M> {
                         Err(RegisterAccessError::OutsideWindow { .. }) => {}
                         result => return result.map_err(AccessError::Control),
                     }
-                    match firmware.read(address, bytes) {
+                    match firmware.host_read(address, bytes) {
                         Err(RegisterAccessError::OutsideWindow { .. }) => windows
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .for_function(self.function)
                             .read(address, bytes, |offset, bytes| {
-                                dma.read(
+                                dma.read_port(
+                                    RegisterPort::Work,
                                     offset
                                         .checked_sub(dma_base)
                                         .ok_or(pdma_model_dma::Error::Unmapped)?,
@@ -129,7 +131,9 @@ impl<M: Send> RegisterAccess for HostBus<M> {
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .for_function(self.function)
                             .write(address, bytes, |offset, bytes| {
-                                dma.write(
+                                dma.write_port(
+                                    RegisterPort::Work,
+                                    false,
                                     offset
                                         .checked_sub(dma_base)
                                         .ok_or(pdma_model_dma::Error::Unmapped)?,
@@ -173,7 +177,7 @@ impl<M: Send> RegisterAccess for ManagementBus<M> {
                     result => return result.map_err(AccessError::Control),
                 }
                 match register_dispatch!(
-                    hardware.firmware.read(address, bytes),
+                    hardware.firmware.management_read(address, bytes),
                     hardware
                         .windows
                         .lock()
@@ -182,7 +186,8 @@ impl<M: Send> RegisterAccess for ManagementBus<M> {
                 ) {
                     Err(RegisterAccessError::OutsideWindow { .. }) => hardware
                         .dma
-                        .read(
+                        .read_port(
+                            RegisterPort::Admin,
                             address.checked_sub(dma_base).ok_or(AccessError::Unmapped)?,
                             bytes,
                         )
@@ -232,7 +237,9 @@ impl<M: Send> RegisterAccess for ManagementBus<M> {
                 ) {
                     Err(RegisterAccessError::OutsideWindow { .. }) => hardware
                         .dma
-                        .write(
+                        .write_port(
+                            RegisterPort::Admin,
+                            hardware.firmware.admin_work_write_enable(),
                             address.checked_sub(dma_base).ok_or(AccessError::Unmapped)?,
                             bytes,
                         )

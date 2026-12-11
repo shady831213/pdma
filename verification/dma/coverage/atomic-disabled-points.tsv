@@ -1,0 +1,133 @@
+profiles	reason	metric	owner	site	outcome	detail
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	113	1	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 0 - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 - - 0	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 - - 1	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 - 0 -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 - 1 -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 0 - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - - 1 1 - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - 0 - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - - 1 - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - 0 - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - - 1 - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - 0 - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 - - 1 - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 0 - - - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 1 0 - - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	383	1 1 1 - - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	460	0 - 0 Phase_WordReturn - - - - - - - - - - - - - - - - - - - - 1 0 - - 0 0 1 - - - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	460	0 - 0 Phase_WordReturn - - - - - - - - - - - - - - - - - - - - 1 0 - - 1 - - - - - - - - - -	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	615	0 0 1	-
+direct-basic-2,split-wide-3	atomic-disabled-command	branch	integration.dma.hardware.datapath.execution	625	1	-
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	106	1 0	EXPRESSION (atomic_enabled && (opcode == pdma_rtl_CommandEncoding::SEMAPHORE))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	106	1 1	EXPRESSION (atomic_enabled && (opcode == pdma_rtl_CommandEncoding::SEMAPHORE))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	113	1	EXPRESSION (wide_atomic ? (32'(memory.receipt.data)) : (32'(32'(memory.receipt.data))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	118	1	SUB-EXPRESSION (wide_atomic ? ((&old_word)) : ((&old_word[31:0])))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	118	1 0 1 1	EXPRESSION (semaphore_op && ((!sem_update)) && sem_signal && (wide_atomic ? ((&old_word)) : ((&old_word[31:0]))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	118	1 1 0 1	EXPRESSION (semaphore_op && ((!sem_update)) && sem_signal && (wide_atomic ? ((&old_word)) : ((&old_word[31:0]))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	118	1 1 1 0	EXPRESSION (semaphore_op && ((!sem_update)) && sem_signal && (wide_atomic ? ((&old_word)) : ((&old_word[31:0]))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	118	1 1 1 1	EXPRESSION (semaphore_op && ((!sem_update)) && sem_signal && (wide_atomic ? ((&old_word)) : ((&old_word[31:0]))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	383	0 1 1	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	383	1 0 1	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	383	1 1 0	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	383	1 1 1	EXPRESSION (atomic_enabled && atomic_op && ((current.phase == Phase_WordIssue) || (current.phase == Phase_RetryWait)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	390	0	EXPRESSION (semaphore_op ? (sem_update ? Rmw_Compare : Rmw_Ordinary) : pdma_rtl_AtomicWord::operation(descriptor[290:288]))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	390	0	SUB-EXPRESSION (sem_update ? Rmw_Compare : Rmw_Ordinary)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	390	1	EXPRESSION (semaphore_op ? (sem_update ? Rmw_Compare : Rmw_Ordinary) : pdma_rtl_AtomicWord::operation(descriptor[290:288]))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	390	1	SUB-EXPRESSION (sem_update ? Rmw_Compare : Rmw_Ordinary)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	400	0	EXPRESSION (rmw != Rmw_Ordinary)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	400	1	EXPRESSION (rmw != Rmw_Ordinary)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	401	0	EXPRESSION (semaphore_op ? 6 : descriptor[290:288])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	401	1	EXPRESSION (semaphore_op ? 6 : descriptor[290:288])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	402	0	EXPRESSION (semaphore_op ? (64'(sem_old)) : descriptor[383:320])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	402	1	EXPRESSION (semaphore_op ? (64'(sem_old)) : descriptor[383:320])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	403	0	EXPRESSION (semaphore_op ? (64'((sem_signal ? (sem_old + 1) : (sem_old - 1)))) : descriptor[447:384])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	403	1	EXPRESSION (semaphore_op ? (64'((sem_signal ? (sem_old + 1) : (sem_old - 1)))) : descriptor[447:384])
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	414	0	EXPRESSION (rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	414	1	EXPRESSION (rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	416	0	EXPRESSION (wide_atomic ? 4 : 3)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	416	1	EXPRESSION (wide_atomic ? 4 : 3)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	417	0	EXPRESSION 1 (pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE < pair_size) ? (3'(pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE)) : pair_size)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	417	1	EXPRESSION 1 (pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE < pair_size) ? (3'(pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE)) : pair_size)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	423	0	EXPRESSION 1 wide_atomic ? (3'(((16 - 1) / __std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES))) : (3'(((8 - 1) / __std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	423	1	EXPRESSION 1 wide_atomic ? (3'(((16 - 1) / __std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES))) : (3'(((8 - 1) / __std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES))))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	483	1 0	SUB-EXPRESSION (atomic_op && ((!atomic_enabled)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	563	1	EXPRESSION ((semaphore_op && ((!sem_update))) ? Phase_WordIssue : Phase_Idle)
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	563	1 0	SUB-EXPRESSION (semaphore_op && ((!sem_update)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	563	1 1	SUB-EXPRESSION (semaphore_op && ((!sem_update)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	619	0 1 1	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	619	1 0 1	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	619	1 1 0	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	619	1 1 1	EXPRESSION (semaphore_op && (current.phase == Phase_WordReturn) && (next.phase == Phase_WordIssue))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	625	1 0 1	EXPRESSION (semaphore_op && control_return && ((!sem_update)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	625	1 1 0	EXPRESSION (semaphore_op && control_return && ((!sem_update)))
+direct-basic-2,split-wide-3	atomic-disabled-command	condition	integration.dma.hardware.datapath.execution	625	1 1 1	EXPRESSION (semaphore_op && control_return && ((!sem_update)))
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	390	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	399	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	400	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	401	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	402	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	403	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	408	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	414	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	416	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	417	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	423	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	557	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	558	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	559	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	621	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	626	miss	-
+direct-basic-2,split-wide-3	atomic-disabled-receipt	branch	integration.dma.hardware.endpoint	217	1 1	-
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113	0 0	EXPRESSION (((!old_value)) || vacant)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113	0 1	EXPRESSION (((!old_value)) || vacant)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	114	1 1 0	EXPRESSION (port.valid && port.request.write && write_allowed)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	145	1 0	SUB-EXPRESSION (writes.ready && write_allowed)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172	1 0	EXPRESSION (joined || (writes.returned && ((!atomic_b))))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172	1 0	SUB-EXPRESSION (writes.returned && ((!atomic_b)))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211	0 1 1	SUB-EXPRESSION (((!joined)) && selected[1] && ready)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211	1 0	EXPRESSION (atomic_b || (((!joined)) && selected[1] && ready))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	217	1	SUB-EXPRESSION (joined ? joined_receipt : writes.receipt)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	90	1	EXPRESSION (port.request.rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	143	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	62	0 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && (axi.rlast || ((!found))))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	81	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)
+direct-basic-2,split-wide-3	disabled-word-offer	condition	integration.dma.hardware.datapath.execution	443	1 1 0 1 1 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
+split-wide-3	fetch-failure-publication	condition	integration.dma.hardware.datapath.producers[2].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 0 0 0 0 0 1	-
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 0 0 0 0 1 -	-
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 0 0 0 1 - -	-
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 0 0 1 - - -	-
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 0 1 - - - -	-
+direct-basic-2,split-wide-3	ordinary-write-burst	branch	integration.dma.hardware.endpoint.writer	67	0 1 - - - - -	-
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	114	1	EXPRESSION (port.request.rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	115	1	SUB-EXPRESSION (word64 ? port.request.address[3] : port.request.address[2])
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	115	1 0	EXPRESSION (compare && (word64 ? port.request.address[3] : port.request.address[2]))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	115	1 1	EXPRESSION (compare && (word64 ? port.request.address[3] : port.request.address[2]))
+split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	0	EXPRESSION (((!upper)) ? port.request.data : (word64 ? (1024'({pair[63:0], pair[127:64]})) : (1024'({pair[31:0], pair[63:32]}))))
+direct-basic-2	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	0	EXPRESSION (((!upper)) ? port.request.data : (word64 ? (512'({pair[63:0], pair[127:64]})) : (512'({pair[31:0], pair[63:32]}))))
+split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	0	SUB-EXPRESSION (word64 ? (1024'({pair[63:0], pair[127:64]})) : (1024'({pair[31:0], pair[63:32]})))
+direct-basic-2	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	0	SUB-EXPRESSION (word64 ? (512'({pair[63:0], pair[127:64]})) : (512'({pair[31:0], pair[63:32]})))
+split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	1	SUB-EXPRESSION (word64 ? (1024'({pair[63:0], pair[127:64]})) : (1024'({pair[31:0], pair[63:32]})))
+direct-basic-2	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	150	1	SUB-EXPRESSION (word64 ? (512'({pair[63:0], pair[127:64]})) : (512'({pair[31:0], pair[63:32]})))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION ((address.rmw == Rmw_Compare) ? 6'h31 : 0)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION ((address.rmw == Rmw_Exchange) ? 6'h30 : ((address.rmw == Rmw_Compare) ? 6'h31 : 0))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION ((address.rmw == Rmw_Set) ? 6'h13 : ((address.rmw == Rmw_Exchange) ? 6'h30 : ((address.rmw == Rmw_Compare) ? 6'h31 : 0)))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Add)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Clear)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Exchange)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Set)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION (address.rmw == Rmw_Xor)
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION 1 (address.rmw == Rmw_Add) ? 6'h10 : ((address.rmw == Rmw_Clear) ? 6'h11 : ((address.rmw == Rmw_Xor) ? 6'h12 : ((address.rmw == Rmw_Set) ? 6'h13 : ((address.rmw == Rmw_Exchange) ? 6'h30 : ((address.rmw == Rmw_Compare) ? 6'h31 : 0))))))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION 1 (address.rmw == Rmw_Clear) ? 6'h11 : ((address.rmw == Rmw_Xor) ? 6'h12 : ((address.rmw == Rmw_Set) ? 6'h13 : ((address.rmw == Rmw_Exchange) ? 6'h30 : ((address.rmw == Rmw_Compare) ? 6'h31 : 0)))))
+direct-basic-2,split-wide-3	ordinary-write-burst	condition	integration.dma.hardware.endpoint.writer	67	1	SUB-EXPRESSION 1 (address.rmw == Rmw_Xor) ? 6'h12 : ((address.rmw == Rmw_Set) ? 6'h13 : ((address.rmw == Rmw_Exchange) ? 6'h30 : ((address.rmw == Rmw_Compare) ? 6'h31 : 0))))
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	0
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	1
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	2
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	3
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	4
+direct-basic-2,split-wide-3	ordinary-write-burst	port	integration.dma	awatop	both	5
+direct-basic-2,split-wide-3	ordinary-write-burst	port	memory	awburst	both	0
+direct-basic-2,split-wide-3	ordinary-write-burst	port	memory	awburst	both	1

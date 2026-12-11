@@ -17,8 +17,9 @@ technology/electrical budgets belong to the integrating platform.
 | `impl/dma/reviews/copy-atomic32-{2,8}.tcl` | Reviewed findings for the corresponding AXI5 Atomic32 snapshots identified in the [verification results](../../verification/dma/results.md#optional-two-channel-axi5-atomic32-and-semaphore) |
 | `impl/dma/reviews/dual-atomic-{2,8}ch.tcl` | Reviewed findings for the two- and eight-channel profiles with both atomic widths enabled, identified in the [verification results](../../verification/dma/results.md#native-axi5-atomic64-and-semaphore) |
 
-The current `DmaCore` reviews bind to the 2- and 8-channel profiles with
-both atomic widths enabled. The earlier non-atomic and Atomic32 policies
+The current CDC and RDC reviews bind to each physical topology separately.
+Select `impl/dma/reviews/{direct,split}-ports-{2,8}ch.tcl` for the corresponding
+two- or eight-channel build with both atomic widths enabled. The earlier non-atomic and Atomic32 policies
 identify snapshots with the original hierarchy. Replay historical reviews
 with the design profile and tooling from the corresponding revision.
 
@@ -31,6 +32,14 @@ versions, and the profile applies contracts once per actual instance. See the
 
 ## Integrating an instance
 
+The examples below instantiate the direct core as `soc/dma0`. In the managed
+core, apply the mailbox contract separately to `work_port/crossing` and
+`admin_port/crossing`, each with its own register clock and the common core
+clock. Constrain `admin_work_write_enable` as an input synchronous to `core_clk`.
+A subsystem that stores the firmware CSR in another domain must deliver its
+effective value to the core and expose ordered completion to firmware.
+The memory queues have the same instance paths in both configurations.
+
 The application API accepts a literal RTL instance path and the integration's actual
 clock collections. The budget uses the active SDC time unit. Standalone flows set
 that unit to ns; an integrator must establish its own consistent units and budget.
@@ -39,11 +48,11 @@ that unit to ns; an integrator must establish its own consistent units and budge
 # COMMON_CELL_ROOT comes from resolved metadata (or a bundled resource root).
 source [file join $COMMON_CELL_ROOT constraints ip.tcl]
 
-common_cell_cdc::duplex_mailbox soc/dma0/control/csr/crossing \
+common_cell_cdc::duplex_mailbox soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock] $register_crossing_budget
-common_cell_cdc::async_queue soc/dma0/transport/request_crossing \
+common_cell_cdc::async_queue soc/dma0/hardware/transport/request_crossing \
     [get_clocks dma_clock] [get_clocks memory_clock] $memory_crossing_budget
-common_cell_cdc::async_queue soc/dma0/transport/response_crossing \
+common_cell_cdc::async_queue soc/dma0/hardware/transport/response_crossing \
     [get_clocks memory_clock] [get_clocks dma_clock] $memory_crossing_budget
 ```
 
@@ -65,10 +74,10 @@ qualification, which are not supplied by an SDC maximum-delay constraint.
 
 ```tcl
 # Genus adapter, after technology mapping and before subsequent optimization:
-set sync_cells [common_cell_cdc::synchronizers soc/dma0/control/csr/crossing \
+set sync_cells [common_cell_cdc::synchronizers soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock]]
 set_dont_touch $sync_cells
-set chains [common_cell_cdc::async_queue_chains soc/dma0/transport/request_crossing \
+set chains [common_cell_cdc::async_queue_chains soc/dma0/hardware/transport/request_crossing \
     [get_clocks dma_clock] [get_clocks memory_clock] 8]
 set_dont_touch [common_cell_cdc::synchronizer_cells $chains]
 # Repeat for the response queue with its reversed clocks and actual depth.

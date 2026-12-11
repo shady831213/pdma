@@ -11,6 +11,8 @@ package pdma_vip_pkg;
     import pdma_rtl_CommandState::*;
     `include "env/configuration.svh"
     `include "env/register_adapter.svh"
+    `include "env/register_port.svh"
+    `include "env/managed_registers.svh"
     `include "env/clocks.svh"
     `include "env/memory/memory_backing.svh"
     `include "env/memory/memory_policy.svh"

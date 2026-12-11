@@ -3,7 +3,6 @@ class pdma_channel extends pdma_register_access;
     longint unsigned next_id=1;
     pdma_memory memory;
     ChannelBlock registers;
-    ChannelAdmin admin;
     int unsigned delivered;
     longint unsigned command_address, event_address;
     jvs_memory_acc_block command_allocation, event_allocation;
@@ -13,10 +12,9 @@ class pdma_channel extends pdma_register_access;
     semaphore producer_lock=new(1), event_lock=new(1);
     bit configured, interrupt_driven;
     function new(string name="channel"); super.new(name); endfunction
-    function void bind_registers(DmaRegisters root,int index);
+    function void bind_registers(ChannelBlock work,int index);
         channel_id=index;
-        registers=root.channels_block[index];
-        admin=root.admin_block.channels_block[index];
+        registers=work;
     endfunction
     task setup();
         allocator.malloc(command_allocation,cfg.command_capacity*COMMAND_SIZE,
@@ -73,8 +71,7 @@ class pdma_channel extends pdma_register_access;
     task await_consumed();
         await_reg(registers.command_block.consumer_reg,'1,producer);
     endtask
-    task teardown();
-        reset();
+    task release_rings();
         memory.release_regions(command_address); memory.release_regions(event_address);
         allocator.free(command_allocation); allocator.free(event_allocation);
     endtask
@@ -98,20 +95,10 @@ class pdma_channel extends pdma_register_access;
         end
         event_lock.put();
     endtask
-    task request_reset();
-        write_reg(admin.reset_reg,1<<admin.reset_reg.request_field.get_lsb_pos());
-    endtask
     // Called only after this owner's reset or a completed device-wide reset.
     function void invalidate_after_reset();
         producer=0; event_consumer=0; configured=0;
     endfunction
-    task finish_reset();
-        await_reg(admin.reset_reg,1<<admin.reset_reg.request_field.get_lsb_pos(),0);
-        invalidate_after_reset();
-    endtask
-    task reset();
-        request_reset(); finish_reset();
-    endtask
     task resume_task();
         write_reg(registers.control_block.recovery_block.resume_reg,
             1<<registers.control_block.recovery_block.resume_reg.request_field.get_lsb_pos());

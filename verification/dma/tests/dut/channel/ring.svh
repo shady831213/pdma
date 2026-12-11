@@ -32,7 +32,7 @@ class pdma_same_channel_lifetime_test extends pdma_base_test;
         first.submit(); second.submit();
         second.expect_error(EVENT_CODE_UNSUPPORTED);
         first.expect_fence(); first.close(); cases++;
-        second.channel.reset(); second.close(); cases++;
+        env.device.driver.reset_channel(second.channel); second.close(); cases++;
     endtask
 endclass
 
@@ -77,7 +77,7 @@ class pdma_ring_write_limits_test extends pdma_base_test;
         EventRegisters evt=ch.registers.event_block;
         int unsigned capacity=platform.command_capacity;
         flow_.open(settings());
-        ch.reset();
+        env.device.driver.reset_channel(ch);
         // Publish a full ring before the first enable, so fetch cannot return credits.
         ch.write_reg(cmd.base_reg,ch.command_address);
         ch.write_reg(cmd.capacity_reg,capacity);
@@ -91,7 +91,7 @@ class pdma_ring_write_limits_test extends pdma_base_test;
 
         // Reset discards the disabled queue. After enable, the original base
         // and capacity can be rewritten but a new binding must be rejected.
-        ch.reset(); ch.configure();
+        env.device.driver.reset_channel(ch); ch.configure();
         ch.write_reg(cmd.base_reg,ch.command_address);
         ch.write_reg(cmd.capacity_reg,capacity);
         reject(ch,cmd.base_reg,ch.command_address ^ (64'd1<<32),ch.command_address);

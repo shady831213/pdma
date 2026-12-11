@@ -69,7 +69,7 @@ class pdma_event_boundary_test extends pdma_base_test;
         for(int i=EVENT_SIZE;i<platform.event_capacity*EVENT_SIZE;i++)
             if(env.memory.read_byte(address+i)!==8'ha5)
                 `uvm_fatal("EVENT_BOUNDARY","Error publication overwrote an adjacent event slot")
-        channel.reset(); flow_.close(); cases++;
+        env.device.driver.reset_channel(channel); flow_.close(); cases++;
     endtask
 endclass
 
@@ -101,7 +101,7 @@ class pdma_event_tail_error_test extends pdma_event_boundary_test;
                 env.control.fatal!==0)
                 `uvm_fatal("EVENT_TAIL_ERROR","A partial event became consumable or the failure escaped its channel")
             platform.fault_enabled=0;
-            ch.reset(); flow_.close();
+            env.device.driver.reset_channel(ch); flow_.close();
             flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close();
             cases++;
         end
@@ -120,7 +120,7 @@ class pdma_event_channel_reset_test extends pdma_event_boundary_test;
         pdma_channel ch=flow_.channel;
         pdma_device dev=env.device.driver;
         bit global_scope=action!=ChannelReset;
-        Reset reset_reg=global_scope ? dev.registers.reset_reg : ch.admin.reset_reg;
+        Reset reset_reg=global_scope ? dev.registers.reset_reg : env.device.driver.channel_reset_reg(ch);
         uvm_reg_data_t busy;
         flow_.open(unavailable_command()); hold_publication(flow_);
         if(action inside {FatalThenReset,FatalThenReturn}) begin
@@ -141,9 +141,9 @@ class pdma_event_channel_reset_test extends pdma_event_boundary_test;
             join
             check_unpublished(flow_);
         end
-        if(global_scope) dev.request_reset(); else ch.request_reset();
+        if(global_scope) dev.request_reset(); else env.device.driver.request_channel_reset(ch);
         if(action!=FatalThenReturn) begin
-            ch.read_reg(reset_reg,busy);
+            env.device.driver.read_reg(reset_reg,busy);
             if(busy!==1) `uvm_fatal("EVENT_RESET_DRAIN","Reset completed with the event B response still held")
             check_unpublished(flow_);
             release_write();

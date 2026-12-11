@@ -9,7 +9,7 @@ class pdma_unsupported_command_test extends pdma_base_test;
         job.expect_payload_unchanged=1;
         flow_.open(job);
         flow_.submit(); flow_.expect_error(EVENT_CODE_UNSUPPORTED);
-        flow_.channel.reset(); flow_.close(); cases++;
+        env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass
 
@@ -25,7 +25,7 @@ class pdma_malformed_command_test extends pdma_base_test;
         flow_.open(job);
         job.opcode='1;
         flow_.submit(); flow_.expect_fatal(pdma_rtl_ChannelRecoveryLayout::FATAL_CODE_COMMANDREAD);
-        flow_.channel.reset(); flow_.close(); cases++;
+        env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass
 
@@ -83,7 +83,7 @@ class pdma_fetch_failure_frontier_test extends pdma_base_test;
             end
             target.expect_fatal(pdma_rtl_ChannelRecoveryLayout::FATAL_CODE_COMMANDREAD);
             target.channel.await_reg(target.channel.registers.command_block.consumer_reg,'1,consumer);
-            platform.fault_enabled=0; target.channel.reset(); target.close();
+            platform.fault_enabled=0; env.device.driver.reset_channel(target.channel); target.close();
             target.open(single_burst_copy()); target.submit(); target.expect_fence(); target.close(); cases++;
         end
     endtask
@@ -114,7 +114,7 @@ class pdma_overflowing_copy_test extends pdma_base_test;
                 commands.push_back(Command_t'(record_value));
                 commands.push_back(job.fence_record());
                 flow_.submit_records(commands); flow_.expect_error(EVENT_CODE_INVALIDLENGTH);
-                flow_.channel.reset(); flow_.close(); cases++;
+                env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
             end
     endtask
 endclass
@@ -140,6 +140,6 @@ class pdma_reserved_trap_test extends pdma_base_test;
         flow_.channel.read_reg(cause_reg,cause);
         if(cause[cause_reg.trap_field.get_lsb_pos()]!==0 || job.read_fence(env.memory)!==0)
             `uvm_fatal("TRAP_ENCODING","Malformed Trap or its successor produced a side effect")
-        flow_.channel.reset(); flow_.close(); cases++;
+        env.device.driver.reset_channel(flow_.channel); flow_.close(); cases++;
     endtask
 endclass

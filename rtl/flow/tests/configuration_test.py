@@ -43,11 +43,20 @@ class ConfigurationTest(unittest.TestCase):
 
     def test_illegal_profiles_fail_before_tools(self):
         for extra in ({'channels': 0}, {'channels': 9}, {'slots': 0}, {'register_bits': 16},
-                      {'memory_bits': 96}, {'memory_bits': 2048}, {'read_outstanding': 0},
+                      {'memory_bits': 96}, {'memory_bits': 1024}, {'memory_bits': 2048},
+                      {'read_outstanding': 0},
                       {'write_outstanding': False}, {'request_depth': 3}, {'receipt_depth': 1},
                       {'burst_beats': 257}, {'memory_bits': 32, 'burst_beats': 1}):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 configuration.resolve(extra)
+
+    def test_managed_eight_channel_wide_profile(self):
+        profile = SOURCE.parents[1] / 'profiles/managed-8ch-512.json'
+        with patch.dict(os.environ, {}, clear=True):
+            c = configuration.selected(profile)
+        self.assertEqual((c['channels'], c['register_ports'], c['register_bits']), (8, 2, 64))
+        self.assertEqual((c['memory_axi_version'], c['atomic32'], c['atomic64']), (5, 1, 1))
+        self.assertEqual((c['memory_bytes'], c['rows'], c['row_bits']), (64, 64, 4096))
 
     def test_profile_requires_an_object(self):
         for value in ([], [1, 2], False, 0, "channels"):

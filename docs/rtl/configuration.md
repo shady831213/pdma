@@ -109,7 +109,7 @@ An empty object uses the native defaults. None is software writable.
 | `memory_axi_version` | 4 selects the AXI4 port; 5 also exposes the six-bit AWATOP output, tied low for ordinary transfers | 5 |
 | `atomic32` | 1 enables native 32-bit Atomic and Semaphore. Requires an AXI5 platform that implements those operations. | 0 |
 | `atomic64` | 1 enables native 64-bit Atomic and Semaphore independently of Atomic32. Requires AXI5 and at least 16 retained burst bytes for the two CompareExchange operands. | 0 |
-| `memory_bits` | Ordinary AXI data width, 32/64/128/256/512/1024 | 64 |
+| `memory_bits` | Ordinary AXI data width, 32/64/128/256/512 | 64 |
 | `burst_beats` | Maximum beats in one retained memory request, 1..256 | 8 |
 | `slots` | Burst rows reserved for each channel | 8 |
 | `read_outstanding` | AXI read tracking capacity | 8 |
@@ -232,9 +232,14 @@ The native AXI5 profiles enabling both atomic widths also met final synthesized
 setup at two and eight channels with the default 64-bit memory bus. See the
 [per-clock measurements](../../verification/dma/results.md#mapped-synthesis-with-both-atomic-widths-enabled).
 
-Additional focused functional regressions exercise 256-, 512- and 1024-bit
-memory ports and a 256-beat burst configuration.
-The [verification record](../../verification/dma/results.md) lists the tested
-combinations. These four profiles have no synthesis qualification. The
+The [eight-channel wide profile](../../rtl/profiles/managed-8ch-512.json)
+combines a 512-bit AXI5 memory port, both atomic widths and two 64-bit
+register ports. With eight beats per burst and eight slots per channel, its
+Copy RAM holds 64 rows of 4,096 bits. The eight-channel 64-bit memory build
+isolates channel scaling at the default bus width. The three-channel AXI4
+build also checks a non-power-of-two count with a 128-bit data bus.
+
+The [verification record](../../verification/dma/results.md) retains historical
+measurements, including a 1,024-bit experiment outside the current range. The
 capacitance-only RAM boundary still excludes physical SRAM area, power and
 intrinsic timing. New profile legality is not physical signoff.

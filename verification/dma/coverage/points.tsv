@@ -33,26 +33,26 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8	atomic-extra-beat	line	integration.dma.endpoint.native_atomic.collect	106 => 108	miss	-
 2,8	atomic-joined-backpressure	condition	integration.dma.endpoint.native_atomic.collect	90 => 92	1 0	EXPRESSION (returned && accepted)
 2,8	atomic-live-address	condition	integration.dma.endpoint.native_atomic.collect	49	0 1 1 1	EXPRESSION (live && addressed && ((!got_r)) && (r_id == id_t'({owner.channel, 1'b1})))
-2,8	atomic-old-read-bypasses-full-lane	condition	integration.dma.endpoint.reader	80 => 81	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)
-2,8	atomic-read-id	condition	integration.dma.endpoint.reader	142 => 143	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+legacy-reader-atomic	atomic-old-read-bypasses-full-lane	condition	integration.dma.endpoint.reader	80 => 81	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)
+legacy-reader-atomic	atomic-read-id	condition	integration.dma.endpoint.reader	142 => 143	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
 2,8	atomic-single-beat	branch	integration.dma.endpoint.native_atomic.collect	101 => 103	1 0 - 1	-
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106 => 108	1 0	EXPRESSION (split && ((!bad_r)))
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	106 => 108	1 1	EXPRESSION (split && ((!bad_r)))
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	36	0 0	EXPRESSION (((!split)) || received_first)
 2,8	atomic-single-beat	condition	integration.dma.endpoint.native_atomic.collect	36	0 1	EXPRESSION (((!split)) || received_first)
 2,8	atomic-single-beat	line	integration.dma.endpoint.native_atomic.collect	107 => 109	miss	-
-2	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
-8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
+memory64-2	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
+memory64-8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 8) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.length == 3'b1)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.length == 3'h3)
-2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.size == 3'h4)
+memory64-2,memory64-8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.size == 3'h4)
 2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
 2	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__2__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2] => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
 8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4) => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4)
 8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__8__4__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2] => SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 4) [occurrence 2]
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.length == 3'b1)
 2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.length == 3'h3)
-2,8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.size == 3'h4)
+memory64-2,memory64-8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.size == 3'h4)
 2,8	atop-encodings	port	integration.dma	awatop	both	2
 2,8	atop-encodings	port	integration.dma	awatop	both	3
 2,8,direct-basic-2,split-wide-3	axi-reset-valid	condition	integration.dma.frontend	61 => 62	1 1 1 0	EXPRESSION (axi.awvalid && ((!aw_full)) && ((!write_busy)) && rst_n)
@@ -116,31 +116,31 @@ profiles	reason	metric	owner	site	outcome	detail
 2,8,direct-basic-2,split-wide-3	external-orphan	condition	integration.dma.datapath.execution	246	1 1 1 0	EXPRESSION (memory.returned && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8) && ((!memory.receipt.orphan))) => EXPRESSION (memory.returned && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= pdma_rtl_DmaConfig::SLOTS) && ((!memory.receipt.orphan)))
 2,8,direct-basic-2,split-wide-3	external-orphan	condition	integration.dma.datapath.execution	82	1 1 0 1	EXPRESSION (memory.returned && memory.accepted && ((!memory.receipt.orphan)) && (memory.receipt.tag.channel == selected))
 2,8	external-orphan	condition	integration.dma.endpoint.native_atomic.collect	51 => 53	1 1 1 0 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
-2,8,direct-basic-2,split-wide-3	external-orphan	condition	integration.dma.endpoint.reader	142 => 143	1 1 1 0 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+legacy-reader	external-orphan	condition	integration.dma.endpoint.reader	142 => 143	1 1 1 0 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
 2,8,direct-basic-2,split-wide-3	fault-requires-failed	condition	integration.dma.datapath.execution	100	1 0 1 1	EXPRESSION (control_return && memory.receipt.failed && memory.receipt.page_fault && ((!memory.receipt.protocol_error)))
 2,8,direct-basic-2,split-wide-3	fetch-disable-between-fragments	condition	integration.dma.datapath.producers[{channel}].active.fetch	85	0 1 1 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
 8	fetch-discarded-error	condition	integration.dma.datapath.producers[{channel}].active.fetch	60	1 1 0	EXPRESSION (returned && failed && ((!discard_returns)))
 8	fetch-discarded-error	condition	integration.dma.datapath.producers[{channel}].active.fetch	86	1 0 1	EXPRESSION (returned && ((!discard_returns)) && (failed || ((received_bytes + reply_bytes) == pdma_rtl_CommandLayout::EXTENT)))
-8,direct-basic-2,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[0].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8,direct-basic-2,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[0].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[1].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[1].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[3].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[3].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[4].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[4].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[5].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[5].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8,direct-basic-2,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[0].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8,direct-basic-2,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[0].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[1].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8,split-wide-3	fetch-failed-fragment	condition	integration.dma.datapath.producers[1].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[3].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[3].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[4].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[4].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[5].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
+memory64-8	fetch-failed-fragment	condition	integration.dma.datapath.producers[5].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
 2	fetch-failed-fragment	condition	integration.dma.datapath.producers[{channel}].active.fetch	85	1 1 0 1	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
 2	fetch-failed-fragment	condition	integration.dma.datapath.producers[{channel}].active.fetch	85	1 1 1 0	EXPRESSION (enabled && issuing && ((!bus_failure)) && ((!stop_issue)))
-8,direct-basic-2,split-wide-3	fetch-failure-publication	condition	integration.dma.datapath.producers[0].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8,direct-basic-2,split-wide-3	fetch-failure-publication	condition	integration.dma.datapath.producers[1].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8	fetch-failure-publication	condition	integration.dma.datapath.producers[3].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8	fetch-failure-publication	condition	integration.dma.datapath.producers[4].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8,direct-basic-2,split-wide-3	fetch-failure-publication	condition	integration.dma.datapath.producers[0].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8,direct-basic-2,split-wide-3	fetch-failure-publication	condition	integration.dma.datapath.producers[1].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8	fetch-failure-publication	condition	integration.dma.datapath.producers[3].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8	fetch-failure-publication	condition	integration.dma.datapath.producers[4].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
 legacy-8,direct-8	fetch-failure-publication	condition	integration.dma.datapath.producers[5].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8	fetch-failure-publication	condition	integration.dma.datapath.producers[6].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8	fetch-failure-publication	condition	integration.dma.datapath.producers[7].active.fetch	61	1 1 0 1 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
-8	fetch-failure-publication	condition	integration.dma.datapath.producers[7].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8	fetch-failure-publication	condition	integration.dma.datapath.producers[6].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8	fetch-failure-publication	condition	integration.dma.datapath.producers[7].active.fetch	61	1 1 0 1 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
+memory64-8	fetch-failure-publication	condition	integration.dma.datapath.producers[7].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
 2	fetch-failure-publication	condition	integration.dma.datapath.producers[{channel}].active.fetch	61	1 1 1 0 1 1	EXPRESSION (enabled && ((!issuing)) && ((!stop_issue)) && ((!bus_failure)) && (occupied < DEPTH) && (position != ring.producer))
 2,8,direct-basic-2,split-wide-3	fetch-range	branch	integration.dma.datapath.producers[{channel}].active.fetch	180	1	-
 2,8,direct-basic-2,split-wide-3	fetch-range	branch	integration.dma.datapath.producers[{channel}].active.fetch	90	0 0 - - - - - - 1 - - - -	-
@@ -229,11 +229,11 @@ legacy-8,direct-8	fetch-failure-publication	condition	integration.dma.datapath.p
 2,8,direct-basic-2,split-wide-3	memory-attributes	port	memory	awregion	both	3
 2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	0 0 1 0	SUB-EXPRESSION 1 (r_last != expected_last) || 2 (received_first && ((r_failed != read_failed) || (r_fault != read_fault))) || 3 (2'(r_resp) == 1) || 4 ((r_user != 2'b0) && ((r_user != 2'b1) || (2'(r_resp) < 2))))
 2,8	nonexclusive-response	condition	integration.dma.endpoint.native_atomic.collect	83 => 85	1	SUB-EXPRESSION (2'(r_resp) == 1)
-2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.reader	107 => 108	1 1 0	EXPRESSION ((((!accumulated.failed)) || accumulated.page_fault) && (axi.ruser == 2'b1) && (2'(axi.rresp) >= 2))
-2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	0 0 1 0	EXPRESSION 1 accumulated.protocol_error || 2 (axi.rlast != (beat == head.length)) || 3 (2'(axi.rresp) == 1) || 4 ((axi.ruser != 2'b0) && ((axi.ruser != 2'b1) || (2'(axi.rresp) < 2))))
-2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	1	SUB-EXPRESSION (2'(axi.rresp) == 1)
-2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206	0 1 0	EXPRESSION (((!found)) || (2'(axi.bresp) == 1) || ((axi.buser != 2'b0) && ((axi.buser != 2'b1) || (2'(axi.bresp) < 2))))
-2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206	1	SUB-EXPRESSION (2'(axi.bresp) == 1)
+legacy-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	107 => 108	1 1 0	EXPRESSION ((((!accumulated.failed)) || accumulated.page_fault) && (axi.ruser == 2'b1) && (2'(axi.rresp) >= 2))
+legacy-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	0 0 1 0	EXPRESSION 1 accumulated.protocol_error || 2 (axi.rlast != (beat == head.length)) || 3 (2'(axi.rresp) == 1) || 4 ((axi.ruser != 2'b0) && ((axi.ruser != 2'b1) || (2'(axi.rresp) < 2))))
+legacy-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	110 => 111	1	SUB-EXPRESSION (2'(axi.rresp) == 1)
+2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206 => 241	0 1 0	EXPRESSION (((!found)) || (2'(axi.bresp) == 1) || ((axi.buser != 2'b0) && ((axi.buser != 2'b1) || (2'(axi.bresp) < 2))))
+2,8,direct-basic-2,split-wide-3	nonexclusive-response	condition	integration.dma.endpoint.writer	200 => 206 => 241	1	SUB-EXPRESSION (2'(axi.bresp) == 1)
 2,8,direct-basic-2,split-wide-3	optional-clear	branch	integration.dma.control.csr.crossing.requests.g_dst_side.u_edge_detector	28	0 1	-
 2,8,direct-basic-2,split-wide-3	optional-clear	branch	integration.dma.control.csr.crossing.requests.g_src_side.u_edge_detector	28	0 1	-
 2,8,direct-basic-2,split-wide-3	optional-clear	branch	integration.dma.control.csr.crossing.responses.g_dst_side.u_edge_detector	28	0 1	-
@@ -288,13 +288,13 @@ legacy-8,direct-8	fetch-failure-publication	condition	integration.dma.datapath.p
 2,8,direct-basic-2,split-wide-3	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	204	miss	-
 2,8,direct-basic-2,split-wide-3	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	84	miss	-
 2,8,direct-basic-2,split-wide-3	optional-clear	line	integration.dma.endpoint.writer.data.u_controller	85	miss	-
-2,8,direct-basic-2,split-wide-3	payload-global-stop	condition	integration.dma.datapath.execution	451 => 455	1 1 0	EXPRESSION (payload.valid && channels.configuration[selected].enable && ((!globally_stopped)))
+2,memory64-8,direct-basic-2,split-wide-3	payload-global-stop	condition	integration.dma.datapath.execution	451 => 455	1 1 0	EXPRESSION (payload.valid && channels.configuration[selected].enable && ((!globally_stopped)))
 2,8,direct-basic-2,split-wide-3	phase-encoding	branch	integration.dma.datapath.execution.segments	151	0 0 1 MISSING_DEFAULT - - - - - - - - - - - - -	-
 2,8,direct-basic-2,split-wide-3	protocol-cancel	condition	integration.dma.datapath.execution.copy	203 => 210	1 1 1 1 0 1	EXPRESSION 1 receiving && 2 returned_usable && 3 (states[return_row] == State_Reading) && 4 ((!memory.receipt.failed)) && 5 ((!memory.receipt.protocol_error)) && 6 ((!cancel[return_channel])))
 2,direct-basic-2	publish-credit	condition	integration.dma.datapath.execution	587 => 591	1 0	EXPRESSION (memory.valid && memory.ready)
 2,8,direct-basic-2,split-wide-3	read-burst	port	memory	arburst	both	0
 2,8,direct-basic-2,split-wide-3	read-burst	port	memory	arburst	both	1
-2,8,direct-basic-2,split-wide-3	read-burst-length	branch	integration.dma.endpoint.reader	142 => 143	1 0	-
+legacy-reader	read-burst-length	branch	integration.dma.endpoint.reader	142 => 143	1 0	-
 2,8,direct-basic-2,split-wide-3	register-request-credit	condition	integration.dma.control.csr.crossing.requests	63	1 0	EXPRESSION (is_valid && g_src_side.ready)
 2,8,direct-basic-2,split-wide-3	register-request-credit	condition	integration.dma.control.csr.crossing.requests	72	1 0	EXPRESSION (is_valid && g_src_side.ready)
 2,8,direct-basic-2,split-wide-3	register-request-credit	condition	integration.dma.frontend	152 => 158	1 0	EXPRESSION (core.request_valid && core.request_ready)
@@ -350,29 +350,47 @@ legacy-8,direct-8	fetch-failure-publication	condition	integration.dma.datapath.p
 2,direct-basic-2,split-wide-3	tagged-return	condition	integration.dma.datapath.execution.copy	106 => 110	0 1 1	EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= 4'h8)) => EXPRESSION (return_owner_valid && (memory.receipt.tag.slot != 4'b0) && (memory.receipt.tag.slot <= pdma_rtl_DmaConfig::SLOTS))
 2,direct-basic-2,split-wide-3	tagged-return	condition	integration.dma.datapath.execution.copy	186 => 192	1 0	EXPRESSION (memory.returned && return_owner_valid)
 2,direct-basic-2,split-wide-3	tagged-return	condition	integration.dma.datapath.execution.copy	89 => 93	0	EXPRESSION (return_owner_valid ? memory.receipt.tag.channel : 0)
-2,8,direct-basic-2,split-wide-3	terminal-ready	condition	integration.dma.endpoint.reader	142 => 143	1 1 0 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
-2,8,direct-basic-2,split-wide-3	terminal-ready	condition	integration.dma.endpoint.reader.receipt	45	0 1	EXPRESSION (s_ready && s_valid)
+legacy-reader	terminal-ready	condition	integration.dma.endpoint.reader	142 => 143	1 1 0 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
+legacy-reader	terminal-ready	condition	integration.dma.endpoint.reader.receipt	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8,direct-basic-2,split-wide-3	terminal-ready	condition	integration.dma.endpoint.writer.receipt	45	0 1	EXPRESSION (s_ready && s_valid)
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	arlen	both	3
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	arlen	both	4
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	arlen	both	5
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	arlen	both	6
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	arlen	both	7
-2,8,direct-basic-2	transfer-width	port	memory	arsize	both	2
+memory64-2,memory64-8,direct-basic-2	transfer-width	port	memory	arsize	both	2
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	awlen	both	3
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	awlen	both	4
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	awlen	both	5
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	awlen	both	6
 2,8,direct-basic-2,split-wide-3	transfer-width	port	memory	awlen	both	7
-2,8,direct-basic-2	transfer-width	port	memory	awsize	both	2
+memory64-2,memory64-8,direct-basic-2	transfer-width	port	memory	awsize	both	2
 2,8	vacant-atomic-tag	condition	integration.dma.endpoint.native_atomic.collect	51 => 53	0 1 1 1 1	EXPRESSION (live && ((!got_b)) && b_valid && ((!b_receipt.orphan)) && (b_receipt.tag == owner))
 2,8,direct-basic-2,split-wide-3	valid-ring-end	condition	integration.dma.datapath.execution	569 => 573	0 1	EXPRESSION (((!channels.event_geometry[selected])) || event_end[64])
 2,8,direct-basic-2,split-wide-3	walk-grant	condition	integration.dma.datapath.execution	213	0 1 1 1	EXPRESSION (selected_valid && (current.phase == Phase_WalkSegments) && ((!shutdown[selected])) && ((!globally_stopped)))
-2,8,direct-basic-2,split-wide-3	word-intervention	condition	integration.dma.datapath.execution	439 => 443	1 1 1 0 1 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
+2,memory64-8,direct-basic-2,split-wide-3	word-intervention	condition	integration.dma.datapath.execution	439 => 443	1 1 1 0 1 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
 2,8,direct-basic-2,split-wide-3	word-intervention	condition	integration.dma.datapath.execution	439 => 443	1 1 1 1 0 1	EXPRESSION 1 selected_valid && 2 ((!discard_saved[selected])) && 3 channels.configuration[selected].enable && 4 ((!shutdown[selected])) && 5 ((!globally_stopped)) && 6 ((current.phase == Phase_WordIssue) || ((current.phase == Phase_RetryWait) && ((!capturing[selected]))) || ((current.phase == Phase_Publish) && channels.event_geometry[selected] && channels.event_ready[selected])))
 2,8,direct-basic-2,split-wide-3	word-intervention	condition	integration.dma.datapath.execution	464 => 468	1 0 1 1 1	EXPRESSION (selected_valid && ((!globally_stopped)) && channels.configuration[selected].enable && head_valid[selected] && ((!capturing[selected])))
 2,direct-basic-2	word-intervention	condition	integration.dma.datapath.execution	539 => 543	1 0	EXPRESSION (memory.valid && memory.ready)
-2,8,direct-basic-2,split-wide-3	write-fifo-credit	condition	integration.dma.endpoint.writer	62	0 1	EXPRESSION (( ! (address_full || data_full) ) && issue_ready)
+2,8,direct-basic-2,split-wide-3	write-fifo-credit	condition	integration.dma.endpoint.writer	62 => 62 => 65	0 1	EXPRESSION (( ! (address_full || data_full) ) && issue_ready)
 2,8,direct-basic-2,split-wide-3	write-id	port	memory	awid	both	0
 2,direct-basic-2	write-pool-issue-credit	condition	integration.dma.endpoint.writer.order	30	1 0	EXPRESSION (issue_valid && issue_ready)
 2,8,direct-basic-2,split-wide-3	write-user	port	memory	wuser	both	0
+beat-reader-atomic	atomic-old-read-bypasses-full-lane	condition	integration.dma.endpoint.reader	70	1 0	EXPRESSION (atomic_r || input_ready)
+beat-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	161	1 1 0	EXPRESSION ((((!accumulated.failed)) || accumulated.page_fault) && (matched.user == 2'b1) && (2'(matched.resp) >= 2))
+beat-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	164	0 0 1 0	EXPRESSION 1 accumulated.protocol_error || 2 (matched.last != matched.expected_last) || 3 (2'(matched.resp) == 1) || 4 ((matched.user != 2'b0) && ((matched.user != 2'b1) || (2'(matched.resp) < 2))))
+beat-reader	nonexclusive-response	condition	integration.dma.endpoint.reader	164	1	SUB-EXPRESSION (2'(matched.resp) == 1)
+beat-reader	external-orphan	condition	integration.dma.endpoint.reader	199	1 0 1	EXPRESSION (take && found && ((!axi.rlast)))
+beat-reader	read-burst-length	branch	integration.dma.endpoint.reader	199	1 0	-
+forward-reader	external-orphan	line	integration.dma.endpoint.reader	167	miss	-
+forward-reader	external-orphan	line	integration.dma.endpoint.reader	168	miss	-
+forward-reader	external-orphan	line	integration.dma.endpoint.reader	169	miss	-
+forward-reader	external-orphan	condition	integration.dma.endpoint.reader	106	0 1	EXPRESSION (matched.last || matched.orphan)
+forward-reader	read-last-position	condition	integration.dma.endpoint.reader	164	0 1 0 0	EXPRESSION 1 accumulated.protocol_error || 2 (matched.last != matched.expected_last) || 3 (2'(matched.resp) == 1) || 4 ((matched.user != 2'b0) && ((matched.user != 2'b1) || (2'(matched.resp) < 2))))
+forward-reader	read-last-position	condition	integration.dma.endpoint.reader	164	1	SUB-EXPRESSION (matched.last != matched.expected_last)
+forward-reader	external-orphan	branch	integration.dma.endpoint.reader	166	1	-
+memory512-8	compare-pair-size	condition	integration.dma.datapath.execution	417	1	EXPRESSION 1 (pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE < pair_size) ? (3'(pdma_rtl___DmaMemory____std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2_DATA_WIDTH_BYTES__DmaConfig_BURST_BEATS__DmaConfig_SLOTS::DATA_SIZE)) : pair_size)
+memory512-8	compare-pair-size	branch	integration.dma.datapath.execution	383	1 - - - - - 1 - 1 -	-
+memory512-8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (__std___axi4_pkg__64__pdma_rtl_DmaConfig_MEMORY_BYTES__pdma_rtl_DmaConfig_ID_BITS__35__1__2__35__2::DATA_WIDTH_BYTES == 8)
+memory512-8	atomic-transfer-width	condition	integration.dma.endpoint	91	0	SUB-EXPRESSION (port.request.length == 3'b1) [occurrence 2]
+memory512-8	atomic-transfer-width	condition	integration.dma.endpoint	91	1	SUB-EXPRESSION (port.request.length == 3'b1) [occurrence 2]

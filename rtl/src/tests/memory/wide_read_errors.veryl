@@ -1,0 +1,55 @@
+// The registered reader can only encounter these errors on an accepted R.
+// Keep a real owner live across an unsolicited nonterminal beat, then send
+// an early RLAST for the next request with the same RID.
+#[test(wide_read_response_ownership_errors)]
+module WideReadErrorsTest {
+    alias package B = $std::axi4_pkg::<64, 64, 4, 35, 1, 2, 35, 2>;
+    inst clk : $tb::clock_gen #( period: 10 );
+    inst rst : $tb::reset_gen ( clk );
+    inst port: DmaMemoryPort::<64>;
+    inst axi : $std::axi4_if::<B>;
+    inst dut : DmaAxiRead::<B> ( clk, rst_n: rst, port, axi );
+    var received: u32;
+    initial {
+        port.valid    = 0;
+        port.accepted = 1;
+        port.request  = '0;
+        axi.arready   = 1;
+        axi.rvalid    = 0;
+        axi.rresp     = 0 as B::resp_t;
+        axi.ruser     = 0;
+        rst.assert();
+        clk.next(3);
+        port.valid        = 1;
+        port.request.size = 6;
+        for i in 0..2 {
+            port.request.tag.slot = i + 1;
+            port.request.length   = i;
+            $assert(port.ready && axi.arvalid && axi.arid == 1, "WIDE_ERROR_ISSUE");
+            clk.next();
+        }
+        port.valid = 0;
+        received = 0;
+        for cycle in 0..8 {
+            axi.rvalid = cycle <: 3;
+            axi.rid    = if cycle == 0 ? 15 : 1;
+            axi.rlast  = cycle != 0;
+            axi.rdata  = cycle + 1;
+            $assert(!axi.rvalid || axi.rready, "WIDE_ERROR_ACCEPT");
+            if port.returned {
+                case received {
+                    0: $assert(port.receipt.orphan && port.receipt.protocol_error, "WIDE_ERROR_UNOWNED");
+                    1: $assert(!port.receipt.orphan && !port.receipt.protocol_error
+                        && port.receipt.tag.slot == 1 && port.receipt.data == 2, "WIDE_ERROR_REAL_OWNER");
+                    2: $assert(!port.receipt.orphan && port.receipt.protocol_error
+                        && port.receipt.tag.slot == 2, "WIDE_ERROR_EARLY_LAST");
+                    default: $assert(0, "WIDE_ERROR_DUPLICATE");
+                }
+                received = received + 1;
+            }
+            clk.next();
+        }
+        $assert(received == 3, "WIDE_ERROR_DELIVERY");
+        $finish();
+    }
+}

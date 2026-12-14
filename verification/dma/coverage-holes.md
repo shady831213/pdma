@@ -5,8 +5,9 @@
 The [review table](coverage/points.tsv) identifies the channel profile, instance,
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
-Where the native Veryl top changed the emitted SV, `old => native` records both
-exact coordinates or expressions. The reviewed hardware fingerprint selects one.
+An entry can record successive locations as `original => native top => AXI beat slices`.
+The hardware fingerprint selects the applicable revision. When a site stays
+in place, the last recorded coordinate continues to apply.
 For the physical register-port configurations, the checker relocates unchanged
 datapath, memory and bus cells to their elaborated instance paths. The
 [register port table](coverage/register-port-points.tsv) identifies the
@@ -35,8 +36,40 @@ semaphore update or issue an atomic AXI request. The endpoint elaborates
 without the old-value collector, ties its join signals low, and supplies
 Ordinary to the writer. The [atomic-disabled table](coverage/atomic-disabled-points.tsv)
 identifies the corresponding expression outcomes, branch choices and pin
-directions. The four dual-atomic profiles exercise native operations and
+directions. The five dual-atomic profiles exercise native operations and
 require independent return checks. Each profile is bound to its elaborated HDL.
+
+### AXI read width and response ownership
+
+The hardware fingerprint selects the original reader or the reader with a
+beat lookup slice. The latter bypasses the slice at 32 and 64 bits. On wider
+ports the slice stores only accepted ordinary R beats. An idle RID cannot
+exercise the unowned-response branch, and idle RLAST cannot mismatch an
+active burst's length. The `forward-reader` rows cover only illegal responder
+behavior. The [wide error test](../../rtl/src/tests/memory/wide_read_errors.veryl)
+checks the error attribution for an unsolicited RID and an early RLAST. The
+[endpoint errors test](../../rtl/src/tests/memory/errors.veryl) also checks a
+late RLAST spanning the beat counter's range.
+
+Backpressure on an ordinary return is legal. The registered reader must hold
+a stalled beat, keep ownership after tracker reuse and let atomic returns
+bypass the stall. The [wide reader test](../../rtl/src/tests/memory/read_profile.veryl)
+checks all three. The original reader's terminal-ready exclusion is inapplicable
+to this storage boundary.
+
+At 512 bits, the [wide write test](../../rtl/src/tests/memory/wide_write.veryl)
+stalls the final beat after AW has advanced to a second ID. It checks that the
+lane data and strobes stay valid, that neither ID gets early B credit, and that
+the next full-width beat follows without a bubble. The two responses return
+in reverse order and must match their original tags.
+
+For dual-atomic builds, `memory<bits>-<channels>` selects width-specific
+points independently of the register topology. At equal channel count the
+64-bit and 512-bit memory ports have different constant SIZE bits and take
+different AtomicCompare width branches. The review checks the expression
+and its occurrence, including repeated LEN tests.
+
+### Scalar write admission
 
 The unsupported-command cases do not exercise every ordering on an ordinary
 scalar write. A [directed engine test](../../rtl/src/tests/execution/word_admission.veryl)
@@ -44,6 +77,8 @@ holds a Fence before memory accepts it, disables its channel, and gives the
 engine credit. It checks that no write issues on three disabled clock edges.
 On reenabling, the same address and data must issue once and retire on the
 matching receipt.
+
+### Whole-core checks
 
 The [review command](coverage/report/review_dma.py) reports raw hits, reviewed waivers
 and outstanding points separately. It binds the review to the RTL snapshot,

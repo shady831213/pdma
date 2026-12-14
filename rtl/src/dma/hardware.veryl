@@ -38,6 +38,9 @@ module DmaCoreHardware::<
     fatal          : output  'core      logic                                        ,
 ) {
     initial {
+        if B::DATA_WIDTH_BYTES >: 64 {
+            $fatal(1, "DMA memory data width exceeds 512 bits");
+        }
         if B::ID_LENGTH <: $clog2(2 * CHANNEL_COUNT) || PREFETCH_DEPTH == 0 {
             $fatal(1, "Invalid command depth or AXI ID width");
         }

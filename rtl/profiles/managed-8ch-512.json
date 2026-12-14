@@ -1,0 +1,9 @@
+{
+  "channels": 8,
+  "register_ports": 2,
+  "register_bits": 64,
+  "memory_axi_version": 5,
+  "memory_bits": 512,
+  "atomic32": 1,
+  "atomic64": 1
+}

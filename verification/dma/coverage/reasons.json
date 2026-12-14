@@ -28,11 +28,11 @@
     "evidence": "rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/memory/axi/read.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "atomic-enabled": {
-    "reason": "The width bit selects between atomic32 and atomic64. Both are set in these two elaborations. Atomic-disabled configurations have independent acceptance tests.",
+    "reason": "The width bit selects between atomic32 and atomic64. Each dual-atomic build enables both. The atomic-disabled profiles check the unsupported path separately.",
     "evidence": "rtl/src/dma/execution/engine.veryl"
   },
   "atomic-extra-beat": {
-    "reason": "Taking a second atomic R on this 64-bit profile requires the responder to omit the required first RLAST. The endpoint-level malformed-response test injects the extra beat and checks the combined protocol error.",
+    "reason": "Both operands fit individually in a single return beat on the reviewed 64- and 512-bit AXI5 ports. Accepting a second old-value R requires a missing RLAST on the first beat. The malformed-response test injects that extra beat and checks the joined protocol error.",
     "evidence": "rtl/src/tests/memory/atomic_return.veryl"
   },
   "atomic-joined-backpressure": {
@@ -44,19 +44,19 @@
     "evidence": "rtl/src/dma/memory/axi/atomic_return.veryl"
   },
   "atomic-old-read-bypasses-full-lane": {
-    "reason": "A slow core and batch of R/B completions can fill the result lane independently of Atomic old data. The AXI endpoint test first proves the ordinary R lane is full and then presents a peer Atomic RLAST and B together. The DUT accepts both, retains the blocked ordinary receipt and eventually delivers all four tagged results once with the correct values. This exact legal backpressure condition is verified directly at the bus boundary.",
-    "evidence": "rtl/src/tests/memory/atomic_return_pressure.veryl; rtl/src/dma/memory/axi/read.veryl"
+    "reason": "A peer old-value R can bypass ordinary read pressure. AtomicReturnPressureTest fills the ordinary lane, accepts an atomic R and B together and verifies all four tagged results. WideReadBackpressureTest fills both wide return slots and verifies that a peer atomic R bypasses them, the next ordinary R stalls, and the three ordinary requests complete once in order.",
+    "evidence": "rtl/src/tests/memory/atomic_return_pressure.veryl; rtl/src/tests/memory/read_profile.veryl; rtl/src/dma/memory/axi/read.veryl"
   },
   "atomic-read-id": {
     "reason": "An old-value AW uses the engine RID for its physical channel. Previous ordinary reads on that channel must drain before a new command, before reuse after reset, and before a Semaphore conditional update. Descriptor reads use the other ID. A read beat selected for the atomic collector cannot also have an ordinary read tracker with the same RID.",
     "evidence": "rtl/src/dma/memory/axi/atomic_return.veryl; rtl/src/dma/memory/axi/read.veryl; rtl/src/tests/memory/atomic_return.veryl"
   },
   "atomic-single-beat": {
-    "reason": "At 64-bit data width, both supported atomic operand widths fit in one R beat. The split predicate is statically false. The 32-bit-memory profile separately exercises split returns.",
+    "reason": "A 32- or 64-bit old value fits in one beat on the reviewed 64- and 512-bit ports, so the atomic split predicate is constant. The 32-bit port test exercises split returns.",
     "evidence": "rtl/src/dma/memory/axi/atomic_return.veryl; rtl/src/tests/memory/atomic_return.veryl"
   },
   "atomic-transfer-width": {
-    "reason": "The qualified endpoint has DATA_WIDTH_BYTES=8. The Compare calculation inspects length==3 only on the 4-byte bus and size==4 only on buses wider than 8 bytes. The ordinary atomic path has its own occurrence of the 4-byte test. The endpoint width tests exercise the corresponding calculations on 4-, 8- and 16-byte data buses.",
+    "reason": "Compare identifies the 64-bit operand by LEN=3 for a 4-byte bus, LEN=1 for an 8-byte bus and SIZE=4 for a wider bus. Other atomics test LEN=1 only on a 4-byte bus. The table identifies each inactive expression and occurrence separately. A 64-byte bus must exercise the SIZE test.",
     "evidence": "rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/tests/memory/atomic_return.veryl"
   },
   "atop-encodings": {
@@ -113,9 +113,13 @@
     "reason": "The actual window can assert done only when its active owner has no remaining bytes, reserved rows, bus debt, fault or protocol error. The source-bound induction proves that a live owner without the execution grant retains a nonfree row during suspension or recovery. It checks each physical channel, establishes that an uncancelled done implies the selected Copy phase, and admits a completed SG span as a positive witness. The peer and span-reset scenarios check the corresponding software-visible data and retirement.",
     "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/copy/sg_reset_receipt.svh"
   },
+  "compare-pair-size": {
+    "reason": "On a 512-bit port DATA_SIZE is 6. The Compare pair is 8 or 16 bytes, so pair_size is 3 or 4. The branch clamping a larger pair to the port width is unreachable. The 64-bit builds exercise the clamp for a 16-byte pair. Native Compare pin checks require both operand widths.",
+    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
+  },
   "configuration": {
-    "reason": "These initialization failures require a parameter mismatch. The elaborated register widths match, the FIFO depth is valid and the endpoint ID width covers both clients of every channel.",
-    "evidence": "rtl/src/dma/core.veryl; rtl/Veryl.lock"
+    "reason": "Initialization rejects incompatible register widths, FIFO depths, memory beats wider than 512 bits, zero prefetch depth and insufficient IDs. These builds use at most 64 bytes per beat and have an ID for each Fetch and execution client of every channel.",
+    "evidence": "rtl/src/dma/hardware.veryl; rtl/src/dma/core.veryl; docs/rtl/configuration.md; rtl/Veryl.lock"
   },
   "copy-cancel-during-load": {
     "reason": "With write credit withheld, a successful R cannot forward directly. WindowCancelTest cancels first while the returned row is being loaded from RAM, then repeats with a held prepared offer. In both cases restored credit issues no write from the cancelled owner. A fresh command using the same slot must write its distinct payload and retire. The integrated reset test checks unchanged old destination data and successful reuse.",
@@ -162,8 +166,8 @@
     "evidence": "rtl/src/dma/execution/engine.veryl"
   },
   "external-orphan": {
-    "reason": "An accepted AXI response with no tracker requires an unsolicited RID/BID or an extra response after retirement. Both are excluded in the protocol-checked subsystem. The endpoint unit test injects both while a real request is live and verifies the orphan flag and subsequent delivery to the original owner.",
-    "evidence": "rtl/src/tests/memory/errors.veryl"
+    "reason": "An unowned response requires an unsolicited ID or another response after retirement. The protocol-checked subsystem forbids both. The endpoint tests inject unowned R and B while a real request is live. A registered wide read with an unowned RID and RLAST low must return a single orphan protocol error without consuming the live RID.",
+    "evidence": "rtl/src/tests/memory/errors.veryl; rtl/src/tests/memory/wide_read_errors.veryl"
   },
   "fault-requires-failed": {
     "reason": "Ordinary R qualifies a page fault only on an error response. B requires error status and USER=1. A joined atomic page fault requires faults on both returns, each of which also sets failed. Therefore a for-use control receipt with a page fault and no failure cannot be supplied.",
@@ -241,7 +245,7 @@
     "evidence": "verification/dma/fsm-holes.md#context-maintenance"
   },
   "malformed-control-read": {
-    "reason": "Scalar and list accesses are single beat on the reviewed 64- and 128-bit memory profiles. An owned read cannot be simultaneously retryable and malformed with correct RLAST: retry requires SLVERR/DECERR and USER=1. For a joined atomic both halves must signal that same retry to set page_fault. The component tests break the length rule on purpose: a late last beat carries a page fault, the endpoint retains both flags, and a Semaphore load raises device fatal without parking or updating.",
+    "reason": "Scalar and list accesses are single beat on the reviewed 64-, 128- and 512-bit memory profiles. An owned read cannot be simultaneously retryable and malformed with correct RLAST: retry requires SLVERR/DECERR and USER=1. For a joined atomic both halves must signal that same retry to set page_fault. The component tests break the length rule on purpose: a late last beat carries a page fault, the endpoint retains both flags, and a Semaphore load raises device fatal without parking or updating.",
     "evidence": "rtl/src/tests/memory/errors.veryl; rtl/src/tests/execution/atomic_words.veryl; rtl/src/dma/memory/axi/atomic_return.veryl"
   },
   "memory-attributes": {
@@ -279,6 +283,10 @@
   "read-burst": {
     "reason": "The read endpoint issues INCR, encoded as 01.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl"
+  },
+  "read-last-position": {
+    "evidence": "rtl/src/tests/memory/wide_read_errors.veryl; rtl/src/tests/memory/errors.veryl; rtl/src/dma/memory/axi/read.veryl",
+    "reason": "The registered reader captures RLAST and the expected terminal position together on acceptance. A mismatch requires a responder to end a burst early or continue beyond ARLEN. WideReadErrorsTest issues two requests with the same ID and verifies that an early RLAST is attributed only to the second owner. MemoryErrorsTest checks a late RLAST beyond the counter modulus."
   },
   "read-burst-length": {
     "reason": "After the last possible beat of an eight-beat transfer an additional increment requires RLAST to be absent. The native endpoint test injects excess beats and checks error ownership.",
@@ -381,11 +389,11 @@
     ]
   },
   "terminal-ready": {
-    "reason": "RREADY includes found && !RLAST. Only the atomic collector or receipt storage can accept any other R. A terminal non-atomic R therefore requires receipt storage ready. Every accepted B also requires write receipt storage ready.",
+    "reason": "The original reader required receipt space to accept a terminal ordinary R. The new lookup slice can hold a terminal beat independently, so the legacy reader exclusions do not apply to it. Both writers require write receipt storage to accept a B.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
   },
   "transfer-width": {
-    "reason": "The reviewed profiles allow eight beats, so LEN is at most 7. SIZE is at most 3 on the 64-bit memory port and at most 4 on the 128-bit port. The per-profile table lists the constant bits for its width.",
+    "reason": "With eight beats LEN never exceeds 7. The largest SIZE on 64-, 128- and 512-bit ports is respectively 3, 4 and 6. Only the 64-bit builds have a constant zero top SIZE bit.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
   },
   "vacant-atomic-tag": {

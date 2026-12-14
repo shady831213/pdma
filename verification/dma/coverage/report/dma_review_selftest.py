@@ -176,7 +176,8 @@ def run(report, snapshot, temporary, proofs):
         reasons.write_text(json.dumps(damaged))
         must_reject('missing waiver anchor', 'evidence section', review.dispositions, channels, config['rows'])
         reasons.write_text(original)
-        profile = review.ATOMIC_DISABLED.get(baseline['snapshot'], str(channels))
+        digest = baseline['snapshot']
+        profile = review.AXI_BEAT_PROFILES.get(digest, review.ATOMIC_DISABLED.get(digest, str(channels)))
         with (review_dir / 'points.tsv').open('a') as stream:
             reason = next(iter(damaged))
             stream.write(f'{profile}\t{reason}\tline\tintegration.dma.datapath.execution\t999999\tmiss\t-\n')

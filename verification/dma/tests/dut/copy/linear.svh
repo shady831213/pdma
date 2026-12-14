@@ -13,6 +13,27 @@ class pdma_aligned_copy_test extends pdma_base_test;
     endtask
 endclass
 
+// Exercise every full-width INCR length the endpoint can issue. Align both
+// buffers so a 4 KiB boundary cannot split the requested burst.
+class pdma_burst_lengths_test extends pdma_base_test;
+    `uvm_component_utils(pdma_burst_lengths_test)
+    localparam int unsigned BEAT=pdma_configuration::MEMORY_BEAT_BYTES;
+    localparam int unsigned PAGE_BEATS=pdma_configuration::AXI_BOUNDARY_BYTES/BEAT;
+    localparam int unsigned MAX_BEATS=pdma_configuration::COPY_BURST_BEATS<PAGE_BEATS ?
+        pdma_configuration::COPY_BURST_BEATS : PAGE_BEATS;
+    function new(string name,uvm_component parent);
+        super.new(name,parent); expected_cases=MAX_BEATS;
+    endfunction
+    virtual task run_scenario();
+        for(int beats=1;beats<=MAX_BEATS;beats++) begin
+            pdma_task_flow flow_=env.device.task_flow();
+            pdma_task job=settings(beats*BEAT);
+            job.payload_alignment=1<<$clog2(job.length);
+            flow_.open(job); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
+        end
+    endtask
+endclass
+
 class pdma_random_copy_test extends pdma_base_test;
     `uvm_component_utils(pdma_random_copy_test)
     function new(string name,uvm_component parent);

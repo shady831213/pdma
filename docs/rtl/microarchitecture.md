@@ -17,7 +17,7 @@
 Fence 保证本 channel 的先前任务已退休再发标记；它不是跨 channel/global barrier，
 也不替平台实现 cache coherence。平台仍须满足其事务完成与内存可见性合同。
 
-顶层静态配置支持 32/64-bit AXI4-Lite 数据接口及 32..1024-bit 普通内存数据
+顶层静态配置支持 32/64-bit AXI4-Lite 数据接口及 32/64/128/256/512-bit 普通内存数据
 接口；内存地址仍为 64-bit。默认 profile 为寄存器 32-bit、内存 64-bit。
 默认内存口使用普通读写，AWATOP 为零。AXI5 profile 可按 32 位和 64 位分别启用 Atomic 和 Semaphore，两种宽度共享执行单元及 R/B 回执槽。
 数据宽度、burst 上限、每 channel 保留槽、读写 outstanding 和 CDC 深度的依赖
@@ -464,9 +464,24 @@ flowchart LR
 
 ### 7.1 Read lane
 
-AR 只在 pending tracker 有空间时发送；握手时保存 tag、lane、size、length。
-AR 握手占用共享 tracker 行并追加到该 ID 的队尾；RID 只选择该 ID 的队头。每行保存 beat 游标。部分 burst 按 ID 或按 tracker 行存储，取占用较小者。不同 ID 的 R beat 可逐拍交织；已接受 RLAST 后发布完整回执并释放该行。没有匹配事务的响应触发 device fatal，不能退掉其它事务的债务。
-单字节读只提取地址对应 lane，不对外承诺其它字节。
+AR 握手占用一个空闲 tracker 行，保存 tag、lane、size、length 和 beat 游标，
+并追加到该 ID 的队尾。不同 ID 的 R beat 可逐拍交织。每次普通 R 握手只使用
+RID 对应的队头。若没有匹配事务，返回 orphan 回执并触发 device fatal，
+不能退掉其它事务的债务。原子操作的 R 由原子返回逻辑接收，不进入普通读流水。
+
+| AXI 数据位宽 | R 握手沿 | 下一拍（回执缓冲可用） |
+| --- | --- | --- |
+| 32、64 位 | 查表、对齐、拼接并写入部分数据或完整回执 | 完整回执可参加返回仲裁 |
+| 128、256、512 位 | 查表，`lookup` 锁存数据、响应、tag、暂存行、lane、偏移和末拍判定 | 对齐、拼接并写入部分数据或完整回执 |
+
+宽口在查表和数据移位之间增加一级 Forward slice。下游可接收时每拍可替换
+一个 beat。末拍等待回执缓冲时，其内容保持，普通 R 入口反压。部分 burst 按
+ID 或按 tracker 行暂存，取行数较小者。连续 beat 按接收顺序读到上一拍写入的
+部分数据。单字节读只提取地址对应 lane。
+
+匹配的 RLAST 握手即可释放 tracker。即使下一笔 AR 复用该行，拼接也只使用
+随 beat 保存的身份和位置。Core 仍需等到收到完整回执才解除对应债务，
+因此 reset drain 不能只看 tracker 是否为空。
 
 任意 beat 的 permanent error 会使整笔读失败；PageFault 分类要求相应错误响应和
 USER=1，并且该 burst 不能混入使它成为永久错误的响应。RID、RLAST 位置、EXOKAY
@@ -474,12 +489,24 @@ USER=1，并且该 burst 不能混入使它成为永久错误的响应。RID、R
 
 ### 7.2 Write lane
 
-写请求同时预留 AW、W 和 B tracker。地址和数据 FIFO 都携带 tracker 行号；AW 握手及 WLAST 分别置位该行的 addressed、written。W 按请求顺序发送，可先于 AW。BID 选择本 ID 最老的一行，两项握手都完成且回执可接收时才能退债。不同 ID 的 B 可逆序到达；同 ID 的第二笔写不能越过第一笔。
-Fence32 按 lane 形成四字节 strobe；Fence64 为八字节；Copy 的 byte path 形成单字节 strobe。
+写请求同时预留 AW、W 和 B tracker。地址和数据 FIFO 都携带 tracker 行号。
+W 按请求顺序发送，可先于 AW。Fence32 按 lane 形成四字节 strobe，
+Fence64 为八字节，Copy 的 byte path 形成单字节 strobe。
+
+512 位端口需要从默认 4,096 位的 burst 中选择一拍，再按传输大小和起始地址对齐。
+[写通路](../../rtl/src/dma/memory/axi/write.veryl)把选出的 WDATA、WSTRB、WLAST
+和 tracker 行号一起送入一级 Forward slice。下游停顿时保留整拍，恢复后可在同一时钟沿
+发送当前拍并接收下一拍。较窄端口旁路这一级。
+
+最后一拍进入 slice 时即可释放数据 FIFO 的队首。只有外部 AW 握手和
+`WVALID && WREADY && WLAST` 才分别置位对应行的 `addressed`、`written`。
+因此末拍停顿时，即使 FIFO 已空，tracker 仍保留原始 tag，reset 也必须继续等回执。
+BID 选择本 ID 最老的一行，两项握手都完成且回执可接收时才能退债。
+不同 ID 的 B 可逆序到达，同 ID 的第二笔写不能越过第一笔。
 
 ### 7.3 回执合并与返回
 
-reader/writer 各先有一个 Forward slice，再经 RR 和一个合并 Forward slice，最后进
+reader/writer 各有一个存放完整回执的 Forward slice，再经 RR 和一个合并 Forward slice，最后进
 bus→core AsyncQueue。合并寄存器防止在 core 背压时，后来出现的候选替换已经承诺
 的 receipt。R/B 允许彼此交错，core 按 tag 找到权威 owner，不能依赖“最近发出的 channel”。
 
@@ -599,7 +626,8 @@ F0…Fn 可与另一命令执行重叠。各域时钟相位、反压和同一 ch
 
 ### 10.2 一笔 burst 的稳态直通时序
 
-以下是目标等频、固定相位、无背压的一次**实测对应路径**。异步端到端相位不必是
+以下是 64 位内存口在目标等频、固定相位、无背压时的一次**实测对应路径**。
+宽口在 R 握手后多一拍拼接，后续仲裁和跨域相位也会影响总延迟。异步端到端相位不必是
 整数 bus cycle；不得将数值写成所有平台的固定延迟合同。
 
 ```text

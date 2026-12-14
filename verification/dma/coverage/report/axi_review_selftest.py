@@ -133,10 +133,10 @@ class ProtocolReview(unittest.TestCase):
         self.assertIn(('memory', WRITE, 'WVALID_before_AWVALID', 'wvalid_before_awvalid'), targets)
 
     def test_burst_length_uses_native_hex_names_and_boundary(self):
-        bins = {key[3] for key in goals(dict(PROFILE, memory_bits=1024, burst_beats=64))}
+        bins = {key[3] for key in goals(dict(PROFILE, memory_bits=512, burst_beats=128))}
         self.assertIn('read_xact incr_burst burst_length_00a okay_resp', bins)
-        self.assertIn('write_xact incr_burst burst_length_020 okay_resp', bins)
-        self.assertNotIn('write_xact incr_burst burst_length_021 okay_resp', bins)
+        self.assertIn('write_xact incr_burst burst_length_040 okay_resp', bins)
+        self.assertNotIn('write_xact incr_burst burst_length_041 okay_resp', bins)
 
     def test_pin_evidence_requires_same_run_and_scenario(self):
         row = dict(test=COPY, peak_ar=4, peak_aw=4, r_overtakes=1, b_overtakes=1, interleaves=5, partial_rids=1, fetch_peak=2)

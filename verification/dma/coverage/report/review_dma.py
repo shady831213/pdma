@@ -33,6 +33,17 @@ ATOMIC_DISABLED = {
     'bf3a5a7e2d2c76475d8b439b85d2efccbfd65796295a432fe7dff18af98c74f3': 'direct-basic-2',
     'b5e174d20f18e220b7f95707887e07cc6e15d787bc52e54de03a13f5f1dbf52a': 'split-wide-3',
 }
+# Select review rows by the exact elaboration. The two eight-channel managed
+# builds share channel logic but have different SIZE and Compare encodings.
+AXI_BEAT_PROFILES = {
+    '6b49f8132eb651b75fdeb49a33cddf1de78110fa797f364a63a7f38fb736127a': 'direct-2',
+    'fbbeb26451ecc27ce6d48f45a4d4becef4c4b35cd30c1992c4a7b23b515077af': 'split-2',
+    '9e2296e2a768c9335fb6efd5b526cac5aaaa62c7306d0036d801d19725b03a95': 'direct-8',
+    'b3cc7dbfffff196d0755baff20ccbc9be96305d40b9fe6bb423052efed282e58': 'split-8',
+    '7dd0fba0d6c925ba9f361dd0109a9d9caf1ec5f064a3c24807eca03d34e95f4e': 'direct-basic-2',
+    'd32b6a358cfd7e73075d68e8758238d783ad730c277dcc690f6abf319bfb5c42': 'split-wide-3',
+    'bfc2b9d39ad6f7f7f09fc6496135693e85caad0257b50583727448211325ec75': 'split-8',
+}
 HARDWARE = {
     2: {
         NATIVE_TOP[2],
@@ -59,7 +70,7 @@ def bound_inputs(report, snapshot, *, verify_logs=False):
         raise ValueError('Simulation-only snapshot cannot qualify production coverage')
     hardware = identity(snapshot)
     if (hardware not in HARDWARE.get(channels, ()) and hardware not in ADMIN_WORK.get(channels, ())
-            and hardware not in ATOMIC_DISABLED):
+            and hardware not in ATOMIC_DISABLED and hardware not in AXI_BEAT_PROFILES):
         raise ValueError('RTL snapshot requires a new coverage review')
     records = build_digests(build)
     binding = build / 'hardware.txt'
@@ -109,7 +120,7 @@ def relocated_owners(owner, metric, count):
     return ()
 
 
-def dispositions(channels, rows, *, native_top=False, register_ports=None, admin_work=False, profile=None):
+def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=None):
     reasons = json.loads((REVIEWS / 'reasons.json').read_text())
     root = Path(__file__).resolve().parents[4]
     anchors = {}
@@ -129,13 +140,31 @@ def dispositions(channels, rows, *, native_top=False, register_ports=None, admin
                     raise ValueError(f'Missing waiver evidence section for {name}: {reference}')
     rules = {}
     topology = {None: 'legacy', 1: 'direct', 2: 'split'}[register_ports]
-    selectors = {profile} if profile else {str(channels), f'{topology}-{channels}'}
-    profile = profile or f'{topology}-{channels}'
+    native_top = digest == NATIVE_TOP.get(channels) and digest is not None
+    beat_profile = digest in AXI_BEAT_PROFILES
+    profile = AXI_BEAT_PROFILES.get(digest, ATOMIC_DISABLED.get(digest, f'{topology}-{channels}'))
+    disabled = profile in ATOMIC_DISABLED.values()
+    reader = 'beat-reader' if beat_profile else 'legacy-reader'
+    # Each column starts with its original coordinate and records subsequent
+    # relocations. An unchanged point retains its last recorded coordinate.
+    revision = 2 if beat_profile else int(native_top or register_ports is not None)
+
+    def coordinate(value):
+        locations = value.split(' => ')
+        return locations[min(revision, len(locations) - 1)]
+
+    selectors = {profile, reader}
+    if beat_profile and memory_bits > 64:
+        selectors.add('forward-reader')
+    if not disabled:
+        selectors.update((str(channels), reader + '-atomic'))
+        selectors.add(f'memory{memory_bits}-{channels}')
     tables = [('points.tsv', selectors)]
     if register_ports is not None:
-        tables.append(('admin-work-points.tsv' if admin_work else 'register-port-points.tsv', {profile}))
-    if profile in ATOMIC_DISABLED.values():
-        tables.append(('atomic-disabled-points.tsv', {profile}))
+        admin_work = beat_profile or disabled or digest in ADMIN_WORK.get(channels, ())
+        tables.append(('admin-work-points.tsv' if admin_work else 'register-port-points.tsv', selectors))
+    if disabled:
+        tables.append(('atomic-disabled-points.tsv', selectors))
     for filename, profiles in tables:
         with (REVIEWS / filename).open() as stream:
             table = csv.DictReader(stream, delimiter='\t')
@@ -153,9 +182,8 @@ def dispositions(channels, rows, *, native_top=False, register_ports=None, admin
                     owners = [owner.replace('{ingress}', port) for port, _, _ in REGISTER_PORTS[register_ports]]
                 else:
                     owners = [owner]
-                coordinate = -1 if native_top or register_ports is not None else 0
-                site = entry['site'].split(' => ')[coordinate]
-                detail = entry['detail'].split(' => ')[coordinate]
+                site = coordinate(entry['site'])
+                detail = coordinate(entry['detail'])
                 directions = ('0->1', '1->0') if metric == 'port' and entry['outcome'] == 'both' else (entry['outcome'],)
                 for owner in owners:
                     count = channels if '{channel}' in owner + detail else rows if '{row}' in site else 1
@@ -270,11 +298,8 @@ def review(report, snapshot, *, qualification=None):
     data = inventory(report / 'dma', snapshot)
     configuration = json.loads((snapshot / 'configuration.json').read_text())
     rows = configuration['rows']
-    profile = ATOMIC_DISABLED.get(digest)
-    rules, reasons = dispositions(channels, rows, native_top=digest == NATIVE_TOP.get(channels),
-                                  register_ports=configuration.get('register_ports'),
-                                  admin_work=profile is not None or digest in ADMIN_WORK.get(channels, ()),
-                                  profile=profile)
+    rules, reasons = dispositions(channels, rows, register_ports=configuration.get('register_ports'),
+                                  memory_bits=configuration.get('memory_bits', 64), digest=digest)
     assertions = assertion_results(report / 'dma')
     counts = data['counts']
     seen = set()

@@ -27,7 +27,7 @@ main() {
     sha256sum *.tcl "$PDMA_MAPPED_DATABASE" > inputs.sha256
     if [[ -f reference-memory.lib ]]; then sha256sum reference-memory.lib >> inputs.sha256; fi
     find ip -type f -print0 | sort -z | xargs -0 -r sha256sum >> inputs.sha256
-    pdma_execute 600 console.log "${PDMA_GENUS_TOOL:-genus}" -no_gui -batch \
+    pdma_execute "${PDMA_SYNTH_TIMEOUT:-600}" console.log "${PDMA_GENUS_TOOL:-genus}" -no_gui -batch \
         -abort_on_error -files mapped-memory.tcl -log audit
     pdma_check_log audit.log PDMA_MAPPED_MEMORY_TEST_PASS
     sha256sum --check --status inputs.sha256

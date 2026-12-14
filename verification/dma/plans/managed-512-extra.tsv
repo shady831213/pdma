@@ -1,0 +1,3 @@
+test	managed_8ch_512
+pdma_fetch_failure_frontier_test	5,10,26,27,28,34,45,51,64,101,181
+pdma_wait_abort_test	181

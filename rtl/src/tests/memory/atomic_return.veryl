@@ -12,7 +12,7 @@ module AtomicReturnTest {
     inst full64: AtomicReturnCase::<8, 8> (clk, rst_n: rst, finished: finished[4]);
     inst packed64: AtomicReturnCase::<16, 8> (clk, rst_n: rst, finished: finished[5]);
     inst lane64: AtomicReturnCase::<32, 8> (clk, rst_n: rst, finished: finished[6]);
-    inst max_bus: AtomicReturnCase::<128, 8> (clk, rst_n: rst, finished: finished[7]);
+    inst max_bus: AtomicReturnCase::<64, 8> (clk, rst_n: rst, finished: finished[7]);
     initial {
         rst.assert();
         for cycle in 0..350 {

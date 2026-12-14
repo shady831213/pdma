@@ -33,6 +33,8 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
             end
 `endif
         end else begin
+            if(inject && behavior.read_beat_reasons.size()>item.burst_length)
+                `uvm_fatal("INJECTION_LENGTH","Read burst is shorter than the requested response sequence")
             foreach(item.data_user[i]) item.data_user[i]=!inject ? 0 :
                 i<behavior.read_beat_reasons.size() ? behavior.read_beat_reasons[i] : behavior.fault_reason[writing];
         end

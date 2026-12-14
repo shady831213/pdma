@@ -4,6 +4,165 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Wide memory interface and 512-bit limit, 2026-12-14
+
+The [managed eight-channel profile](../../rtl/profiles/managed-8ch-512.json)
+combines two 64-bit register ports with 512-bit AXI5 memory and both atomic
+widths. The limit applies to one memory beat. The default eight-beat burst
+occupies 4,096 bits in each of the 64 Copy RAM rows. The [configuration tests](../../rtl/flow/tests/configuration_test.py)
+check the derived geometry and invalid widths. The snapshot command
+rejected a 1,024-bit port before creating a project.
+
+This checkpoint includes both the R lookup and W output registers. The
+native, focused VIP and static crossing results below include both changes.
+Full coverage and synthesized timing for this revision are pending. The
+earlier coverage and timing measurements identify the intermediate designs.
+
+Both native Veryl backends passed 56 tests. The
+[wide return test](../../rtl/src/tests/memory/read_profile.veryl) interleaves
+two IDs, wraps from byte lane 56 to lane 0, and holds the receipt consumer
+stopped through consecutive RLASTs. The earlier reader stalled on the second
+RLAST. The updated reader accepted both, reused a tracker, accepted a peer
+atomic R through the bypass and held a third ordinary return under backpressure.
+Each of the three expected tags and payloads arrived exactly once. A separate
+[malformed response test](../../rtl/src/tests/memory/wide_read_errors.veryl)
+kept two same-ID reads in flight. It injected an unsolicited nonterminal R
+on another ID, checked the first real payload and required an early RLAST
+error on the second owner alone.
+
+The [wide write test](../../rtl/src/tests/memory/wide_write.veryl) let both
+addresses go ahead of W. It held the final narrow beat for three cycles,
+checked data and strobes across the lane wrap and verified that B credit
+stayed closed until the actual WLAST handshake. The next full-width beat
+followed immediately. Both completions retained the correct tags when
+the responses arrived in reverse order.
+
+The focused VIP runs used seed 19. Each profile passed short and long Copy,
+multi-channel Copy, fetch pressure, reset with reordered B, register roles,
+atomic word and atomic return error tests. The atomic-disabled profile checks
+the disabled behavior. All five rows have zero read and write gaps in the
+zero-delay 16 KiB aligned Copy. Each direction transferred one beat per cycle.
+
+| Ports | Channels | Register bits | Memory bits | AXI | Beats per direction | Descriptor AR to Fence B (cycles) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 32 | 32 | 5 | 4,096 | 4,181 |
+| Work + Admin | 8 | 32 | 64 | 5 | 2,048 | 2,113 |
+| Work + Admin | 3 | 64 | 128 | 4 | 1,024 | 1,091 |
+| Direct | 2 | 32 | 256 | 5 | 512 | 579 |
+| Work + Admin | 8 | 64 | 512 | 5 | 256 | 325 |
+
+See the [matched latency comparison](../../docs/rtl/performance.md) for the
+cost of registering the RID lookup result on 128-, 256- and 512-bit ports
+and the W output on the 512-bit port.
+The 32- and 256-bit profiles have focused simulation coverage only.
+
+The six configurations in the December 11 register-port matrix and the new
+eight-channel wide configuration each passed eight register tests across
+seeds 19 and 41. All nine checker mutations on each build were rejected with
+the expected diagnostics.
+
+### Whole-core coverage before adding the W register
+
+With the R lookup change alone, the [base plan](plans/dual-atomic.tsv),
+[atomic-disabled additions](plans/atomic-disabled-extra.tsv)
+and [512-bit additions](plans/managed-512-extra.tsv) account for 2,536 passing
+runs. Each row used its own snapshot, testbench, proof results and coverage
+database. Bin counts are per configuration.
+
+| Ports | Channels | Register / memory bits | AXI | Native atomics | Passing runs | Functional bins | Selected AXI VIP bins | Reviewed code and port waivers |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Direct | 2 | 32 / 64 | 5 | Disabled | 298 | 121/121 | 68/68 | 714 |
+| Direct | 2 | 32 / 64 | 5 | 32, 64 | 282 | 125/125 | 80/80 | 631 |
+| Work + Admin | 2 | 32 / 64 | 5 | 32, 64 | 282 | 125/125 | 108/108 | 675 |
+| Work + Admin | 3 | 64 / 128 | 4 | Disabled | 345 | 138/138 | 96/96 | 890 |
+| Direct | 8 | 32 / 64 | 5 | 32, 64 | 439 | 233/233 | 80/80 | 1,488 |
+| Work + Admin | 8 | 32 / 64 | 5 | 32, 64 | 439 | 233/233 | 108/108 | 1,495 |
+| Work + Admin | 8 | 64 / 512 | 5 | 32, 64 | 451 | 233/233 | 110/110 | 1,481 |
+
+Every profile closed line, branch, condition, FSM and external port-toggle
+coverage after [point review](coverage-holes.md). Internal toggle remains
+diagnostic. For example, the 512-bit build hit 3,905/3,993 lines, 1,609/1,695
+branches, 3,958/4,320 conditions, 1,005/1,838 FSM points and 3,770/3,882
+port toggles directly. The remaining 1,481 points have reviewed dispositions.
+
+At 512 bits a 64-byte Copy fits in one beat. The [error test](tests/dut/recovery/fatal.svh)
+now sizes the transfer in beats so that a successful final beat follows
+the injected first-beat error on multi-beat profiles. The [length sweep](tests/dut/copy/linear.svh)
+exercises every full-width burst length from one to eight, including the
+previously missed six-beat write. Nine additional Fetch failure seeds raised
+17 condition points from zero to hit across all eight channels in the final
+451-run merge. No Fetch failure exclusion was needed for this build.
+
+### Crossing checks
+
+Each policy was checked against a new elaboration. The table reports the
+native finding counts before applying the exact reviewed dispositions.
+All fourteen reviewed checks had zero unresolved findings.
+
+| Configuration | CDC | RDC |
+| --- | ---: | ---: |
+| [Direct 2, atomics off](../../impl/dma/reviews/direct-default-2ch.tcl) | 33 | 1,962 |
+| [Direct 2](../../impl/dma/reviews/direct-ports-2ch.tcl) | 33 | 2,382 |
+| [Direct 8](../../impl/dma/reviews/direct-ports-8ch.tcl) | 33 | 4,494 |
+| [Work + Admin 2](../../impl/dma/reviews/split-ports-2ch.tcl) | 40 | 2,388 |
+| [Work + Admin 8](../../impl/dma/reviews/split-ports-8ch.tcl) | 40 | 4,500 |
+| [Work + Admin 3, AXI4 128, atomics off](../../impl/dma/reviews/split-wide-3ch.tcl) | 40 | 2,151 |
+| [Work + Admin 8, AXI5 512](../../impl/dma/reviews/split-8ch-512.tcl) | 40 | 4,539 |
+
+On the three-channel build, the new read slice's bus-domain valid bit
+accounts for 12 additional reset paths. On the new eight-channel build,
+the read and write slice valid bits and the Admin mailbox's wide-access
+indication each contribute 13 paths relative to the 64-bit baseline.
+Every grouped destination was reported as unconnected with no destination
+clock. Flattened fanout checks
+found no sequential endpoints on any referenced bit, including all 4,282
+distinct bits checked for the 512-bit configuration. These structural checks
+do not establish the mapped delay or physical synchronizer margin.
+
+### Timing comparison before adding the W register
+
+The core and memory AXI clocks run at 1 GHz and each register port at
+500 MHz. Slack is in ps. The first-pass column gives the minimum setup slack
+across clock groups after standard synthesis. The remaining columns describe
+the independently reopened candidate. Area excludes the Copy SRAM.
+
+| Ports | Channels | Register / memory bits | Atomic widths | Hardware fingerprint | First pass | Register | Core | Memory AXI | Logic cell area (µm²) |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 32 / 64 | Disabled | `183634f2c0c7` | 0.0 | 307.0 | 0.0 | 0.0 | 41,366 |
+| Direct | 2 | 32 / 64 | 32, 64 | `ae8c24706032` | 0.0 | 307.0 | 0.0 | 0.0 | 41,994 |
+| Work + Admin | 2 | 32 / 64 | 32, 64 | `e51048d0e683` | 0.0 | 307.0 each | 0.0 | 0.0 | 42,977 |
+| Work + Admin | 3 | 64 / 128 | Disabled | `d31a36f95cbc` | 0.0 | 307.0 each | 0.0 | 0.0 | 78,581 |
+| Direct | 8 | 32 / 64 | 32, 64 | `a7f02017aa14` | 0.0 | 307.0 | 0.0 | 0.0 | 96,915 |
+| Work + Admin | 8 | 32 / 64 | 32, 64 | `6aaaa3b23384` | −12.2 | 307.0 each | 0.0 | 0.0 | 97,735 |
+
+The three-channel AXI4 return path previously had −40.9 ps memory-clock
+slack and 9,161 failing endpoints. Capturing the RID lookup result before
+burst assembly removed those violations in the standard run.
+
+The eight-channel 64-bit managed build bypasses the lookup slice. Its
+first pass missed core setup at 4,891 endpoints, with the worst path
+from `admin_work_write_enable` to channel 5's command producer. Reopening
+the database reproduced the miss. One more `syn_opt` pass on that database
+under unchanged constraints cleared all violations. The second database
+also passed the RAM and mapped crossing audits.
+
+The 512-bit comparison used the same eight-channel managed profile and
+identical clock constraints. Both original runs timed out during reporting
+after saving the optimized databases. Independent reopens reproduced these
+diagnostic results. Neither configuration met the setup target.
+
+| 512-bit AXI5 pipeline | Fingerprint | Core WNS (ps) | Bus WNS (ps) | Bus endpoints failing setup |
+| --- | --- | ---: | ---: | ---: |
+| Original | `a81a415b0531` | −8.1 | −247.6 | 37,381 |
+| Registered R lookup | `a90b6a635444` | −13.2 | −164.4 | 576 |
+
+The first build's critical path runs from RID to partial burst storage.
+The second build's violations end at all 512 WDATA outputs, 63 WSTRB
+outputs and BREADY. The WDATA paths combine beat selection with byte
+alignment before the external output delay. A separate BID lookup feeds
+BREADY. The [writer](../../rtl/src/dma/memory/axi/write.veryl) now registers
+the assembled W beat on the 512-bit interface.
+
 ## Managed Admin writes to channel work registers, 2026-12-11
 
 The [access contract](../../model/modeling/docs/function-isolation.md) allows

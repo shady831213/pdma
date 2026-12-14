@@ -238,10 +238,14 @@ class pdma_read_early_protocol_error_test extends pdma_device_fatal_irq_test;
     `uvm_component_utils(pdma_read_early_protocol_error_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     virtual task arm(pdma_task_flow failed);
-        pdma_task job=single_burst_copy();
+        localparam int BEAT=pdma_configuration::MEMORY_BEAT_BYTES;
+        localparam bit MULTIBEAT=pdma_configuration::COPY_BURST_BEATS>1;
+        pdma_task job=settings(MULTIBEAT ? 2*BEAT : BEAT);
+        job.payload_alignment=2*BEAT;
         failed.open(job);
         platform.inject_okay[0]=1;
         platform.read_beat_reasons='{1};
+        if(MULTIBEAT) platform.read_beat_reasons.push_back(0);
         inject(0,0,job.source_address);
     endtask
 endclass

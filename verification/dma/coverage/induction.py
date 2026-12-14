@@ -1,7 +1,7 @@
 """Extract a single-clock transition from emitted DMA RTL and check independent SMT queries."""
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
-from proof import complete, write_filelist
+from proof import TOP, complete, read_command, write_filelist
 import json
 import os
 from pathlib import Path
@@ -9,9 +9,6 @@ import subprocess
 
 from pyosys import libyosys as yosys
 import z3
-
-
-TOP = 'pdma_rtl_DmaConfigured'
 
 
 def open_snapshot(args):
@@ -28,7 +25,7 @@ def transition(snapshot, output, clock_name, state, observed, memory=None):
     write_filelist(snapshot, output / "sources.f", quoted=True)
     os.chdir(output)
     design = yosys.Design()
-    yosys.run_pass(f'read_slang --compat vcs --allow-toplevel-iface-ports --top {TOP} -f sources.f', design)
+    yosys.run_pass(read_command(snapshot), design)
     yosys.run_pass('proc', design)
     if memory:
         yosys.run_pass('memory_map m:' + memory, design)

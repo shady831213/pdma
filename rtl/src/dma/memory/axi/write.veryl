@@ -38,6 +38,12 @@ module DmaAxiWrite::<
         row  : logic       <INDEX_BITS>,
         value: WritePayload            ,
     }
+    struct WriteBeat {
+        row : logic<INDEX_BITS>        ,
+        data: B::data_t                ,
+        strb: logic<B::DATA_WIDTH_BYTES>,
+        last: logic                    ,
+    }
     var payload_entry: WritePayloadEntry                              ;
     var address_full : logic                                          ;
     var data_full    : logic                                          ;
@@ -51,7 +57,6 @@ module DmaAxiWrite::<
     var allocation   : logic            <INDEX_BITS>                  ;
     var oldest       : logic            <INDEX_BITS>                  ;
     var address_row  : logic            <INDEX_BITS>                  ;
-    var data_row     : logic            <INDEX_BITS>                  ;
     var tags         : M::Tag                            [OUTSTANDING];
     var issue_ready  : logic                                          ;
     var found        : logic                                          ;
@@ -59,9 +64,7 @@ module DmaAxiWrite::<
     assign address     = address_entry.value;
     assign address_row = address_entry.row;
     assign payload     = payload_entry.value;
-    assign data_row    = payload_entry.row;
     let accept           : logic = port.valid && port.ready;
-    let data_complete    : logic = axi.wvalid && axi.wready && axi.wlast;
     let response_complete: logic = axi.bvalid && axi.bready;
     assign port.ready  = !(address_full || data_full) && issue_ready;
     assign axi.awvalid = !address_empty;
@@ -89,13 +92,41 @@ module DmaAxiWrite::<
     assign axi.awlock   = 0;
     assign axi.awqos    = 0;
     assign axi.awregion = 0;
-    assign axi.wvalid   = !data_empty;
-    assign axi.wlast    = beat == payload.length;
-    assign axi.wuser    = 0;
+    // At 512 bits the burst selector and byte steering need a full local
+    // cycle. The payload FIFO can advance when the slice takes the last beat.
+    // Only an external WLAST handshake makes that row eligible for B.
+    var outgoing: WriteBeat;
+    var beat_ready: logic;
+    let advance: logic = !data_empty && beat_ready;
+    let last: logic = beat == payload.length;
     let lane     : logic<M::DATA_SIZE>        = payload.lane + ((beat as u32) << payload.size);
     let all_lanes: logic<B::DATA_WIDTH_BYTES> = '1;
-    assign axi.wdata  = ((payload.data >> (((beat as u32) << payload.size) << 3)) as M::DATA_BITS) << (lane * 8);
-    assign axi.wstrb  = (all_lanes >> (B::DATA_WIDTH_BYTES - (1 << payload.size))) << lane;
+    inst output_beat: my_common_cell::ReadyValidSlice #(
+        TYPE: WriteBeat,
+        MODE: if M::DATA_BITS == 512 ?
+            my_common_cell::ReadyValid::SliceMode::Forward
+        :
+            my_common_cell::ReadyValid::SliceMode::Bypass
+        ,
+    ) (
+        clk, rst_n,
+        s_valid: !data_empty,
+        s_ready: beat_ready,
+        s_data : WriteBeat'{
+            row : payload_entry.row,
+            data: ((payload.data >> (((beat as u32) << payload.size) << 3)) as M::DATA_BITS) << (lane * 8),
+            strb: (all_lanes >> (B::DATA_WIDTH_BYTES - (1 << payload.size))) << lane,
+            last: last,
+        },
+        m_valid : axi.wvalid,
+        m_ready : axi.wready,
+        m_data  : outgoing,
+        occupied: _,
+    );
+    assign axi.wdata = outgoing.data;
+    assign axi.wstrb = outgoing.strb;
+    assign axi.wlast = outgoing.last;
+    assign axi.wuser = 0;
     assign axi.bready = receipt_ready && (!found || (addressed[oldest] && written[oldest]));
     let compare: logic      = port.request.rmw == MemoryOperation::Rmw::Compare;
     let upper  : logic      = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
@@ -141,7 +172,7 @@ module DmaAxiWrite::<
         o_almost_full: _            ,
         o_word_count : _            ,
         i_push       : accept       ,
-        i_pop        : data_complete,
+        i_pop        : advance && last,
         o_data       : payload_entry,
         i_data       : WritePayloadEntry'{
             row  : allocation,
@@ -212,13 +243,11 @@ module DmaAxiWrite::<
             if axi.awvalid && axi.awready {
                 addressed[address_row] = 1;
             }
-            if axi.wvalid && axi.wready {
-                if axi.wlast {
-                    beat              = 0;
-                    written[data_row] = 1;
-                } else {
-                    beat += 1;
-                }
+            if advance {
+                beat = if last ? 0 : beat + 1;
+            }
+            if axi.wvalid && axi.wready && axi.wlast {
+                written[outgoing.row] = 1;
             }
         }
     }

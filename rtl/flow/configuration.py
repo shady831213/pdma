@@ -70,8 +70,8 @@ def resolve(overrides=None):
         raise ValueError('register_bits must be 32 or 64')
     if values['memory_axi_version'] not in (4, 5):
         raise ValueError('memory_axi_version must be 4 or 5')
-    if values['memory_bits'] not in (32, 64, 128, 256, 512, 1024):
-        raise ValueError('memory_bits must be an AXI width from 32 to 1024')
+    if values['memory_bits'] not in (32, 64, 128, 256, 512):
+        raise ValueError('memory_bits must be 32, 64, 128, 256 or 512')
     for key in ('request_depth', 'receipt_depth'):
         n = values[key]
         # The pinned my_common_cell AsyncQueue implementation/constraint contract

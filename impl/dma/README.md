@@ -21,6 +21,7 @@ are private inputs; target frequency is not a timing-closure claim.
 | `tools/rtl-flow/implementation/memory-model.tcl` | Shared capacitance-only RAM boundary library serialization |
 | `tools/rtl-flow/implementation/vc/` | VC SpyGlass constraint translation, CDC/RDC analysis and unresolved-finding gate |
 | `impl/dma/reviews/{direct,split}-ports-{2,8}ch.tcl` | Source-bound CDC/RDC dispositions for the corresponding physical port profile, with both atomic widths enabled |
+| `impl/dma/reviews/split-8ch-512.tcl` | CDC/RDC review for [eight channels, two 64-bit register ports and 512-bit AXI5](../../rtl/profiles/managed-8ch-512.json), with both atomic widths enabled |
 | `impl/dma/reviews/direct-default-2ch.tcl`, `split-wide-3ch.tcl` | Source-bound CDC/RDC dispositions for the 2-channel direct AXI5 and 3-channel managed AXI4 profiles with atomics disabled |
 | `impl/dma/reviews/dual-atomic-{2,8}ch.tcl` | Historical dispositions for the single-port core before register ownership was split |
 | `impl/dma/tests/{genus,vc}/` | Backend-specific qualification fixtures; profile/runner tests remain directly under `tests/` |
@@ -186,6 +187,12 @@ bash impl/dma/tests/genus/genus-cdc.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT
 bash impl/dma/tests/vc/crossings.sh "$PDMA_RUN_ROOT/static-tests"
 bash impl/dma/tests/vc/review.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/review-tests"
 ```
+
+Set `PDMA_SYNTH_TIMEOUT` in seconds for large profiles such as
+[eight channels with 512-bit memory](../../rtl/profiles/managed-8ch-512.json).
+The limit applies separately to synthesis and to the independent
+`mapped-memory.sh` audit. Their default limits are 1,800 and 600 seconds,
+respectively.
 
 The timing test restores a verified mapped database, confirms the baseline and
 deliberately tightens the core period to reject negative slack. It does not change

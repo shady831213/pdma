@@ -1,7 +1,7 @@
 """Prove the nominal register-bank response credit on an emitted DMA snapshot."""
 import argparse
 import json
-from proof import complete, inputs, register_ports, write_filelist
+from proof import complete, inputs, read_command, register_ports, write_filelist
 import os
 from pathlib import Path
 import subprocess
@@ -35,8 +35,7 @@ def write_model(snapshot, output, clock, source, witness):
     design = yosys.Design()
     write_filelist(snapshot, output / "sources.f", quoted=True)
     os.chdir(output)
-    yosys.run_pass('read_slang --compat vcs --allow-toplevel-iface-ports '
-                   '--top pdma_rtl_DmaConfigured -f sources.f', design)
+    yosys.run_pass(read_command(snapshot), design)
     yosys.run_pass('proc', design)
     module = design.top_module()
     valid = net(module, source + 'is_valid')

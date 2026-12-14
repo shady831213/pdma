@@ -17,7 +17,7 @@ The reproducible simulator flows are in `flow/`. Deployment configuration and
 raw logs stay outside version control.
 
 Regression selection lives in [plans/](plans/). It contains the DUT and
-testbench suites, checker mutations and the two-profile seed plan. The
+testbench suites, checker mutations and profile-specific seed plans. The
 [coverage report tools](coverage/report/) read the native databases and check
 results against the reviewed points and formal evidence in [coverage/](coverage/).
 
@@ -129,8 +129,10 @@ Functional bins and assertion attempts remain in the native reports. This
 inventory contains raw misses and applies no waivers.
 
 For the reviewed coverage profiles, run the waiver proofs on the selected
-snapshot. The four dual-atomic builds use the two- or eight-channel column
-of the [scenario matrix](plans/dual-atomic.tsv). The two atomic-disabled
+snapshot. The five dual-atomic builds use the two- or eight-channel column
+of the [scenario matrix](plans/dual-atomic.tsv). The [eight-channel 512-bit
+profile](../../rtl/profiles/managed-8ch-512.json) also runs the
+[Fetch and Wait seeds](plans/managed-512-extra.tsv). The two atomic-disabled
 builds start with the two-channel column and add their own column from the
 [additional seed plan](plans/atomic-disabled-extra.tsv). The proof runners use pyosys, Z3 and ABC as
 described in [coverage holes](coverage-holes.md). A successful proof can be reused
@@ -292,6 +294,17 @@ FSM extraction depends on the elaborated state representation; inspect the
 detected state variables before using the FSM score to close a requirement.
 Older coverage builds have no FSM instrumentation. Unused and static port bits
 remain in the measured denominator.
+
+`pdma_burst_lengths_test` sizes aligned Copies in memory beats. It sweeps
+from one beat to the smaller of the configured burst limit and the number
+of full beats in 4 KiB. The task checker verifies each Fence, payload and
+guard. The VIP measures which lengths actually appeared at the pins.
+
+`pdma_read_early_protocol_error_test` requests two beats when supported.
+The first returns an invalid reason with OKAY and the second is clean.
+The DMA must still report device fatal. A single-beat configuration checks
+the malformed terminal response alone. The responder rejects any injected
+sequence longer than the observed read.
 
 `pdma_mixed_copy_test` gives each physical channel all four source/destination
 endpoint pairs with both Fence polling and Trap delivery. Each seed shuffles

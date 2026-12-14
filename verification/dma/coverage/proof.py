@@ -8,6 +8,16 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / 'tools/rtl-flow'))
 from snapshot_sources import identity, write_filelist
 
+TOP = 'pdma_rtl_DmaConfigured'
+
+
+def read_command(snapshot):
+    """Elaborate the masked RAM write loop even for a full-width burst row."""
+    configuration = json.loads((snapshot / 'configuration.json').read_text())
+    limit = max(4000, configuration['row_bits'] + 1)
+    return (f'read_slang --compat vcs --allow-toplevel-iface-ports '
+            f'--unroll-limit={limit} --top {TOP} -f sources.f')
+
 
 def inputs(snapshot, program):
     sources = [HERE / (program + '.py'), Path(__file__), HERE.parents[2] / 'tools/rtl-flow/snapshot_sources.py']

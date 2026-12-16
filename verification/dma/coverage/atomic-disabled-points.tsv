@@ -79,17 +79,17 @@ direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardwar
 direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	559	miss	-
 direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	621	miss	-
 direct-basic-2,split-wide-3	atomic-disabled-command	line	integration.dma.hardware.datapath.execution	626	miss	-
-direct-basic-2,split-wide-3	atomic-disabled-receipt	branch	integration.dma.hardware.endpoint	217	1 1	-
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113	0 0	EXPRESSION (((!old_value)) || vacant)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113	0 1	EXPRESSION (((!old_value)) || vacant)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	114	1 1 0	EXPRESSION (port.valid && port.request.write && write_allowed)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	145	1 0	SUB-EXPRESSION (writes.ready && write_allowed)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172	1 0	EXPRESSION (joined || (writes.returned && ((!atomic_b))))
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172	1 0	SUB-EXPRESSION (writes.returned && ((!atomic_b)))
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211	0 1 1	SUB-EXPRESSION (((!joined)) && selected[1] && ready)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211	1 0	EXPRESSION (atomic_b || (((!joined)) && selected[1] && ready))
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	217	1	SUB-EXPRESSION (joined ? joined_receipt : writes.receipt)
-direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	90	1	EXPRESSION (port.request.rmw == Rmw_Compare)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	branch	integration.dma.hardware.endpoint	217 => 217 => 217 => 213	1 1	-
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113 => 113 => 113 => 112	0 0	EXPRESSION (((!old_value)) || vacant)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	113 => 113 => 113 => 112	0 1	EXPRESSION (((!old_value)) || vacant)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	114 => 114 => 114 => 113	1 1 0 => 1 1 0 => 1 1 0 => 1 0	EXPRESSION (port.valid && port.request.write && write_allowed) => EXPRESSION (port.valid && port.request.write && write_allowed) => EXPRESSION (port.valid && port.request.write && write_allowed) => EXPRESSION (port.write_valid && write_allowed)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	145 => 145 => 145 => 114	1 0	SUB-EXPRESSION (writes.ready && write_allowed) => SUB-EXPRESSION (writes.ready && write_allowed) => SUB-EXPRESSION (writes.ready && write_allowed) => EXPRESSION (writes.ready && write_allowed)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172 => 172 => 172 => 168	1 0	EXPRESSION (joined || (writes.returned && ((!atomic_b))))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	172 => 172 => 172 => 168	1 0	SUB-EXPRESSION (writes.returned && ((!atomic_b)))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211 => 211 => 211 => 207	0 1 1	SUB-EXPRESSION (((!joined)) && selected[1] && ready)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	211 => 211 => 211 => 207	1 0	EXPRESSION (atomic_b || (((!joined)) && selected[1] && ready))
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	217 => 217 => 217 => 213	1	SUB-EXPRESSION (joined ? joined_receipt : writes.receipt)
+direct-basic-2,split-wide-3	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint	90 => 90 => 90 => 89	1	EXPRESSION (port.request.rmw == Rmw_Compare) => EXPRESSION (port.request.rmw == Rmw_Compare) => EXPRESSION (port.request.rmw == Rmw_Compare) => EXPRESSION (port.write_request.rmw == Rmw_Compare)
 legacy-reader	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	143	0 1 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && found && ((!axi.rlast)))
 legacy-reader	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	62	0 1 1 1	EXPRESSION (((!atomic_r)) && axi.rvalid && axi.rready && (axi.rlast || ((!found))))
 legacy-reader	atomic-disabled-receipt	condition	integration.dma.hardware.endpoint.reader	81	1 0 0	EXPRESSION (atomic_r || (found && ((!axi.rlast))) || receipt_ready)

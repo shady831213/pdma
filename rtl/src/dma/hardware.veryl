@@ -47,7 +47,7 @@ module DmaCoreHardware::<
     }
     inst channels     : 'core      DmaChannels #( CHANNEL_COUNT );
     inst requests     : 'core      DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
-    inst transactions : 'bus       DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst transactions : 'bus       DmaMemoryLanes::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     var fetch_valid: 'bus       logic                                                              ;
     var fetch_ready: 'bus       logic                                                              ;
     var fetch      : 'bus       DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress;

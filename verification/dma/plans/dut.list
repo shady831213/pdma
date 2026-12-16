@@ -72,6 +72,7 @@ pdma_register_decode_test
 pdma_command_geometry_test
 pdma_ring_context_lock_test
 pdma_zero_delay_long_test
+pdma_zero_delay_stream_test
 pdma_sg_throughput_test
 pdma_zero_delay_short_test
 pdma_zero_delay_batch_test

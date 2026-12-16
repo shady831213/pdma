@@ -10,13 +10,14 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
     fetch_valid : output  'bus  logic                                                     ,
     fetch_ready : input   'bus  logic                                                     ,
     fetch       : output  'bus  DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
-    transactions: modport 'bus  DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master  ,
+    transactions: modport 'bus  DmaMemoryLanes::<DATA_BYTES, BURST_BEATS, SLOTS>::master  ,
 ) {
     alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
-    var engine_ready: 'core logic;
-    var fetch_space : 'core logic;
-    let descriptor  : 'core logic = !requests.request.write && requests.request.tag.slot == 0;
-    assign requests.ready = if descriptor ? fetch_space : engine_ready;
+    var read_space : 'core logic;
+    var write_space: 'core logic;
+    var fetch_space: 'core logic;
+    let descriptor: 'core logic = !requests.request.write && requests.request.tag.slot == 0;
+    assign requests.ready = if requests.request.write ? write_space : if descriptor ? fetch_space : read_space;
     inst fetch_crossing: my_common_cell::AsyncQueue #(
         TYPE : M::FetchAddress,
         DEPTH: REQUEST_DEPTH  ,
@@ -37,20 +38,37 @@ pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS:
         d_ready: fetch_ready,
         d_data : fetch      ,
     );
-    inst request_crossing: my_common_cell::AsyncQueue #(
-        TYPE : M::Request   ,
+    // The engine issues one request per core tick. Separate the two
+    // directions before backpressure can strand a write behind a blocked AR.
+    inst read_crossing: my_common_cell::AsyncQueue #(
+        TYPE : M::ReadAddress,
+        DEPTH: REQUEST_DEPTH ,
+    ) (
+        s_clk  : core_clk,
+        s_rst_n: core_rst_n,
+        s_valid: requests.valid && !requests.request.write && !descriptor,
+        s_ready: read_space,
+        s_data : M::read_address(requests.request),
+        d_clk  : bus_clk,
+        d_rst_n: bus_rst_n,
+        d_valid: transactions.read_valid,
+        d_ready: transactions.read_ready,
+        d_data : transactions.read_request,
+    );
+    inst write_crossing: my_common_cell::AsyncQueue #(
+        TYPE : M::Request,
         DEPTH: REQUEST_DEPTH,
     ) (
-        s_clk  : core_clk                     ,
-        s_rst_n: core_rst_n                   ,
-        s_valid: requests.valid && !descriptor,
-        s_ready: engine_ready                 ,
-        s_data : requests.request             ,
-        d_clk  : bus_clk                      ,
-        d_rst_n: bus_rst_n                    ,
-        d_valid: transactions.valid           ,
-        d_ready: transactions.ready           ,
-        d_data : transactions.request         ,
+        s_clk  : core_clk,
+        s_rst_n: core_rst_n,
+        s_valid: requests.valid && requests.request.write,
+        s_ready: write_space,
+        s_data : requests.request,
+        d_clk  : bus_clk,
+        d_rst_n: bus_rst_n,
+        d_valid: transactions.write_valid,
+        d_ready: transactions.write_ready,
+        d_data : transactions.write_request,
     );
     inst response_crossing: my_common_cell::AsyncQueue #(
         TYPE : M::Receipt   ,

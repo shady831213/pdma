@@ -1,0 +1,16 @@
+// Connect a single request stimulus (or an execution engine) to the bus
+// interface in clock-local tests. No buffering or scheduling in the fixture.
+module MemoryLaneDriver::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> (
+    source: modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::slave,
+    lanes : modport DmaMemoryLanes::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
+) {
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    assign lanes.read_valid  = source.valid && !source.request.write;
+    assign lanes.read_request   = M::read_address(source.request);
+    assign lanes.write_valid = source.valid && source.request.write;
+    assign lanes.write_request  = source.request;
+    assign source.ready      = if source.request.write ? lanes.write_ready : lanes.read_ready;
+    assign source.receipt    = lanes.receipt;
+    assign source.returned   = lanes.returned;
+    assign lanes.accepted    = source.accepted;
+}

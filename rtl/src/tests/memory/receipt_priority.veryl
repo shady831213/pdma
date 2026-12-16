@@ -4,6 +4,8 @@ module ReceiptPriorityTest {
     inst clk : $tb::clock_gen #( period: 10 );
     inst rst : $tb::reset_gen ( clk );
     inst port: DmaMemoryPort;
+    inst bus_port: DmaMemoryLanes;
+    inst drive: MemoryLaneDriver (source: port, lanes: bus_port);
     inst axi : $std::axi4_if::<B>;
     inst dut: DmaAxiMaster::<B> (
         clk             ,
@@ -11,7 +13,7 @@ module ReceiptPriorityTest {
         fetch_valid: 0  ,
         fetch_ready: _  ,
         fetch      : '0 ,
-        port            ,
+        port: bus_port,
         axi             ,
     );
     initial {

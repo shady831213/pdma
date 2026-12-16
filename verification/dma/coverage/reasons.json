@@ -200,6 +200,10 @@
     "reason": "Slot zero is reserved for Fetch and its request has write tied low. Every engine operand and control write uses a distinct slot.",
     "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/execution/engine.veryl"
   },
+  "idle-write-direction": {
+    "reason": "DmaDatapath drives memory.valid from execution_port.valid OR any fetch grant. With valid low the execution port cannot be selected. The request mux then drives fetch_request, which ties write low even when no channel has a grant. Only the idle valid=0, write=1 outcome at the write FIFO input is unreachable. A stalled valid write remains required.",
+    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/memory/crossing.veryl"
+  },
   "fifo-ram-enable": {
     "reason": "Both FIFO instances tie RAM port A enable high. A write with port A disabled cannot occur.",
     "evidence": "rtl/src/dma/memory/axi/write.veryl; rtl/Veryl.lock"
@@ -265,8 +269,8 @@
     "evidence": "rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "payload-global-stop": {
-    "reason": "Device fatal and an incoming protocol error both drive copy_cancel, which suppresses payload.valid in the window. During global reset each still-enabled channel is closing or sees reset_all. An enabled window therefore cannot offer valid payload while globally_stopped. The reset/drain tests retain already-issued transfers.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl; verification/dma/tests/dut/channel/reset.svh"
+    "reason": "At a core clock edge, fatal and protocol failure drive copy_cancel, suppressing payload.valid. Global reset asserts reset_all, then every pending channel is closing and every cleared channel is idle. The engine also gates payload.ready and Copy request valid with !globally_stopped. Combinational reevaluation during reset can hit this condition before the window settles. Only profiles missing that evaluation are listed.",
+    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; verification/dma/tests/dut/channel/reset.svh"
   },
   "phase-encoding": {
     "reason": "The SG phase field is three bits and has an explicit arm for each of its eight encodings.",

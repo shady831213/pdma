@@ -22,9 +22,12 @@ module pdma_vip_dut(svt_axi_if host_bus,
     owned_core_receipt: assert property (@(posedge control.core_clk) disable iff(!control.core_rst_n)
         integration.dma.hardware.requests.returned |-> integration.dma.hardware.requests.accepted)
         else $fatal(1,"DMA_UNCLAIMED_CORE_RECEIPT");
-    burst_request: assert property (held_until_accepted(control.bus_clk, control.bus_rst_n,
-        integration.dma.hardware.transactions.valid, integration.dma.hardware.transactions.ready,
-        integration.dma.hardware.transactions.request)) else $fatal(1, "burst_request changed while stalled");
+    read_request: assert property (held_until_accepted(control.bus_clk, control.bus_rst_n,
+        integration.dma.hardware.transactions.read_valid, integration.dma.hardware.transactions.read_ready,
+        integration.dma.hardware.transactions.read_request)) else $fatal(1, "read request changed while stalled");
+    write_request: assert property (held_until_accepted(control.bus_clk, control.bus_rst_n,
+        integration.dma.hardware.transactions.write_valid, integration.dma.hardware.transactions.write_ready,
+        integration.dma.hardware.transactions.write_request)) else $fatal(1, "write request changed while stalled");
     burst_response: assert property (held_until_accepted(control.bus_clk, control.bus_rst_n,
         integration.dma.hardware.transactions.returned, integration.dma.hardware.transactions.accepted,
         integration.dma.hardware.transactions.receipt)) else $fatal(1, "burst_response changed while stalled");
@@ -48,8 +51,12 @@ module pdma_vip_dut(svt_axi_if host_bus,
         .retired(integration.dma.hardware.requests.returned && !integration.dma.hardware.requests.receipt.orphan && integration.dma.hardware.requests.accepted),
         .retire_channel(integration.dma.hardware.requests.receipt.tag.channel),.retire_slot(integration.dma.hardware.requests.receipt.tag.slot),
         .fetch_admitted(integration.dma.hardware.fetch_valid && integration.dma.hardware.fetch_ready), .fetch_channel(integration.dma.hardware.fetch.channel),
-        .admitted(integration.dma.hardware.transactions.valid && integration.dma.hardware.transactions.ready),
-        .admit_channel(integration.dma.hardware.transactions.request.tag.channel),.admit_slot(integration.dma.hardware.transactions.request.tag.slot),
+        .read_admitted(integration.dma.hardware.transactions.read_valid && integration.dma.hardware.transactions.read_ready),
+        .read_channel(integration.dma.hardware.transactions.read_request.tag.channel),
+        .read_slot(integration.dma.hardware.transactions.read_request.tag.slot),
+        .write_admitted(integration.dma.hardware.transactions.write_valid && integration.dma.hardware.transactions.write_ready),
+        .write_channel(integration.dma.hardware.transactions.write_request.tag.channel),
+        .write_slot(integration.dma.hardware.transactions.write_request.tag.slot),
         .returned(integration.dma.hardware.transactions.returned && !integration.dma.hardware.transactions.receipt.orphan && integration.dma.hardware.transactions.accepted),
         .return_channel(integration.dma.hardware.transactions.receipt.tag.channel),.return_slot(integration.dma.hardware.transactions.receipt.tag.slot)
     );

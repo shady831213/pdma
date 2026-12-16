@@ -36,12 +36,12 @@ foreach {name value} {CHANNEL_COUNT nope bad-name 2 CHANNEL_COUNT {2;exit}} {
 set index 0
 foreach {field value} {depth 2 depth 3 depth 0 max_delay 0 max_delay 2 destination unknown} {
     set changed $base
-    dict set changed crossings dma/hardware/transport/request_crossing $field $value
+    dict set changed crossings dma/hardware/transport/read_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {provider absent cell UnknownCell} {
     set changed $base
-    dict set changed crossings dma/hardware/transport/request_crossing $field $value
+    dict set changed crossings dma/hardware/transport/write_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {depth 0 width -1 clock unknown kind RamAsync provider bad-name instance */ram} {
@@ -95,7 +95,18 @@ set ::env(PDMA_RTL_CONFIGURATION) $path
 set split [profile::read [file join $root impl/dma/profiles/core.tcl]]
 unset ::env(PDMA_RTL_CONFIGURATION)
 if {[lsort [dict keys [dict get $split clocks]]] ne {admin_clk bus_clk core_clk work_clk} ||
-    [dict size [dict get $split crossings]] != 5} {error "Unexpected split clock or crossing set"}
+    [dict size [dict get $split crossings]] != 6} {error "Unexpected split clock or crossing set"}
+foreach profile [list $base $split] {
+    foreach lane {fetch read write response} {
+        set crossing [dict get $profile crossings dma/hardware/transport/${lane}_crossing]
+        set returning [expr {$lane eq "response"}]
+        set depth [expr {$returning ? "receipt_depth" : "request_depth"}]
+        if {[dict get $crossing source] ne ($returning ? "bus_clk" : "core_clk") ||
+            [dict get $crossing destination] ne ($returning ? "core_clk" : "bus_clk") ||
+            [dict get $crossing depth] != [dict get $profile configuration $depth] ||
+            [dict get $crossing max_delay] != 0.5} {error "Incorrect $lane crossing"}
+    }
+}
 foreach role {work admin} {
     set clk ${role}_clk
     set crossing [dict get $split crossings dma/${role}_port/crossing]

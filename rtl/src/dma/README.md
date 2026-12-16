@@ -42,8 +42,8 @@ execution/
   copy/segments.veryl              CopySegments: validate tables and zip endpoint spans
   copy/window.veryl                CopyWindow: Copy/Fill burst rows and retained Copy data RAM
 memory/
-  interface.veryl                  Typed memory requests/receipts
-  crossing.veryl                   DmaMemoryCrossing: request and receipt CDC queues
+  interface.veryl                  Core request port, independent bus read/write lanes and receipts
+  crossing.veryl                   DmaMemoryCrossing: fetch/read/write queues and one receipt queue
   axi/{endpoint,read,write}.veryl  DmaAxiMaster: DMA AXI lanes and response classification
   axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
 ```

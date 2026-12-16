@@ -5,7 +5,12 @@
 The [review table](coverage/points.tsv) identifies the channel profile, instance,
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
-An entry can record successive locations as `original => native top => AXI beat slices`.
+An entry can record successive locations as
+`original => native top => AXI beat slices => separate execution queues`.
+The same rule applies to the expression and its outcome when an input changes.
+For example, the split write lane supplies one valid bit where the shared lane
+used valid and write together. The disabled-atomic case still requires the
+impossible denial of a valid ordinary write by the atomic collector.
 The hardware fingerprint selects the applicable revision. When a site stays
 in place, the last recorded coordinate continues to apply.
 For the physical register-port configurations, the checker relocates unchanged
@@ -176,6 +181,16 @@ finishes. These properties make the induction hold for arbitrary unretained
 state and arbitrary inputs. The check also requires a satisfiable locked-idle
 case. The [late-response scenarios](tests/dut/copy/sg_reset_receipt.svh) exercise
 the ownership boundary through the AXI pins and software-visible recovery.
+
+The `payload-global-stop` condition records evaluations of the execution
+mux. When reset arrives, the stop input can change before the Copy window
+withdraws its offer. In the three-channel build with separate queues,
+`pdma_global_reset_mmio_test` hit that evaluation at seeds 19 and 41.
+An instrumented replay at each seed saw the intermediate combination
+between edges. At the reset edge both the payload and execution request
+were invalid. No core edge sampled a stopped payload offer or acceptance.
+The `shared-queue-wide-3` review applies only to the earlier three-channel
+builds. The current three-channel campaign must hit the native point.
 
 Two additional properties distinguish a span ending from a channel being
 cancelled. On a live linear Copy the walker's selected span is always its

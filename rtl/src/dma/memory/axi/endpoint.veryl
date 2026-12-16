@@ -16,7 +16,7 @@ pub module DmaAxiMaster::<
     fetch_valid: input   logic                                                              ,
     fetch_ready: output  logic                                                              ,
     fetch      : input   DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
-    port       : modport DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave   ,
+    port       : modport DmaMemoryLanes::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave   ,
     axi        : modport $std::axi4_if::<B>::master                                         ,
 ) {
     alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
@@ -29,9 +29,8 @@ pub module DmaAxiMaster::<
     // Once ARVALID is stalled its selected address remains stable. W/AW can
     // advance independently even while an accepted fetch waits on ARREADY.
     var held_fetch  : logic;
-    let engine_read : logic = port.valid && !port.request.write;
-    let choose_fetch: logic = fetch_valid && (held_fetch || !engine_read);
-    assign reads.valid = engine_read || fetch_valid;
+    let choose_fetch: logic = fetch_valid && (held_fetch || !port.read_valid);
+    assign reads.valid = port.read_valid || fetch_valid;
     assign fetch_ready = choose_fetch && reads.ready;
     always_ff (clk, rst_n) {
         if_reset {
@@ -47,34 +46,27 @@ pub module DmaAxiMaster::<
     var joined_receipt: M::Receipt;
     // A Compare carries two operands on W. All multi-beat atomics use
     // full-width transfers, so the operand width follows from the AW shape.
-    let compare: logic = port.request.rmw == MemoryOperation::Rmw::Compare;
+    let compare: logic = port.write_request.rmw == MemoryOperation::Rmw::Compare;
     let word64: logic = ATOMIC64 && (if compare ?
-        (if B::DATA_WIDTH_BYTES == 4 ? port.request.length == 3 :
-         if B::DATA_WIDTH_BYTES == 8 ? port.request.length == 1 : port.request.size == 4)
-        : (if B::DATA_WIDTH_BYTES == 4 ? port.request.length == 1 : port.request.size == 3));
-    let old_value: logic = (ATOMIC32 || ATOMIC64) && (port.request.rmw == MemoryOperation::Rmw::Compare
-        || port.request.rmw == MemoryOperation::Rmw::Exchange);
+        (if B::DATA_WIDTH_BYTES == 4 ? port.write_request.length == 3 :
+         if B::DATA_WIDTH_BYTES == 8 ? port.write_request.length == 1 : port.write_request.size == 4)
+        : (if B::DATA_WIDTH_BYTES == 4 ? port.write_request.length == 1 : port.write_request.size == 3));
+    let old_value: logic = (ATOMIC32 || ATOMIC64) && (port.write_request.rmw == MemoryOperation::Rmw::Compare
+        || port.write_request.rmw == MemoryOperation::Rmw::Exchange);
     let write_allowed: logic = !old_value || vacant;
-    assign writes.valid   = port.valid && port.request.write && write_allowed;
-    assign reads.request  = if choose_fetch ?
-        M::Request'{
-            rmw: MemoryOperation::Rmw::Ordinary,
-            tag     : M::Tag'{channel: fetch.channel, slot: 0},
-            write   : 0                                           ,
-            address : fetch.address                               ,
-            selector: fetch.selector                              ,
-            size    : if M::DATA_SIZE <: 3 ? M::DATA_SIZE as 3 : 3,
-            length  : fetch.length                                ,
-            data    : 0                                           ,
-        }
-    :
-        port.request
-    ;
+    assign writes.valid   = port.write_valid && write_allowed;
+    assign port.write_ready = writes.ready && write_allowed;
+    assign port.read_ready = reads.ready && !choose_fetch;
     always_comb {
-        writes.request = port.request;
-        writes.request.rmw = if ATOMIC32 || ATOMIC64 ? port.request.rmw : MemoryOperation::Rmw::Ordinary;
+        reads.request          = '0;
+        reads.request.tag      = if choose_fetch ? M::Tag'{channel: fetch.channel, slot: 0} : port.read_request.tag;
+        reads.request.address  = if choose_fetch ? fetch.address : port.read_request.address;
+        reads.request.selector = if choose_fetch ? fetch.selector : port.read_request.selector;
+        reads.request.size     = if choose_fetch ? (if M::DATA_SIZE <: 3 ? M::DATA_SIZE as 3 : 3) : port.read_request.size;
+        reads.request.length   = if choose_fetch ? fetch.length : port.read_request.length;
+        writes.request         = port.write_request;
+        writes.request.rmw     = if ATOMIC32 || ATOMIC64 ? port.write_request.rmw : MemoryOperation::Rmw::Ordinary;
     }
-    assign port.ready     = if port.request.write ? writes.ready && write_allowed : reads.ready && !choose_fetch;
     inst reader: DmaAxiRead::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: READ_OUTSTANDING,
     ) (
@@ -100,7 +92,7 @@ pub module DmaAxiMaster::<
     if ATOMIC32 || ATOMIC64 :native_atomic {
         inst collect: AtomicWordReturn::<B, BURST_BEATS, SLOTS> (
             clk, rst_n, reserve: writes.valid && writes.ready && old_value,
-            tag: port.request.tag, address: port.request.address, word64, vacant,
+            tag: port.write_request.tag, address: port.write_request.address, word64, vacant,
             old_value_aw: lanes.awvalid && lanes.awready && awatop[5],
             r_valid: lanes.rvalid, r_id: lanes.rid, r_data: lanes.rdata,
             r_last: lanes.rlast, r_resp: lanes.rresp, r_user: lanes.ruser,

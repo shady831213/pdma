@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Independent execution queue checks and aligned, full-strobe Copy measurements.
+    'd6add8d8e6d403a6ac8aa3d680de6cb6959779362c8998eb1022b71655aba9a2',
     # Configured burst-length sweep and beat-checked protocol-error injection.
     '87230bc79fdbcff61e5dcf786d42503a2022e717c4f3c372117759fd03a1a47c',
     # Admin write permission, concurrent Work access and diagnostic readback.

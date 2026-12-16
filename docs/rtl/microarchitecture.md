@@ -67,7 +67,8 @@ DmaConfigured
       │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
       ├─ transport: DmaMemoryCrossing
       │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
-      │  ├─ request_crossing: AsyncQueue        执行请求
+      │  ├─ read_crossing: AsyncQueue           执行读地址和身份
+      │  ├─ write_crossing: AsyncQueue          执行写请求和数据
       │  └─ response_crossing: AsyncQueue       完整 burst 回执
       └─ endpoint: DmaAxiMaster                  memory/axi/endpoint.veryl
          ├─ reader: DmaAxiRead                   AR/R、按 ID 组装数据
@@ -121,21 +122,21 @@ flowchart LR
         ENG -->|"执行请求（含 burst window）"| ISSUE
     end
     MB <--> BANK
-    ISSUE -->|"slot 0"| FQ["fetch_crossing：深度 8"]
+    ISSUE -->|"slot 0 读"| FQ["fetch_crossing：深度 8"]
     FQ --> AR
-    ISSUE -->|"执行 slot"| QREQ["request_crossing：深度 8"]
+    ISSUE -->|"执行读"| QR["read_crossing：深度 8"]
+    ISSUE -->|"写和原子操作"| QW["write_crossing：深度 8"]
     subgraph BUS["bus_clk：内存接口域"]
-        DEMUX["endpoint：按 write 分流"]
         RD["reader：AR tracker + R burst assembly"]
         WR["writer：AW / W / B 独立队列"]
         MERGE["R/B receipt RR + result register"]
-        DEMUX -->|"执行读"| AR["endpoint：选择 AR，背压时保持已发出的地址"]
+        AR["endpoint：选择 AR，背压时保持已发出的地址"]
         AR --> RD
-        DEMUX --> WR
         RD --> MERGE
         WR --> MERGE
     end
-    QREQ --> DEMUX
+    QR --> AR
+    QW --> WR
     MEM["集成平台内存接口"] <--> RD
     MEM <--> WR
     MERGE --> QRET["response_crossing：深度 8"]
@@ -144,7 +145,7 @@ flowchart LR
     LIFE --> IRQ["每 channel 通知 + 独立 device fatal 通知"]
 ```
 
-core 每拍可发一笔请求。执行请求优先，预取请求在 channel 间轮询。两个请求 FIFO 在 bus 域分别出队，执行写与描述符 AR 可以同拍握手。R/B 回执共用一条返回队列。
+core 每拍可发一笔请求。执行请求优先，预取请求在 channel 间轮询。三个请求 FIFO 在 bus 域独立出队。执行写与任一来源的读可以同拍被接收。R/B 回执共用一条返回队列。
 
 ## 2. 状态、存储和身份
 
@@ -190,7 +191,7 @@ Function/PASID 查表、MMU、ATS/PRI 或 fault tag 的平台映射。
 
 | 资源 | 静态容量（括号内为默认值） | 含义 |
 | --- | --- | --- |
-| core→bus 预取地址 FIFO 和执行请求 FIFO | 各 REQUEST_DEPTH（8） | 接收即产生事务义务，尚未到 AXI 也计债 |
+| core→bus 预取地址、执行读地址、写请求三个 FIFO | 各 REQUEST_DEPTH（8） | 接收即产生事务义务，尚未到 AXI 也计债 |
 | bus→core 回执 FIFO | RECEIPT_DEPTH（8） | 每个内部请求一个完整 receipt，不是每 beat 一个 |
 | reader pending | READ_OUTSTANDING（8） | AR 后等待 terminal R 的按 ID 排队的共享 tracker |
 | writer addresses/data/responses | 地址、数据 FIFO 与共享 B tracker 各 WRITE_OUTSTANDING（8） | 同一个请求一次性保留三队列容量，分别在 AW/WLAST/B 释放 |
@@ -232,9 +233,13 @@ control-budget 综合只给 RAM 保留边界负载模型；不能把 placeholder
 等待很久；若平台一直不返回某笔请求，没有有限的调度/完成延迟保证。
 多个 channel 不会把同一个 memory master 的峰值带宽乘以 channel 数。
 
-### 3.2 Shared ingress 的 head-of-line 阻塞
+### 3.2 请求分流与背压
 
-描述符和执行请求分别跨域。AR 在两个来源都有效时优先执行读；已向 AXI 提出且被反压的 AR 保持来源和地址。执行写可独立占用 AW/W。执行 FIFO 本身仍按入队顺序发射。每个 channel 的 fetch 每次只保留一笔描述符读债务，故被延迟的某个 RID 不会耗尽其它 channel 的描述符槽。共享读额度耗尽时所有新 AR 均受反压。
+core 在交付请求时只检查目标 FIFO 的空间。slot 0 的读进入预取队列，其余读进入执行读队列。写请求（包括原子操作）连同数据进入写队列。只有写队列保存完整写数据。读队列保存地址、selector、tag、size 和 length。这样 AXI 读额度用尽时，已排队的写仍可进入 writer。反过来，写方向的停顿也不会占住读队列的出口。
+
+bus 每拍最多接收一个读和一个写。执行读优先于预取，已提出且被反压的 AR 保持来源和地址。两类读共享 tracker，读额度耗尽时均等待。同一队列仍严格按入队顺序出队。不同方向的先后关系由发起者保证，例如 Copy 只有在收到读回执后才能提交相应写，Fence 要等本 channel 的前序命令退休。reset 从 core 接受请求起就要等到相应回执，不能根据单个 FIFO 是否为空判定排空。
+
+这个结构只消除读写共用队首造成的阻塞。若 core 当前提供的请求遇到目标队列已满，发起者仍会受反压。core 每拍最多交付一个请求、收回一个回执。等频满速 Copy 若每个 burst 有 N 拍，每拍平均需要各 2/N 个请求和回执。默认 N=8 有余量，单拍小事务、描述符和 SG 元数据争用需单独评估。
 
 ## 4. Register path 与软件可见提交边界
 
@@ -513,7 +518,7 @@ bus→core AsyncQueue。合并寄存器防止在 core 背压时，后来出现�
 ```mermaid
 sequenceDiagram
     participant C as core/window
-    participant Q as request FIFO
+    participant Q as write_crossing
     participant W as write endpoint
     participant AX as AXI slave
     participant R as receipt FIFO
@@ -634,7 +639,7 @@ F0…Fn 可与另一命令执行重叠。各域时钟相位、反压和同一 ch
 bus t=0       最后一拍 R 握手；reader receipt 寄存器接收
 bus t=1       RR 合并到 result 寄存器
 bus t=2       result 进入 response FIFO
-core t=6.820  core 消费 R receipt；同拍直通为 write request，进入 request FIFO
+core t=6.820  core 消费 R receipt；同拍直通为 write request，进入 write_crossing
 bus t=11     write endpoint 接收 request，三队列入队
 bus t=12     第一拍 W 握手
 ```
@@ -692,7 +697,7 @@ formal signoff。既有 setup 收敛是控制预算下的实现证据，不替�
   文档把逻辑边界分开描述，但不能假称它们已是独立 module。
 * 授权按整个 command 保持，不是 burst-level fairness；长命令、未返回的内存事务会
   延迟其它 channel。Fence 也作为独立命令重新参加 RR。
-* 共享 request FIFO 有方向 head-of-line；prepared cache 是全机一份。
+* 预取与执行读共享 AR 额度。prepared cache 是全机一份。
 * 不同 src/dst alignment 的 byte path，短任务 descriptor/CDC/Fence 固定成本尚未优化。
 * 内部债务和 reserved rows 提供正确性/恢复能力，不自动保证任意平台延迟下满带宽。
 * 当前 DMA 合同的九类命令均有执行路径。Atomic 和 Semaphore 依赖所启用位宽的

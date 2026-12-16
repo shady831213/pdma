@@ -188,7 +188,7 @@ def run(report, snapshot, temporary, proofs):
     attempts, _, failures, incomplete = assertions[witness]
     assertions[witness] = (attempts, 0, failures, incomplete)
     must_reject('missing assertion witness', 'Assertion stall review changed',
-                review.assertion_coverage, assertions, channels, config.get('register_ports'))
+                review.assertion_coverage, assertions, channels, config.get('register_ports'), baseline['snapshot'])
 
 
 if __name__ == '__main__':

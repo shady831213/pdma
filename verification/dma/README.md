@@ -130,9 +130,10 @@ inventory contains raw misses and applies no waivers.
 
 For the reviewed coverage profiles, run the waiver proofs on the selected
 snapshot. The five dual-atomic builds use the two- or eight-channel column
-of the [scenario matrix](plans/dual-atomic.tsv). The [eight-channel 512-bit
-profile](../../rtl/profiles/managed-8ch-512.json) also runs the
-[Fetch and Wait seeds](plans/managed-512-extra.tsv). The two atomic-disabled
+of the [scenario matrix](plans/dual-atomic.tsv). Add the matching column of
+the [managed plan](plans/managed-extra.tsv) for two channels at 64 bits
+(Copy replay) and [eight channels at 512 bits](../../rtl/profiles/managed-8ch-512.json)
+(Fetch, global reset and Wait). The two atomic-disabled
 builds start with the two-channel column and add their own column from the
 [additional seed plan](plans/atomic-disabled-extra.tsv). The proof runners use pyosys, Z3 and ABC as
 described in [coverage holes](coverage-holes.md). A successful proof can be reused
@@ -480,3 +481,35 @@ nor replaces completion/data checking. See [the performance report](../../docs/r
 for interval definitions, configuration and measured results. The multichannel
 throughput case also reports the common first-descriptor/last-Fence window, so
 per-channel payload peaks cannot be mistaken for aggregate copy bandwidth.
+
+## Copy bandwidth matrix
+
+Use a new output directory with the standard snapshot and verification environments.
+The runner uses the managed AXI5 profile with 64-bit Work and Admin ports,
+both atomic widths, eight-beat bursts and eight slots. Only the number of
+channels and the memory width vary. The full matrix is 1/2/8 channels by
+32/64/128/256/512 bits. Each point has its own snapshot, build and seed directories.
+
+```sh
+python3 verification/dma/flow/bandwidth.py prepare "$MATRIX"
+python3 verification/dma/flow/bandwidth.py run "$MATRIX"
+python3 verification/dma/flow/bandwidth.py report "$MATRIX"
+```
+
+Use `prepare` with the Veryl toolchain, `run` in the simulation environment,
+and `report` with access to the same output paths. For a single point append
+`--channels 8 --bits 512` to all three commands.
+Independent points can run in parallel. The report rejects missing or modified
+run receipts, different RTL or bench sources, and different fixed parameters.
+Run from the workspace root. The performance tests select the target clocks,
+zero jitter and zero additional memory delay inside the testbench.
+
+The first six measurements are bus cycles. Short, long and stream use 64 B,
+16 KiB and 64 KiB. SG uses 16 KiB with a segment boundary. Each includes
+descriptor fetch and Fence. The two batch columns time all channels together
+for seeds 19 and 41. The rates count copied bytes once. The report checks
+that the 48 KiB increment takes exactly one cycle per extra beat and that the
+stream and slower batch rate both rise with each wider port. Short tasks and
+SG include fixed overhead and have no proportional speedup requirement.
+The VIP monitor separately checks read/write sizes, alignment, every WSTRB
+and elapsed cycles, with competition measured on the R channel.

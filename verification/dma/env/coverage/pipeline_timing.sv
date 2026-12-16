@@ -8,7 +8,8 @@ module pdma_pipeline_timing #(parameter int CHANNELS=1, SLOTS=8, localparam int 
     input logic issue_write,
     input logic retired, input logic [2:0] retire_channel, input logic [SLOT_BITS-1:0] retire_slot,
     input logic fetch_admitted, input logic [2:0] fetch_channel,
-    input logic admitted, input logic [2:0] admit_channel, input logic [SLOT_BITS-1:0] admit_slot,
+    input logic read_admitted, input logic [2:0] read_channel, input logic [SLOT_BITS-1:0] read_slot,
+    input logic write_admitted, input logic [2:0] write_channel, input logic [SLOT_BITS-1:0] write_slot,
     input logic returned, input logic [2:0] return_channel, input logic [SLOT_BITS-1:0] return_slot
 );
     timeunit 1ns; timeprecision 1ps;
@@ -64,19 +65,21 @@ module pdma_pipeline_timing #(parameter int CHANNELS=1, SLOTS=8, localparam int 
             end
         end
     end
-    function automatic void admit(int channel_, int slot_);
+    function automatic void admit(int channel_, int slot_, bit writing);
         issue_stamp stamp;
         valid_tag(channel_,slot_);
         if(!awaiting_bus[channel_][slot_].size()) $fatal(1,"PIPELINE_TIMING_UNOWNED_ISSUE");
         stamp=awaiting_bus[channel_][slot_].pop_front();
+        if (stamp.category[0]!=writing) $fatal(1,"PIPELINE_TIMING_WRONG_LANE");
         sample(0,stamp.category,$realtime-stamp.issue_time);
         awaiting_response[channel_][slot_].push_back(stamp);
     endfunction
     initial if(enabled) forever begin
         @(posedge bus_clk);
         if(bus_rst_n) begin
-            if(fetch_admitted) admit(fetch_channel,0);
-            if(admitted) admit(admit_channel,admit_slot);
+            if(fetch_admitted) admit(fetch_channel,0,0);
+            if(read_admitted) admit(read_channel,read_slot,0);
+            if(write_admitted) admit(write_channel,write_slot,1);
             if(returned) begin
                 return_stamp response;
                 valid_tag(return_channel,return_slot);

@@ -35,7 +35,17 @@ ATOMIC_DISABLED = {
 }
 # Select review rows by the exact elaboration. The two eight-channel managed
 # builds share channel logic but have different SIZE and Compare encodings.
+DIRECTIONAL_PROFILES = {
+    'a86e18021cc9a58c99e2ec7856f018aff7438afbfc8dfb923824324fd93eb63b': 'direct-basic-2',
+    'da212ce8786e3191af07daf04c27dae20bfb1ede3297d2530094d8319618dc85': 'direct-2',
+    'c5a91b9126a7dbc4cb5df5039c1b62cb456b1602aee61a8f1a28f664d9477c0f': 'direct-8',
+    'e96350ecbda7f3f884071c60c3ac06f1e3b81a25c2eb227871c8165fe4634d0c': 'split-2',
+    '17578579124f28633c0e38b2b43f55b2f45182d16f96c4d1d52518e10cd51489': 'split-8',
+    'a2b9c164ac96498d820bf5d50b46b12b68254ca29fa9ef87157e4f8816f0154f': 'split-wide-3',
+    '6afcb818b08fb5b52f2a2edf21fd569eeba07458834104766f8b7c6ae70d163f': 'split-8',
+}
 AXI_BEAT_PROFILES = {
+    **DIRECTIONAL_PROFILES,
     '6b49f8132eb651b75fdeb49a33cddf1de78110fa797f364a63a7f38fb736127a': 'direct-2',
     'fbbeb26451ecc27ce6d48f45a4d4becef4c4b35cd30c1992c4a7b23b515077af': 'split-2',
     '9e2296e2a768c9335fb6efd5b526cac5aaaa62c7306d0036d801d19725b03a95': 'direct-8',
@@ -148,12 +158,18 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
     # Each column starts with its original coordinate and records subsequent
     # relocations. An unchanged point retains its last recorded coordinate.
     revision = 2 if beat_profile else int(native_top or register_ports is not None)
+    if digest in DIRECTIONAL_PROFILES:
+        revision = 3
 
     def coordinate(value):
         locations = value.split(' => ')
         return locations[min(revision, len(locations) - 1)]
 
     selectors = {profile, reader}
+    if digest in DIRECTIONAL_PROFILES:
+        selectors.add('directional-queues')
+    elif profile == 'split-wide-3':
+        selectors.add('shared-queue-wide-3')
     if beat_profile and memory_bits > 64:
         selectors.add('forward-reader')
     if not disabled:
@@ -184,7 +200,7 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
                     owners = [owner]
                 site = coordinate(entry['site'])
                 detail = coordinate(entry['detail'])
-                directions = ('0->1', '1->0') if metric == 'port' and entry['outcome'] == 'both' else (entry['outcome'],)
+                directions = ('0->1', '1->0') if metric == 'port' and entry['outcome'] == 'both' else (coordinate(entry['outcome']),)
                 for owner in owners:
                     count = channels if '{channel}' in owner + detail else rows if '{row}' in site else 1
                     for index in range(count):
@@ -215,7 +231,7 @@ def assertion_results(directory):
     return result
 
 
-def assertion_coverage(assertions, channels, register_ports=None):
+def assertion_coverage(assertions, channels, register_ports=None, digest=None):
     # Each implication below observes the same handshake as its hold checker.
     # A real success witnesses VALID with READY; a failure would expose a stall.
     if register_ports is None:  # Snapshots before the register ports were separated.
@@ -234,6 +250,9 @@ def assertion_coverage(assertions, channels, register_ports=None):
             custody + 'response_custody.unnamed$$_7': pins + 'reserved_register_response',
         })
     expected = 33 + 12 * channels + 15 * (len(ports) - 1)
+    if digest in DIRECTIONAL_PROFILES:
+        # A second execution lane adds a hold check and four FIFO custody checks.
+        expected += 5
     if len(assertions) != expected or any(attempts == 0 for attempts, _, _, _ in assertions.values()):
         raise ValueError('Missing assertion instances or clock samples')
     unhit = {path for path, (_, hits, _, _) in assertions.items() if hits == 0}
@@ -329,10 +348,12 @@ def review(report, snapshot, *, qualification=None):
     for count in counts.values():
         count['open'] = count['measured'] - count['hit'] - count.get('waived', 0)
     required = set((Path(__file__).resolve().parents[2] / 'plans/dut.list').read_text().splitlines())
+    if digest not in DIRECTIONAL_PROFILES:
+        required.discard('pdma_zero_delay_stream_test')
     if 'register_ports' not in configuration:
         required.discard('pdma_register_roles_test')
     data.update(snapshot=digest, merged_database=fingerprint, reasons=reasons, missing_tests=sorted(required - tests),
-                assertions=assertion_coverage(assertions, channels, configuration.get('register_ports')),
+                assertions=assertion_coverage(assertions, channels, configuration.get('register_ports'), digest),
                 functional=functional_coverage(report / 'dma', channels))
     if qualification is not None:
         plan, controls, proof_directory = qualification

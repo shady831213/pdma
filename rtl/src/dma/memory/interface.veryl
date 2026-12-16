@@ -35,6 +35,19 @@ pub package DmaMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 
         length  : logic<LENGTH_BITS>,
         data    : logic<BURST_BITS> ,
     }
+    struct ReadAddress {
+        tag     : Tag               ,
+        address : logic<64>         ,
+        selector: logic<32>         ,
+        size    : logic<3>          ,
+        length  : logic<LENGTH_BITS>,
+    }
+    function read_address (req: input Request) -> ReadAddress {
+        return ReadAddress'{
+            tag: req.tag, address: req.address, selector: req.selector,
+            size: req.size, length: req.length,
+        };
+    }
     struct FetchAddress {
         channel : Channel             ,
         address : logic  <64>         ,
@@ -65,6 +78,35 @@ pub interface DmaMemoryPort::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: 
         returned: input ,
         accepted: output,
         receipt : input ,
+    }
+    modport slave {
+        ..converse(master)
+    }
+}
+
+// Execution reads and writes can both be admitted on the same bus edge.
+// The common receipt path retains each request's channel and slot until drain.
+pub interface DmaMemoryLanes::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
+    alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    var read_valid : logic;
+    var read_ready : logic;
+    var read_request  : M::ReadAddress;
+    var write_valid: logic;
+    var write_ready: logic;
+    var write_request : M::Request;
+    var returned   : logic;
+    var accepted   : logic;
+    var receipt    : M::Receipt;
+    modport master {
+        read_valid : output,
+        read_ready : input ,
+        read_request  : output,
+        write_valid: output,
+        write_ready: input ,
+        write_request : output,
+        returned   : input ,
+        accepted   : output,
+        receipt    : input ,
     }
     modport slave {
         ..converse(master)

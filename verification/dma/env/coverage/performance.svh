@@ -71,6 +71,12 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
                 competing_since_read++;
             return;
         end
+        // Only throughput scenarios use this monitor. All their payload spans
+        // are aligned and integral beats. Check physical byte use separately
+        // from the elapsed-time budget, including every beat of a write.
+        if((1<<int'(item.burst_size))!=pdma_configuration::MEMORY_BEAT_BYTES ||
+           item.addr%pdma_configuration::MEMORY_BEAT_BYTES!=0)
+            `uvm_fatal("PERF_NARROW_PAYLOAD","Expected aligned full-width payload beats")
         offset=item.addr-start_;
         if(!writing) begin
             if(!read_beats.exists(offset)) read_beats[offset]=0;
@@ -84,6 +90,9 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
                 if(handoffs==0 || latency>maximum_handoff) maximum_handoff=latency;
                 handoffs++;
             end
+            if(write_beats[offset]>=item.wstrb.size() ||
+               item.wstrb[write_beats[offset]][pdma_configuration::MEMORY_BEAT_BYTES-1:0]!=='1)
+                `uvm_fatal("PERF_BYTE_ENABLE","Incomplete write byte enables on aligned payload")
             write_beats[offset]++;
         end
         if(beats[writing]==0) first[writing]=$realtime;

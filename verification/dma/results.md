@@ -4,6 +4,113 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Independent execution requests, 2026-12-15
+
+The [directional admission test](../../rtl/src/tests/memory/directional.veryl)
+fills a read tracker, advances a write, then reverses the pressure. It checks
+the eventual receipts under the original tags. Both native simulators passed
+57 tests. The seven [implementation configurations](../../docs/rtl/constraints.md)
+each passed 11 focused VIP scenarios with seed 19 and rejected nine checker
+mutations. These runs are separate from the full coverage campaigns.
+
+All seven CDC and RDC reviews matched their own generated inputs. They
+accounted for 280 CDC and 23,226 RDC findings across the seven runs, including
+43 and 4,656 in the eight-channel 512-bit build. The writer now has its own
+reconvergence review. Unconnected, unclocked sink dispositions were checked
+against individual fanouts. These structural checks do not establish physical
+timing or synchronizer MTBF.
+
+For the previously failing 512-bit Copy case, seed 19 now passes the original
+zero-additional-bubble test. At seed 41 the old and new designs have identical
+batch completion time. See the [bandwidth measurements](../../docs/rtl/performance.md)
+for per-width rates, comparison boundaries and remaining fixed costs.
+
+The 15 bandwidth profiles passed 90 zero-delay runs, 15 random Copy runs
+and 20 multichannel stress runs. At fixed seed 19 the ten multichannel Copy
+runs each reached eight outstanding reads. The pin monitor observed 22–144
+RLAST overtakes, 16–197 interleaved RID switches and two to five partial
+RIDs per run. Each reordered-B reset run observed two B overtakes. Identical
+tests on the shared-queue baseline provided 64 completed timing comparisons
+with identical cycle counts and one reproducible failure. The 64 KiB test is
+new and has no baseline timing.
+
+In a separate simulation-only snapshot of the eight-channel 512-bit design,
+the synchronizer latency stress passed seven scenarios at seeds 19 and 41,
+including reset under a full writer, return pressure and cross-ID reordering.
+All nine negative controls were rejected. The multichannel throughput test
+recorded a deferred sample on **both pointers of all four queues** at each
+seed. The batches took 2,713 and 2,715 cycles. These runs are excluded from
+the ordinary zero-delay bandwidth table, production coverage and synthesis.
+
+### Whole-core coverage with independent read and write requests
+
+The [common plan](plans/dual-atomic.tsv), [disabled-atomic additions](plans/atomic-disabled-extra.tsv)
+and [managed additions](plans/managed-extra.tsv) passed 2,547 simulations.
+Each row has its own build, native database and proof inputs. The counts
+sum per-configuration checks across builds. Exploratory seeds outside the
+plans contribute no hits.
+
+| Ports | Channels | Register / memory bits | AXI | Native atomics | Runs | Functional | Selected AXI VIP | Nonvacuous assertions | Reviewed code and port points |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 32 / 64 | 5 | Disabled | 299 | 121/121 | 68/68 | 57/62 | 715 |
+| Direct | 2 | 32 / 64 | 5 | 32, 64 | 283 | 125/125 | 80/80 | 57/62 | 632 |
+| Work + Admin | 2 | 32 / 64 | 5 | 32, 64 | 284 | 125/125 | 108/108 | 68/77 | 676 |
+| Work + Admin | 3 | 64 / 128 | 4 | Disabled | 346 | 138/138 | 96/96 | 80/89 | 890 |
+| Direct | 8 | 32 / 64 | 5 | 32, 64 | 440 | 233/233 | 80/80 | 129/134 | 1,489 |
+| Work + Admin | 8 | 32 / 64 | 5 | 32, 64 | 440 | 233/233 | 108/108 | 140/149 | 1,496 |
+| Work + Admin | 8 | 64 / 512 | 5 | 32, 64 | 455 | 233/233 | 110/110 | 140/149 | 1,482 |
+
+All seven reports closed line, branch, condition, FSM and external port
+toggle after [individual review](coverage-holes.md). At 512 bits the direct
+hits were 4,013/4,101 lines, 1,650/1,736 branches, 4,008/4,371 conditions,
+1,005/1,838 FSM points and 3,770/3,882 port transitions. Internal toggle
+remains diagnostic. All five additional assertions per configuration fired
+nonvacuously. The existing five single-port or nine dual-port stall checks
+retain their required witnesses.
+
+The two-channel Work/Admin replay at seed 1 exercised simultaneous Copy RAM
+read and write to different rows. On the 512-bit configuration, Fetch
+failure coincided with successor publication on channels 3 and 7 at seeds
+9 and 43 respectively. Global reset at seed 1 hit the remaining execution
+condition. The three-channel reset hit it at seeds 19 and 41. The
+[edge-level replay](coverage-holes.md#admission-and-outstanding-list-reads)
+explains why this condition can hit without a stopped transfer.
+
+### Mapped timing and area with independent requests
+
+All seven builds met synthesized setup at 1 GHz for core and memory and
+500 MHz for each register clock. The final worst slack was 0 ps on core
+and memory and 307 ps on each register clock. All groups had zero violating
+endpoints. The two eight-channel Work/Admin designs required a second
+optimization of the same mapped design under unchanged constraints. The
+64-bit build initially missed 1,693 endpoints on the core clock, with
+the worst path from the Work address to a channel event consumer. At 512
+bits, 938 core endpoints initially missed setup. The worst path started at
+the Admin write enable and ended at a channel event consumer.
+
+The area comparison uses the same compiler, resolved configuration, clock
+targets and [RAM boundary](../../docs/rtl/memory-budget.md) for both designs.
+The shared queue baseline includes the wide R and W pipeline registers.
+Area is the mapped logic cell total, rounded after calculating the delta.
+The last column gives the smallest slack over the 0.5 ns crossing budgets.
+
+| Ports | Channels | Memory bits | Atomics | HDL digest prefix | First setup (ps) | Shared area | Split area | Delta | Crossing slack (ps) |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 64 | Off | `a86e18021cc9` | 0.0 | 41,346 | 42,276 | +2.25% | 195.3 |
+| Direct | 2 | 64 | Both | `da212ce8786e` | 0.0 | 41,989 | 42,407 | +1.00% | 194.6 |
+| Work + Admin | 2 | 64 | Both | `e96350ecbda7` | 0.0 | 43,066 | 44,160 | +2.54% | 194.5 |
+| Work + Admin | 3 | 128 | Off | `a2b9c164ac96` | 0.0 | 78,570 | 80,348 | +2.26% | 159.6 |
+| Direct | 8 | 64 | Both | `c5a91b9126a7` | 0.0 | 97,180 | 97,840 | +0.68% | 198.7 |
+| Work + Admin | 8 | 64 | Both | `17578579124f` | −3.1 | 97,392 | 98,892 | +1.54% | 198.7 |
+| Work + Admin | 8 | 512 | Both | `6afcb818b08f` | −2.0 | 283,612 | 281,731 | −0.66% | 148.5 |
+
+Reopening each final database reproduced the clock setup verdict and
+every reported crossing and synchronizer-stage slack. The minimum local
+synchronizer-stage slack was 820.6 ps. Area includes the additional narrow
+read FIFO and any remapping elsewhere. A smaller total on one build does
+not imply that the FIFO is free. The estimates exclude physical SRAM area,
+power and intrinsic timing. Routed timing and MTBF remain unqualified.
+
 ## Wide memory interface and 512-bit limit, 2026-12-14
 
 The [managed eight-channel profile](../../rtl/profiles/managed-8ch-512.json)
@@ -15,8 +122,13 @@ rejected a 1,024-bit port before creating a project.
 
 This checkpoint includes both the R lookup and W output registers. The
 native, focused VIP and static crossing results below include both changes.
-Full coverage and synthesized timing for this revision are pending. The
-earlier coverage and timing measurements identify the intermediate designs.
+The subsequent full campaign exposed the eight-channel, 512-bit write gap
+at seed 19. The shared execution queue did not pass that scenario. All
+seven builds met synthesized setup, with additional optimization on both
+eight-channel Work/Admin builds. Their initial worst setup slacks were
+−0.9 ps at 64 bits and −14.7 ps at 512 bits. Both finished at 0 ps under
+the [control-budget RAM assumptions](../../docs/rtl/memory-budget.md).
+The earlier coverage and timing tables below describe the R-only change.
 
 Both native Veryl backends passed 56 tests. The
 [wide return test](../../rtl/src/tests/memory/read_profile.veryl) interleaves
@@ -65,7 +177,7 @@ the expected diagnostics.
 
 With the R lookup change alone, the [base plan](plans/dual-atomic.tsv),
 [atomic-disabled additions](plans/atomic-disabled-extra.tsv)
-and [512-bit additions](plans/managed-512-extra.tsv) account for 2,536 passing
+and the [512-bit column](plans/managed-extra.tsv) account for 2,536 passing
 runs. Each row used its own snapshot, testbench, proof results and coverage
 database. Bin counts are per configuration.
 

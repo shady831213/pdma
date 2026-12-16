@@ -1,5 +1,9 @@
 # Burst window、吞吐与跨域评审
 
+这里保留单通道评审时的结构和结论。当前设计的预取、执行读和写分别跨域，
+共用一条返回队列。现行结构见[请求分流与背压](microarchitecture.md#32-请求分流与背压)，
+性能对照见[带宽矩阵](performance.md)，各实例的约束与审阅见[跨域约束](constraints.md)。
+
 日期：2026-11-12。范围仍是单 channel、32-bit AXI-Lite、64-bit 普通内存的
 Linear Copy/Fence 切片。没有扩展 CPU、外围、firmware、多 channel、SG 或 atomic RTL。
 结构见 [minimal-copy](minimal-copy.md)；本记录区分体系结构约定、实际测量和签核边界。

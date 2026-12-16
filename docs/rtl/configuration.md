@@ -89,8 +89,12 @@ The memory clock crossing carries DMA requests and receipts. In the bus domain
 `DmaAxiMaster` packs the channel and context selector into address
 attributes and classifies response USER. The DMA-local read and write endpoints
 own AXI handshakes, beat assembly, directional credits and receipt merging.
-A replacement in the bus clock domain services the descriptor address port and the execution `DmaMemoryPort`, and merges their terminal receipts. It must retain the caller's tag and return the terminal outcome
-even when the channel enters reset after admission. The clock crossing retains custody in independent descriptor and execution request FIFOs and one return FIFO.
+The core submits one request at a time through `DmaMemoryPort`. The crossing
+routes it into one of three FIFOs for fetch addresses, execution read addresses
+or writes. A bus endpoint services the fetch port and both directions of
+`DmaMemoryLanes`. It can accept an execution read and write together. It must
+preserve each tag and return one terminal receipt per accepted request through
+the shared return FIFO, including during channel reset.
 
 ## Inputs and dependencies
 
@@ -114,7 +118,7 @@ An empty object uses the native defaults. None is software writable.
 | `slots` | Burst rows reserved for each channel | 8 |
 | `read_outstanding` | AXI read tracking capacity | 8 |
 | `write_outstanding` | AXI write tracking capacity | 8 |
-| `request_depth` | Core-to-bus async FIFO depth | 8 |
+| `request_depth` | Depth of each of the three core-to-bus async FIFOs | 8 |
 | `receipt_depth` | Bus-to-core async FIFO depth | 8 |
 
 Async FIFO depths are powers of two and at least four, matching the pinned
@@ -155,8 +159,7 @@ credits. The control-budget synthesis model excludes only the inventoried Copy
 RAM; FIFO storage and endpoint assembly remain synthesized logic.
 
 These knobs can hide platform latency by allowing more work in flight, but cannot
-create another bus port or engine. The current shared request FIFO still has
-head-of-line blocking, and the AXI endpoint preserves same-ID response order and accepts cross-ID interleaving/reordering. Capacity changes need workload-specific throughput and timing
+create another bus port or engine. Both read sources share AR tracking capacity. The AXI endpoint preserves same-ID response order and accepts cross-ID interleaving/reordering. Capacity changes need workload-specific throughput and timing
 checks; larger values are not unconditionally better.
 
 Register addresses remain 32 bits, memory addresses 64 bits, and selectors 32

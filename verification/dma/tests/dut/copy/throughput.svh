@@ -97,6 +97,13 @@ class pdma_zero_delay_long_test extends pdma_throughput_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 endclass
 
+class pdma_zero_delay_stream_test extends pdma_throughput_test;
+    `uvm_component_utils(pdma_zero_delay_stream_test)
+    function new(string name,uvm_component parent);
+        super.new(name,parent); transfer_bytes=64*1024;
+    endfunction
+endclass
+
 class pdma_zero_delay_short_test extends pdma_throughput_test;
     `uvm_component_utils(pdma_zero_delay_short_test)
     function new(string name,uvm_component parent);

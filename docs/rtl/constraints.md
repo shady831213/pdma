@@ -17,11 +17,27 @@ technology/electrical budgets belong to the integrating platform.
 | `impl/dma/reviews/copy-atomic32-{2,8}.tcl` | Reviewed findings for the corresponding AXI5 Atomic32 snapshots identified in the [verification results](../../verification/dma/results.md#optional-two-channel-axi5-atomic32-and-semaphore) |
 | `impl/dma/reviews/dual-atomic-{2,8}ch.tcl` | Reviewed findings for the two- and eight-channel profiles with both atomic widths enabled, identified in the [verification results](../../verification/dma/results.md#native-axi5-atomic64-and-semaphore) |
 
-The current CDC and RDC reviews bind to each physical topology separately.
-Select `impl/dma/reviews/{direct,split}-ports-{2,8}ch.tcl` for the corresponding
-two- or eight-channel build with both atomic widths enabled. The earlier non-atomic and Atomic32 policies
-identify snapshots with the original hierarchy. Replay historical reviews
-with the design profile and tooling from the corresponding revision.
+CDC and RDC reviews bind to the exact elaboration. Select a file under
+`impl/dma/reviews` for the matching configuration. Replay older reviews with
+the design profile and tooling from their revision.
+
+| Register ports | Channels | Memory | Atomic widths | Review |
+| --- | --- | --- | --- | --- |
+| Direct | 2 | 64 | disabled | `direct-default-2ch.tcl` |
+| Direct | 2 or 8 | 64 | 32 and 64 | `direct-ports-{2,8}ch.tcl` |
+| Work/Admin | 2 or 8 | 64 | 32 and 64 | `split-ports-{2,8}ch.tcl` |
+| Work/Admin | 3 | 128 | disabled | `split-wide-3ch.tcl` |
+| Work/Admin | 8 | 512 | 32 and 64 | `split-8ch-512.tcl` |
+
+The execution read and write FIFOs each carry their own data and synchronized
+pointers. In the bus domain, read allocation uses the selected AR handshake.
+Write allocation reserves capacity in the AW, W and B trackers together. A
+delayed return credit can postpone retirement but cannot change an allocated
+key. The reader and writer have separate reconvergence points. Each policy
+identifies the corresponding synchronized bits, including the common receipt
+credit. In the core domain only the selected request FIFO accepts work. Reset
+drain tracks accepted requests through their matching receipts even when the
+other queues are empty.
 
 `my_common_cell::` paths are relative to the resolved my-veryl-cells package;
 other paths are repository-relative. Native Veryl metadata resolves
@@ -50,8 +66,10 @@ source [file join $COMMON_CELL_ROOT constraints ip.tcl]
 
 common_cell_cdc::duplex_mailbox soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock] $register_crossing_budget
-common_cell_cdc::async_queue soc/dma0/hardware/transport/request_crossing \
-    [get_clocks dma_clock] [get_clocks memory_clock] $memory_crossing_budget
+foreach lane {fetch_crossing read_crossing write_crossing} {
+    common_cell_cdc::async_queue soc/dma0/hardware/transport/$lane \
+        [get_clocks dma_clock] [get_clocks memory_clock] $memory_crossing_budget
+}
 common_cell_cdc::async_queue soc/dma0/hardware/transport/response_crossing \
     [get_clocks memory_clock] [get_clocks dma_clock] $memory_crossing_budget
 ```
@@ -77,9 +95,11 @@ qualification, which are not supplied by an SDC maximum-delay constraint.
 set sync_cells [common_cell_cdc::synchronizers soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock]]
 set_dont_touch $sync_cells
-set chains [common_cell_cdc::async_queue_chains soc/dma0/hardware/transport/request_crossing \
-    [get_clocks dma_clock] [get_clocks memory_clock] 8]
-set_dont_touch [common_cell_cdc::synchronizer_cells $chains]
+foreach lane {fetch_crossing read_crossing write_crossing} {
+    set chains [common_cell_cdc::async_queue_chains soc/dma0/hardware/transport/$lane \
+        [get_clocks dma_clock] [get_clocks memory_clock] 8]
+    set_dont_touch [common_cell_cdc::synchronizer_cells $chains]
+}
 # Repeat for the response queue with its reversed clocks and actual depth.
 ```
 

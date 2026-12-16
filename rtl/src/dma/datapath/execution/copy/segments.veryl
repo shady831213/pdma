@@ -4,23 +4,23 @@
 module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
     param CHANNEL_COUNT: u32 = 1,
 ) (
-    clk        : input   clock                                                                  ,
-    rst_n      : input   reset_async_low                                                        ,
+    clk        : input   clock                                                                 ,
+    rst_n      : input   reset_async_low                                                       ,
     selected   : input   DmaMemory::Channel                                                    ,
-    walk       : input   logic                                                                  ,
-    start      : input   logic                                                                  ,
-    cancel     : input   logic                                                   <CHANNEL_COUNT>,
-    clear      : input   logic                                                   <CHANNEL_COUNT>,
-    descriptor : input   logic                                                   <768>          ,
-    span_done  : input   logic                                                                  ,
-    waiting    : output  logic                                                   <CHANNEL_COUNT>,
-    offer      : output  logic                                                                  ,
-    source     : output  u64                                                                    ,
-    destination: output  u64                                                                    ,
-    length     : output  u64                                                                    ,
-    last       : output  logic                                                                  ,
-    prefix     : output  u64                                                                    ,
-    error_code : output  u32                                                                    ,
+    walk       : input   logic                                                                 ,
+    start      : input   logic                                                                 ,
+    cancel     : input   logic                                                  <CHANNEL_COUNT>,
+    clear      : input   logic                                                  <CHANNEL_COUNT>,
+    descriptor : input   logic                                                  <768>          ,
+    span_done  : input   logic                                                                 ,
+    waiting    : output  logic                                                  <CHANNEL_COUNT>,
+    offer      : output  logic                                                                 ,
+    source     : output  u64                                                                   ,
+    destination: output  u64                                                                   ,
+    length     : output  u64                                                                   ,
+    last       : output  logic                                                                 ,
+    prefix     : output  u64                                                                   ,
+    error_code : output  u32                                                                   ,
     memory     : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master               ,
 ) {
     alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
@@ -65,7 +65,7 @@ module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
     let entry         : logic    <65>                  = (endpoint[63:0] as 65) + ((side.index as 65) << 4);
     // The selected engine owns this scratch until it has decoded the complete
     // entry. A closing owner's late receipt drains its debt without touching it.
-    const SIZE         : u32      = if M::DATA_SIZE <: 3 ? M::DATA_SIZE : 3;
+    const SIZE         : u32      = M::CONTROL_SIZE;
     const BYTES        : u32      = 1 << SIZE;
     var   entry_address: u64     ;
     var   byte_offset  : logic<4>;
@@ -106,7 +106,8 @@ module CopySegments::<DATA_BYTES: u32, BURST_BEATS: u32, SLOTS: u32> #(
     assign memory.accepted = (reply as u32) <: CHANNEL_COUNT && waiting[reply];
     assign memory.valid    = walk && state.phase == Phase::Read && entry_error == 0;
     assign memory.request  = M::Request'{
-        rmw: MemoryOperation::Rmw::Ordinary,
+        end_lane: 0                              ,
+        rmw     : MemoryOperation::Rmw::Ordinary ,
         tag     : M::Tag'{channel: selected, slot: M::CONTROL_SLOT as M::SLOT_BITS},
         address : entry_address + byte_offset,
         selector: descriptor[63:32]              ,

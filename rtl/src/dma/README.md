@@ -13,50 +13,52 @@ for the actual instance tree, arbitration owners, state machines and pipeline cu
 Directory nesting does not add Veryl namespaces, wrappers, registers or latency.
 
 ```text
-core.veryl                         DmaCore: one direct register port
-managed_core.veryl                 DmaManagedCore: independent Work and Admin ports
-hardware.veryl                     DmaCoreHardware: shared control, datapath and memory transport
-configuration.veryl                Profile parameters and derived dimensions
-axi_types.veryl                    Register and memory bus types
-datapath.veryl                     DmaDatapath: channel fetchers, shared engine and memory issue arbitration
-layout.veryl                       Generated contract constants
+../integration/
+  direct.veryl                   DirectDma, one register port
+  managed.veryl                  ManagedDma, independent Work and Admin ports
+  profile.veryl                  Profile inputs, derived dimensions and AXI types
+core.veryl                       DmaCore, shared control, datapath and memory transport
+generated/contract.veryl         Generated contract constants
 control/
-  control.veryl                    DmaControl: registers, IRQ delivery, reset collection
-  interface.veryl                  DmaChannels: typed engine/resource boundary
+  control.veryl                  DmaControl, registers, IRQ delivery and reset collection
+  channels.veryl                 DmaChannels, typed engine/resource boundary
   registers/
-    interface.veryl                DmaConfigurationPort: one frontend, mailbox and target per port
-    response.veryl                 DmaRegisterTarget: core handshake and retained response
-    operation.veryl                Core request, commit and result wires, direct port routing
-    access.veryl                   Register access validation
-    state.veryl                    Channel/ring configuration, actions and status types
-    bank/
-      bank.veryl                   DmaRegisterOwners: route writes and observations to their owners
-      discovery.veryl              Immutable discovery data per port
-      admin.veryl                  DMA controls and per-channel reset requests
-      channel/channel.veryl        ChannelRegisters: channel state and effects
-      channel/ring.veryl           RingRegisters: command/event ring state
-channel/
-  fetch.veryl                      ChannelFetch: private descriptor reservations, ordered assembly and outstanding fetches
-execution/
-  engine.veryl                     DmaExecutionEngine: shared arbitration/command execution
-  command.veryl                    Accepted command context and phases
-  descriptor.veryl                 Command encoding validation and context reference checks
-  atomic.veryl                     Atomic operation and operand translation
-  wait.veryl                       Word-width comparisons for Wait
-  maintenance.veryl                Context Drain/Abort frontiers and terminal status
-  copy/segments.veryl              CopySegments: validate tables and zip endpoint spans
-  copy/window.veryl                CopyWindow: Copy/Fill burst rows and retained Copy data RAM
+    port.veryl                   DmaRegisterPort, one frontend and mailbox per port
+    bridge.veryl                 DmaRegisterBridge, core handshake and retained response
+    operation.veryl              Commit and result wires, direct port routing
+    access.veryl                 Register access validation
+    state.veryl                  Ring configuration, actions and status
+    bank.veryl                   DmaRegisterBank, concurrent access and collision policy
+    discovery.veryl              Immutable discovery data per port
+    admin.veryl                  DMA controls and per-channel reset requests
+    channel/channel.veryl        ChannelRegisters, channel state and effects
+    channel/ring.veryl           RingRegisters, ring configuration and cursors
+datapath/
+  datapath.veryl                 DmaDatapath, fetch arbitration and engine connection
+  fetch.veryl                    ChannelFetch, descriptor reservations and assembly
+  execution/
+    engine.veryl                 DmaExecutionEngine, command arbitration and execution
+    command.veryl                Accepted command context and phases
+    descriptor.veryl             Encoding validation and context references
+    atomic.veryl                 Atomic operation and operand translation
+    wait.veryl                   Word-width comparisons
+    maintenance.veryl            Drain and Abort frontiers and status
+    copy/segments.veryl          CopySegments, SG validation and endpoint spans
+    copy/window.veryl            CopyWindow, Copy/Fill rows and retained Copy data
 memory/
-  interface.veryl                  Core request port, independent bus read/write lanes and receipts
-  crossing.veryl                   DmaMemoryCrossing: fetch/read/write queues and one receipt queue
-  axi/{endpoint,read,write}.veryl  DmaAxiMaster: DMA AXI lanes and response classification
-  axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
+  transaction.veryl              Request, receipt and transaction geometry
+  port.veryl                     Engine port and independent bus lanes
+  cdc.veryl                      DmaMemoryCdc, request queues and shared return queue
+  axi/endpoint.veryl             DmaAxiMaster, arbitration and atomic reservation
+  axi/encoding.veryl             DMA ID, USER and response semantics
+  axi/{read,write}.veryl         AXI lane tracking and byte steering
+  axi/atomic_return.veryl        Atomic old-value assembly and R/B completion
 ```
 
-Both tops instantiate `hardware: DmaCoreHardware`. Its read and write lanes each
+Both tops instantiate `core: DmaCore`. Its read and write lanes each
 use a `my_common_cell::KeyedSlotPool` to
 retire its physical rows in issue order per ID. `DmaChannels` carries control/engine wires.
-Each channel's registers remain in `hardware.control.registers.channels[i].owner` and its
+Each channel's registers remain in `core.control.registers.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
 belong to the execution engine. One shared RAM is banked across channels; there
 is still one shared engine, not one engine per channel.
@@ -75,20 +77,20 @@ constraints use this actual instance tree.
 
 ## Implemented register path
 
-`DmaConfigurationPort` pairs AXI4-Lite requests in the shared
+`DmaRegisterPort` pairs AXI4-Lite requests in the shared
 `AxiLiteRegisterFrontend`. A `DuplexMailbox` crosses to the core clock.
 Each port has its own response credit and immutable discovery decoder in
-`DmaRegisterTarget`. Only a committed operation may update a register.
+`DmaRegisterBridge`. Only a committed operation may update a register.
 
-`DmaCore` routes its single port to both register owners through
-`DmaDirectRegisterRoute`. `DmaManagedCore` connects Work and Admin directly.
+`DirectDma` routes its single port to both register owners through
+`DmaDirectRegisterRoute`. `ManagedDma` connects Work and Admin directly.
 An Admin access to the administration region can commit alongside a Work
 access. Admin can read channel state. An Admin write to a channel requires
 `admin_work_write_enable` and loses to a simultaneous committed Work write
 to that channel. A denied write returns an access error without changing state.
 The selected channel owns the only copy of each ring's configuration and cursors.
 
-`layout.veryl` is generated from contract metadata. It contains offsets,
+`generated/contract.veryl` is generated from contract metadata. It contains offsets,
 permissions, field masks/positions, enum values and command/event record geometry.
 The application selects `DmaRegisters`, `Command` and `Event`; the generic schema
 Veryl backend traverses dependencies and emits bank geometry from the map
@@ -106,7 +108,7 @@ decoder. The register access matrix is specified in
 
 ## Register-to-control boundary
 
-`DmaControl` connects `DmaRegisterOwners` to the live `DmaChannels` interface.
+`DmaControl` connects `DmaRegisterBank` to the live `DmaChannels` interface.
 It routes the channel IRQ levels to the top level and gates the device-fatal IRQ.
 
 - `command`, `events` and `configuration` expose the per-channel register state.

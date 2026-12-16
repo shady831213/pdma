@@ -9,6 +9,15 @@ class pdma_return_pressure_test extends pdma_base_test;
         clocks.select_mode("target"); clocks.jitter='{default:0}; clocks.period_ns[1]=32*clocks.period_ns[2];
     endfunction
     virtual task run_scenario();
+        // First release everything together. Then queue both peer descriptors
+        // and let the read train reach the return queue before releasing B.
+        localparam int WORD=pdma_configuration::MEMORY_BEAT_BYTES;
+        localparam int READ_BEATS=2*COMMAND_SIZE/(WORD<8 ? WORD : 8);
+        expected_cases=platform.channel_count>1 ? 2 : 1;
+        pressure(0);
+        if(platform.channel_count>1) pressure(READ_BEATS+2);
+    endtask
+    local task pressure(int unsigned write_lag);
         localparam int MAX_WRITES=`PDMA_COPY_SLOTS<`PDMA_WRITE_OUTSTANDING ? `PDMA_COPY_SLOTS : `PDMA_WRITE_OUTSTANDING;
         // Leave read credits in the VIP even if the DUT supports more than 32 writes.
         localparam int WRITES=MAX_WRITES<16 ? MAX_WRITES : 16;
@@ -22,18 +31,74 @@ class pdma_return_pressure_test extends pdma_base_test;
             peer=env.device.task_flow(platform.channel_count-1);
             peer.open(single_burst_copy());
             platform.hold_read_begin=peer.channel.next_command_address();
-            platform.hold_read_end=platform.hold_read_begin+COMMAND_SIZE;
+            platform.hold_read_end=platform.hold_read_begin+(write_lag==0 ? 1 : 2)*COMMAND_SIZE;
             peer.submit();
             wait(platform.held.size()>WRITES);
+            // Give the fetcher time to issue the available ARs. A smaller
+            // prefetch window can legitimately admit fewer requests.
+            if(write_lag!=0) repeat(12) @(posedge env.control.core_clk);
             if(peer.job.read_fence(env.memory)!==0) `uvm_fatal("RETURN_PRESSURE","Peer retired before descriptor return")
         end
         if(job.read_fence(env.memory)!==0) `uvm_fatal("RETURN_PRESSURE","Fill retired with B responses held")
         platform.hold_write=0; platform.hold_read_end=0;
+        if(write_lag!=0) begin
+            // All writes were collected before the peer submitted.
+            while(platform.held.size()>WRITES) begin
+                svt_axi_transaction read=platform.held.pop_back();
+                read.suspend_response=0;
+            end
+            repeat(write_lag) @(posedge env.control.bus_clk);
+        end
         foreach(platform.held[i]) platform.held[i].suspend_response=0;
         platform.held.delete();
         fill.expect_fence(); fill.close();
         if(peer!=null) begin peer.expect_fence(); peer.close(); end
         cases++;
+    endtask
+endclass
+
+// Let the first W burst finish before accepting its address. Keep issuing
+// Fill rows so the writer must retain a backlog of independent AW offers.
+class pdma_write_data_lead_test extends pdma_base_test;
+    `uvm_component_utils(pdma_write_data_lead_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        clocks.select_mode("target"); clocks.jitter='{default:0};
+        platform.memory_outstanding=32;
+        platform.delay_max=0;
+        platform.write_address_delay=2*pdma_configuration::COPY_BURST_BEATS;
+        platform.write_data_ready_delay=0;
+    endfunction
+    virtual task run_scenario();
+        expected_cases=platform.channel_count;
+        foreach(env.device.channels[ch]) exercise_writer(ch);
+    endtask
+    local task exercise_writer(int unsigned owner);
+        pdma_task_flow flow_=env.device.task_flow(owner);
+        pdma_pattern_task job=new;
+        svt_axi_vif bus;
+        bit data_done=0, address_done=0;
+        if(!uvm_config_db#(svt_axi_vif)::get(this,"env.memory_bus","vif",bus))
+            `uvm_fatal("WRITE_LEAD","Missing memory bus")
+        job.length=`PDMA_WRITE_OUTSTANDING*pdma_configuration::COPY_BURST_BYTES;
+        job.payload_alignment=pdma_configuration::AXI_BOUNDARY_BYTES;
+        flow_.open(job);
+        fork
+            flow_.submit();
+            begin
+                repeat(platform.poll_limit) begin
+                    @(posedge bus.common_aclk);
+                    address_done=bus.slave_if[0].awvalid && bus.slave_if[0].awready;
+                    if(address_done) break;
+                    if(bus.slave_if[0].wvalid && bus.slave_if[0].wready && bus.slave_if[0].wlast)
+                        data_done=1;
+                end
+                if(!address_done || !data_done)
+                    `uvm_fatal("WRITE_LEAD","Expected WLAST followed by the first AW handshake")
+            end
+        join
+        flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass
 

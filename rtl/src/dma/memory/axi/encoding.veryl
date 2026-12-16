@@ -1,0 +1,32 @@
+// DMA-specific AXI encodings. A fetch and its engine use distinct IDs.
+// Address USER carries selectors only. Response USER=1 marks a translation
+// fault on SLVERR or DECERR. No DMA request is exclusive.
+package DmaAxi {
+    struct Response {
+        failed        : logic,
+        page_fault    : logic,
+        protocol_error: logic,
+    }
+    function response (
+        code  : input logic<2>,
+        reason: input logic<2>,
+    ) -> Response {
+        return Response'{
+            failed        : code != 0,
+            page_fault    : code >= 2 && reason == 1,
+            protocol_error: code == 1 || (reason != 0 && (reason != 1 || code <: 2)),
+        };
+    }
+    function id (
+        channel: input DmaMemory::Channel,
+        engine : input logic             ,
+    ) -> logic<DmaMemory::CHANNEL_BITS + 1> {
+        return {channel, engine};
+    }
+    function user (
+        channel : input DmaMemory::Channel,
+        selector: input u32               ,
+    ) -> logic<DmaMemory::USER_BITS> {
+        return {channel, selector};
+    }
+}

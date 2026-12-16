@@ -32,7 +32,7 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 
 | 关系 | 例子 | 对硬件的含义 |
 | --- | --- | --- |
-| 实例包含 | `hardware.control.registers.channels[i].owner.command_ring` | 真正的 module instance 层次 |
+| 实例包含 | `core.control.registers.channels[i].owner.command_ring` | 真正的 module instance 层次 |
 | 类型/接口依赖 | AxiLiteRegisterFrontend 与 DuplexMailbox 之间使用 RegisterPort | 同一协议，两端各有自己的实例/状态，不是类型声明拥有使用者 |
 | 共享算法 | 多处调用 `my_common_cell::RoundRobin::select` | 每个调用者拥有自己的候选与授权状态，没有一个隐藏的全局仲裁 module |
 
@@ -45,27 +45,27 @@ DMA 的 channel 和 ring 拥有寄存器及读写副作用。模块实例、接�
 
 ```text
 DmaConfigured
-└─ dma: DmaCore 或 DmaManagedCore              core.veryl / managed_core.veryl
+└─ dma: DirectDma 或 ManagedDma              integration/direct.veryl / managed.veryl
    ├─ config_port（直连）或 work_port、admin_port（双口）
    │  ├─ frontend: AxiLiteRegisterFrontend
    │  ├─ crossing: DuplexMailbox
-   │  └─ target: DmaRegisterTarget           只读发现信息、独立响应槽
-   └─ hardware: DmaCoreHardware              hardware.veryl
-      ├─ channels: DmaChannels               control/interface.veryl，连线接口
+   │  └─ target: DmaRegisterBridge           只读发现信息、独立响应槽
+   └─ core: DmaCore                       core.veryl
+      ├─ channels: DmaChannels               control/channels.veryl，连线接口
       ├─ control: DmaControl                 control/control.veryl
-      │  └─ registers: DmaRegisterOwners
+      │  └─ registers: DmaRegisterBank
       │     ├─ admin: DmaAdminRegisters
       │     └─ channels[i].owner: ChannelRegisters
       │        ├─ command_ring: RingRegisters
       │        └─ event_ring: RingRegisters
-      ├─ datapath: DmaDatapath                   datapath.veryl
+      ├─ datapath: DmaDatapath                   datapath/datapath.veryl
       │  ├─ producers[c].active.fetch           ChannelFetch，私有描述符 FIFO
-      │  └─ execution: DmaExecutionEngine        execution/engine.veryl
+      │  └─ execution: DmaExecutionEngine        datapath/execution/engine.veryl
       │     ├─ maintenance: DmaContextMaintenance  context Drain/Abort
-      │     ├─ segments: CopySegments            execution/copy/segments.veryl
-      │     └─ copy: CopyWindow                 execution/copy/window.veryl
+      │     ├─ segments: CopySegments            datapath/execution/copy/segments.veryl
+      │     └─ copy: CopyWindow                 datapath/execution/copy/window.veryl
       │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
-      ├─ transport: DmaMemoryCrossing
+      ├─ transport: DmaMemoryCdc
       │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
       │  ├─ read_crossing: AsyncQueue           执行读地址和身份
       │  ├─ write_crossing: AsyncQueue          执行写请求和数据
@@ -77,12 +77,12 @@ DmaConfigured
          └─ result: ReadyValidSlice
 ```
 
-主要实现入口：[顶层][top]、[寄存器桥接](../../rtl/src/dma/control/registers/interface.veryl)、
-[全局 bank](../../rtl/src/dma/control/registers/bank/bank.veryl)、
-[channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl)、
-[ring owner](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)、[共享引擎][engine]、
+主要实现入口：[顶层][top]、[寄存器桥接](../../rtl/src/dma/control/registers/port.veryl)、
+[全局 bank](../../rtl/src/dma/control/registers/bank.veryl)、
+[channel owner](../../rtl/src/dma/control/registers/channel/channel.veryl)、
+[ring owner](../../rtl/src/dma/control/registers/channel/ring.veryl)、[共享引擎][engine]、
 [burst window][window]、[内存端点][endpoint]、
-[每 channel 预取](../../rtl/src/dma/channel/fetch.veryl)和 [AXI 读通道](../../rtl/src/dma/memory/axi/read.veryl)、[写通道](../../rtl/src/dma/memory/axi/write.veryl)各自实例化的 `my_common_cell::KeyedSlotPool`。
+[每 channel 预取](../../rtl/src/dma/datapath/fetch.veryl)和 [AXI 读通道](../../rtl/src/dma/memory/axi/read.veryl)、[写通道](../../rtl/src/dma/memory/axi/write.veryl)各自实例化的 `my_common_cell::KeyedSlotPool`。
 
 协议与公共声明入口：
 [RegisterBus/RegisterPort][register-protocol]、[RegisterState][register-state]、
@@ -168,7 +168,7 @@ core 每拍可发一笔请求。执行请求优先，预取请求在 channel 间
 | global reset 收集集合 | `DmaControl.global_pending` | C bit | 每 channel clear；集合归零才 global clear |
 | IRQ 输出 | channel 寄存器及全局 fatal | C+1 根线 | 由当前 cause、enable 和 mask 组合产生 |
 
-`RegisterState` 是这些对象之间的 live view，不在 `DmaCore` 再维护一份影子
+`RegisterState` 是这些对象之间的 live view，不在 `DirectDma` 再维护一份影子
 register bank。command consumer 的推进表示**描述符已接受**，不是命令已完成；
 完成仍由 Fence 或错误路径表达。
 
@@ -339,7 +339,7 @@ Copy 或 Fill 的 payload page fault **不改变外层 phase=Copy**，而是在 
 
 Wait 每次只发起一笔指定宽度的读。读返回时先截断到 32 或 64 位，再执行描述符指定的比较。条件为假时，channel 保存已接受的描述符并让出引擎，下一次获授权时重新读内存。同一 channel 的后继命令只能预取。条件为真且读已完成后，才允许后继命令执行。该顺序提供 channel 的 acquire 边界，系统内存的可见性仍由平台保证。读缺页进入 ParkWord，普通读错误产生 ReadError。
 
-[DmaContextMaintenance](../../rtl/src/dma/execution/maintenance.veryl) 位于 core 时钟域。集成方在 `maint_valid && maint_ready` 边沿传入 `maint_context`、`maint_abort` 和覆盖目标 Function 的物理 channel 位图 `maint_channels`。直连配置可将请求输入置零。Function 所有权与 context 表由外层维护。
+[DmaContextMaintenance](../../rtl/src/dma/datapath/execution/maintenance.veryl) 位于 core 时钟域。集成方在 `maint_valid && maint_ready` 边沿传入 `maint_context`、`maint_abort` 和覆盖目标 Function 的物理 channel 位图 `maint_channels`。直连配置可将请求输入置零。Function 所有权与 context 表由外层维护。
 
 | 边界 | 硬件动作 |
 | --- | --- |
@@ -380,13 +380,20 @@ memory 的 Fence64 因而是两个 beat。更宽的总线上，控制读写按�
 每次分配只处理当前 selected channel：
 
 ```text
-portion = min(remaining, BURST_BYTES, 4096-src[11:0], 4096-dst[11:0])
-amount  = src、dst 都 DATA_BYTES 对齐且 portion>=DATA_BYTES
-          ? floor(portion/DATA_BYTES)*DATA_BYTES : 1
-row     = channel*SLOTS + tail
+capacity(a) = min(4096 - a%4096, BURST_BYTES - a%DATA_BYTES)
+limit       = min(remaining, capacity(src), capacity(dst))
+unit        = 最大的 2 的幂，满足 unit <= DATA_BYTES 且 floor((src+limit)/unit)*unit > src
+amount      = floor((src+limit)/unit)*unit - src
+row         = channel*SLOTS + tail
 ```
 
-每行保存 `{source_or_pattern,destination,length}`。Copy 将源地址写入首字段，Fill
+这里的地址运算表示逻辑上的半开区间，硬件只需要低位和进位。
+`ByteSpan` 分别计算两个端点的可用空间，再选择最大的可精确结束的读尺寸。
+首拍允许部分有效。若尾部不满一拍，后续行按更小的自然尺寸读取余数，禁止越过源范围。
+Fill 无源读，直接取 `min(remaining, capacity(dst))`。
+
+每行保存 `{read_size, source_or_pattern, destination, length}`。
+Copy 记录读尺寸和源地址，Fill
 将本行首字节对齐后的 64 位图案写入同一字段。tail、next_source/destination 和
 remaining 在分配时同时前进。不能分配到尚未安全退休的行。`recovering` 时先清完保留 window，
 然后才继续分配后面的新数据。
@@ -394,8 +401,13 @@ remaining 在分配时同时前进。不能分配到尚未安全退休的行。`
 每行最多推进到下一个 4 KiB 页边界。对源、目的地址分别将低 12 位与
 `amount` 相加，以第 13 位的进位选择当前页号或下一页号。两个端点可以在不同的行换页。
 
-若 src/dst 的 bus-word 内 offset 不同，逐字节推进不会使二者同时 DATA_BYTES 对齐：整个任务可能走 byte
-路径。这是当前实现的明确吞吐限制，不应把 aligned 的结果推广到任意 offset。
+以 64 位总线、8 拍上限为例，从 `0x201` 向 `0x303` 复制 19 字节。
+第一行读取 7 + 8 字节，在 RAM 中连续占 15 字节。对应写从 lane 3 开始，
+三拍分别写 5、8、2 字节。第二行从 `0x210` 精确读取 4 字节，向 `0x312`
+写入 4 字节。两行的总写字节数是 19，不能按总线拍数推算完成量。
+
+每行保持自己的读写身份、缺页恢复和有序退休边界。相邻行可能在同一个目的总线字的
+不同 lane 写入，行间不合并 W 拍。这样写缺页只需重放本行保留的数据。
 
 ### 6.2 每行状态机
 
@@ -482,7 +494,15 @@ RID 对应的队头。若没有匹配事务，返回 orphan 回执并触发 devi
 宽口在查表和数据移位之间增加一级 Forward slice。下游可接收时每拍可替换
 一个 beat。末拍等待回执缓冲时，其内容保持，普通 R 入口反压。部分 burst 按
 ID 或按 tracker 行暂存，取行数较小者。连续 beat 按接收顺序读到上一拍写入的
-部分数据。单字节读只提取地址对应 lane。
+部分数据。
+
+每个 tracker 的 `positions` 保存下一次 R 握手所需的 lane、有效字节掩码和连续偏移。
+AR 握手时用 `ByteLanes::locate` 算好首拍。每次接收非末拍时用原始起点、传输尺寸和
+下一拍序号更新该行。第 i 拍（i > 0）的偏移为 `i*unit - src%unit`。
+RID 只选择已经准备好的位置，当前拍的移位无需再等位置计算。停顿、其它 ID 的
+返回和原子操作的 R 均不推进这一行。异常超长的 burst 饱和后保持最后的位置，
+防止游标回绕覆盖首拍。
+`unpack_bytes` 清除无效字节，`ByteWindow::place` 将有效数据移入该行。
 
 匹配的 RLAST 握手即可释放 tracker。即使下一笔 AR 复用该行，拼接也只使用
 随 beat 保存的身份和位置。Core 仍需等到收到完整回执才解除对应债务，
@@ -496,7 +516,14 @@ USER=1，并且该 burst 不能混入使它成为永久错误的响应。RID、R
 
 写请求同时预留 AW、W 和 B tracker。地址和数据 FIFO 都携带 tracker 行号。
 W 按请求顺序发送，可先于 AW。Fence32 按 lane 形成四字节 strobe，
-Fence64 为八字节，Copy 的 byte path 形成单字节 strobe。
+Fence64 为八字节。Copy/Fill 使用全宽写，拍数为
+`ceil((dst%DATA_BYTES + amount)/DATA_BYTES)`，允许与读拍数不同。
+`ByteWindow::extract` 从连续字节行取数，首拍从目的 lane 开始，行内偏移恒为零。
+W 按 FIFO 顺序发送，整条写通路只需一份 `following`。只有下游接收非末拍时才
+预计算下一拍的位置。首拍直接用队首提供的地址和尺寸，连续两笔写之间无需
+额外的准备拍，也不会沿用上一笔留下的位置。
+末拍再与 `end_lane` 生成的掩码取交集，零表示写到字尾。单拍写同时受首尾限制。
+`end_lane` 和数据共享同一写请求 FIFO，遇到停顿时随请求一起保持。
 
 512 位端口需要从默认 4,096 位的 burst 中选择一拍，再按传输大小和起始地址对齐。
 [写通路](../../rtl/src/dma/memory/axi/write.veryl)把选出的 WDATA、WSTRB、WLAST
@@ -698,20 +725,20 @@ formal signoff。既有 setup 收敛是控制预算下的实现证据，不替�
 * 授权按整个 command 保持，不是 burst-level fairness；长命令、未返回的内存事务会
   延迟其它 channel。Fence 也作为独立命令重新参加 RR。
 * 预取与执行读共享 AR 额度。prepared cache 是全机一份。
-* 不同 src/dst alignment 的 byte path，短任务 descriptor/CDC/Fence 固定成本尚未优化。
+* 短任务仍有 descriptor/CDC/Fence 固定成本。错位传输需单独计量行边界的部分拍和精确读尾部。
 * 内部债务和 reserved rows 提供正确性/恢复能力，不自动保证任意平台延迟下满带宽。
 * 当前 DMA 合同的九类命令均有执行路径。Atomic 和 Semaphore 依赖所启用位宽的
   AXI5 原生原子操作。AXI4 exclusive 仍是可选的后续实现。管理子系统的 RTL 独立规划。
 
-[top]: ../../rtl/src/dma/core.veryl
-[datapath]: ../../rtl/src/dma/datapath.veryl
-[engine]: ../../rtl/src/dma/execution/engine.veryl
-[command]: ../../rtl/src/dma/execution/command.veryl
-[window]: ../../rtl/src/dma/execution/copy/window.veryl
+[top]: ../../rtl/src/integration/direct.veryl
+[datapath]: ../../rtl/src/dma/datapath/datapath.veryl
+[engine]: ../../rtl/src/dma/datapath/execution/engine.veryl
+[command]: ../../rtl/src/dma/datapath/execution/command.veryl
+[window]: ../../rtl/src/dma/datapath/execution/copy/window.veryl
 [register-protocol]: https://github.com/shady831213/my-veryl-cells
 [register-state]: ../../rtl/src/dma/control/registers/state.veryl
 [access]: ../../rtl/src/dma/control/registers/access.veryl
 [frontend]: https://github.com/shady831213/my-veryl-cells
-[memory]: ../../rtl/src/dma/memory/interface.veryl
+[memory]: ../../rtl/src/dma/memory/port.veryl
 [endpoint]: ../../rtl/src/dma/memory/axi/endpoint.veryl
-[layout]: ../../rtl/src/dma/layout.veryl
+[layout]: ../../rtl/src/dma/generated/contract.veryl

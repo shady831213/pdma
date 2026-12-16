@@ -5,15 +5,15 @@
   },
   "action-write": {
     "reason": "These write-one action leaves supply zero as their current value. RegisterAccess::leaf only changes the returned value on an accepted write, at which time it sets write in the same result.",
-    "evidence": "rtl/src/dma/control/registers/bank/channel/channel.veryl; rtl/src/dma/control/registers/access.veryl"
+    "evidence": "rtl/src/dma/control/registers/channel/channel.veryl; rtl/src/dma/control/registers/access.veryl"
   },
   "admin-read-data": {
     "reason": "In the earlier 32-bit profiles with a management-only Admin read path, Admin could return the configured channel count (2 or 8), the two atomic capability bits, one-bit IRQ enable and reset state, or fatal code 0 or 1. Decode and access errors return zero. The recorded upper RDATA bits therefore have no driving register on this physical port. Work ring addresses, pointers and other work data are exercised on the Work port.",
-    "evidence": "rtl/src/dma/control/registers/bank/admin.veryl; rtl/src/dma/control/registers/bank/discovery.veryl; rtl/src/dma/control/registers/response.veryl; model/modeling/crates/contract/src/dma/registers.rs; verification/dma/tests/dut/registers/ports.svh"
+    "evidence": "rtl/src/dma/control/registers/admin.veryl; rtl/src/dma/control/registers/discovery.veryl; rtl/src/dma/control/registers/bridge.veryl; model/modeling/crates/contract/src/dma/registers.rs; verification/dma/tests/dut/registers/ports.svh"
   },
   "advance-credit": {
     "reason": "A command advance consumes a completed Fetch head reserved strictly below the published producer. The software cursor check disallows rewind or overcommit. Event advance follows the final successful write of the sole stopping error; capacity and event geometry remain locked until reset. The engine suppresses both advances during channel reset, global reset and fatal. The ring boundary test holds advance across empty/full and blocked states and checks both cursors.",
-    "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl; rtl/src/dma/channel/fetch.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/tests/registers/ring_registers.veryl"
+    "evidence": "rtl/src/dma/control/registers/channel/ring.veryl; rtl/src/dma/datapath/fetch.veryl; rtl/src/dma/datapath/execution/engine.veryl; rtl/src/tests/registers/ring_registers.veryl"
   },
   "atomic-b-already-collected": {
     "reason": "Each accepted old-value atomic owns one B return. When the collector has latched that B and still holds the reservation, another matching receipt must not overwrite it. AtomicReceiptCreditTest presents another matching B with a conflicting failure status for four cycles while downstream credit is withheld. It checks take_b stays low and the first result stays intact until retirement.",
@@ -21,7 +21,7 @@
   },
   "atomic-disabled-command": {
     "reason": "With both atomic widths disabled the width selector always yields false. Atomic and Semaphore reach the Unsupported event before WordIssue. The RMW issue block, semaphore compare/update, overflow branch and retained old-value write therefore have no accepted operation. The frontdoor tests check the error event and unchanged operands for both descriptor widths.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "atomic-disabled-receipt": {
     "reason": "Without either native atomic width the endpoint ties the old-value reservation and R/B join controls inactive. The ordinary writer always has permission from that reservation. The read endpoint cannot consume R for an old-value return, and B is forwarded through the ordinary receipt path.",
@@ -29,7 +29,7 @@
   },
   "atomic-enabled": {
     "reason": "The width bit selects between atomic32 and atomic64. Each dual-atomic build enables both. The atomic-disabled profiles check the unsupported path separately.",
-    "evidence": "rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl"
   },
   "atomic-extra-beat": {
     "reason": "Both operands fit individually in a single return beat on the reviewed 64- and 512-bit AXI5 ports. Accepting a second old-value R requires a missing RLAST on the first beat. The malformed-response test injects that extra beat and checks the joined protocol error.",
@@ -83,15 +83,15 @@
   },
   "burst-debt": {
     "reason": "Allocation starts with zero debt. Accepted issues increment it and receipts decrement it. A Done command requires drained, and clear waits for all debt to drain. The window cannot be inactive with nonzero debt. The checker follows each channel and slot across reset and retention.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl; rtl/src/dma/execution/engine.veryl; verification/dma/checkers/lifecycle.sv"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl; rtl/src/dma/datapath/execution/engine.veryl; verification/dma/checkers/lifecycle.sv"
   },
   "burst-mask": {
     "reason": "The Copy burst RAM writes full rows and ties every write mask bit high.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "burst-row-ports": {
     "reason": "A RAM read selects a row currently in Write. A RAM write for a returned payload requires the addressed row to be in Reading. The physical address includes both channel and slot. Both cannot select the same row, so RAM collision forwarding cannot assert.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "cache-owner": {
     "reason": "A valid or loading cache entry belongs to the selected execution owner. Loading installs the selected owner; changing the engine owner requires an unlocked cycle that invalidates both cache flags. Reset clears both. A one-edge induction over the four implementing registers, retaining their actual D inputs, confirmed this invariant for each qualified profile.",
@@ -99,27 +99,27 @@
   },
   "cache-validity": {
     "reason": "stale_cache requires prepared or loading. With both flags clear the cache cannot be stale.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "cache-write-row": {
     "reason": "A prepared or loading cache entry names a row in Write in the selected owner. The ready-to-write mask therefore cannot be empty while either flag is set. See the window-state induction and the payload-disable and reset scenarios.",
-    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "clear-cancels": {
     "reason": "The copy clear mask is channel cleanup OR discard_saved. Channel cleanup requires closing, which asserts shutdown and cancel. discard_saved also asserts cancel directly. A cleared owner without cancellation is impossible.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "completed-span-owner": {
     "reason": "The actual window can assert done only when its active owner has no remaining bytes, reserved rows, bus debt, fault or protocol error. The source-bound induction proves that a live owner without the execution grant retains a nonfree row during suspension or recovery. It checks each physical channel, establishes that an uncancelled done implies the selected Copy phase, and admits a completed SG span as a positive witness. The peer and span-reset scenarios check the corresponding software-visible data and retirement.",
-    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/copy/sg_reset_receipt.svh"
+    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/copy/sg_reset_receipt.svh"
   },
   "compare-pair-size": {
     "reason": "On a 512-bit port DATA_SIZE is 6. The Compare pair is 8 or 16 bytes, so pair_size is 3 or 4. The branch clamping a larger pair to the port width is unreachable. The 64-bit builds exercise the clamp for a 16-byte pair. Native Compare pin checks require both operand widths.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "configuration": {
     "reason": "Initialization rejects incompatible register widths, FIFO depths, memory beats wider than 512 bits, zero prefetch depth and insufficient IDs. These builds use at most 64 bytes per beat and have an ID for each Fetch and execution client of every channel.",
-    "evidence": "rtl/src/dma/hardware.veryl; rtl/src/dma/core.veryl; docs/rtl/configuration.md; rtl/Veryl.lock"
+    "evidence": "rtl/src/dma/core.veryl; rtl/src/integration/direct.veryl; docs/rtl/configuration.md; rtl/Veryl.lock"
   },
   "copy-cancel-during-load": {
     "reason": "With write credit withheld, a successful R cannot forward directly. WindowCancelTest cancels first while the returned row is being loaded from RAM, then repeats with a held prepared offer. In both cases restored credit issues no write from the cancelled owner. A fresh command using the same slot must write its distinct payload and retire. The integrated reset test checks unchanged old destination data and successful reuse.",
@@ -127,15 +127,15 @@
   },
   "copy-sticky-protocol-error": {
     "reason": "The window test returns two good reads with write credit withheld, then a malformed tagged R. It removes the malformed input before restoring write credit. The sole local protocol flag suppresses the queued writes for five cycles, with no PageFault or command error; clear removes the retained rows. At the full engine, a malformed response also stops the device, so the local protocol term is tested independently at its physical window port.",
-    "evidence": "rtl/src/tests/execution/copy_window.veryl; rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
+    "evidence": "rtl/src/tests/execution/copy_window.veryl; rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
   },
   "cursor-owner": {
     "reason": "SOFTWARE_PRODUCER is an elaboration parameter. Software writes the command producer or event consumer, and hardware advances the opposite cursor.",
-    "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl"
+    "evidence": "rtl/src/dma/control/registers/channel/ring.veryl"
   },
   "disabled-word-offer": {
     "reason": "The engine test holds an accepted Fence with its address and data stable. It disables the channel before giving memory credit, checks no request or cursor advance on each disabled edge, reenables, and checks the original write and its single retirement. This drives the narrow enable-versus-ready ordering at the engine boundary.",
-    "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/datapath/execution/engine.veryl"
   },
   "empty-aw": {
     "reason": "The write endpoint derives AWVALID from !address_empty and drives AWATOP to zero when address_empty.",
@@ -143,7 +143,7 @@
   },
   "error-prefix-ready": {
     "reason": "error_ready is cleared alongside error_code at start/clear. The only set assignment requires error_code!=0, which remains latched until start/clear. The prefix cannot be ready with error code zero.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "event-after-stop": {
     "reason": "The stopping command latches stopped before it can publish an event. Reset clears both the stop and the cursors. No event can be pending with status.error clear in this reset interval.",
@@ -159,11 +159,11 @@
   },
   "event-protocol-stop": {
     "reason": "The event advance logic executes inside !globally_stopped. A control_return implies memory.returned, so a protocol_error on that receipt immediately asserts protocol_failure and globally_stopped. The final event-producer increment cannot see that combination. A malformed event response is tested at the bus and cannot advance the producer.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/recovery/fatal.svh"
   },
   "event-transfer-size": {
     "reason": "The control burst in these profiles holds more than the 24-byte event. Its offset starts at zero and only advances by bytes remaining in this event.",
-    "evidence": "rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl"
   },
   "external-orphan": {
     "reason": "An unowned response requires an unsolicited ID or another response after retirement. The protocol-checked subsystem forbids both. The endpoint tests inject unowned R and B while a real request is live. A registered wide read with an unowned RID and RLAST low must return a single orphan protocol error without consuming the live RID.",
@@ -179,7 +179,7 @@
   },
   "fetch-discarded-error": {
     "reason": "Both failed-return terms were exercised in the two-channel subsystem. The eight-channel campaign does not return a second failed fragment after Fetch has started discarding on any channel. The integrated failure-frontier test checks CommandRead fatal, consumer and reset recovery for each channel. FetchWindowTest explicitly returns each possible trailing status after the first fragment fails. It checks that the debt clears, the original failed head remains available, and taking it leaves no second head or successor request.",
-    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh; rtl/src/dma/channel/fetch.veryl"
+    "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh; rtl/src/dma/datapath/fetch.veryl"
   },
   "fetch-failed-fragment": {
     "reason": "The FetchWindow component returns a failed first R precisely while the next fragment would issue. It checks suppression on that cycle and subsequent cycles after R deasserts, a failed retained head and the absence of phantom debt. The integrated descriptor-failure test checks each physical channel, unchanged consumer and recovery. The edge coincidence is qualified at the Fetch port.",
@@ -198,11 +198,11 @@
   },
   "fetch-read-only": {
     "reason": "Slot zero is reserved for Fetch and its request has write tied low. Every engine operand and control write uses a distinct slot.",
-    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/datapath/datapath.veryl; rtl/src/dma/datapath/execution/engine.veryl"
   },
   "idle-write-direction": {
     "reason": "DmaDatapath drives memory.valid from execution_port.valid OR any fetch grant. With valid low the execution port cannot be selected. The request mux then drives fetch_request, which ties write low even when no channel has a grant. Only the idle valid=0, write=1 outcome at the write FIFO input is unreachable. A stalled valid write remains required.",
-    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/memory/crossing.veryl"
+    "evidence": "rtl/src/dma/datapath/datapath.veryl; rtl/src/dma/memory/cdc.veryl"
   },
   "fifo-ram-enable": {
     "reason": "Both FIFO instances tie RAM port A enable high. A write with port A disabled cannot occur.",
@@ -218,15 +218,15 @@
   },
   "global-reset-scope": {
     "reason": "reset_all is a term of global_blocked. During the remaining global busy interval every channel is either closing, or has cleared its registers and therefore its enable. The register bank rejects changes to enable until global busy retires. The two reported term combinations exclude both possibilities.",
-    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/datapath.veryl; rtl/src/dma/control/registers/bank/channel/channel.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/datapath/datapath.veryl; rtl/src/dma/control/registers/channel/channel.veryl; rtl/src/dma/datapath/execution/engine.veryl"
   },
   "head-on-grant": {
     "reason": "An idle execution grant retains a valid Fetch head. The selected head is consumed only on acceptance; an idle terminal command releases the grant, and a nonterminal acceptance leaves Idle. The reset/step proof retains both owners and checks the head implication per channel.",
-    "evidence": "verification/dma/coverage/admission.py; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; rtl/src/dma/datapath.veryl"
+    "evidence": "verification/dma/coverage/admission.py; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; rtl/src/dma/datapath/datapath.veryl"
   },
   "linear-copy-span": {
     "reason": "Both snapshot inductions retain the actual SG cursors, command descriptor, parked descriptors, grants and reset ownership. A selected, nonclosing Copy phase with segmented clear has span_last set. The proof equates the decoded cursor arithmetic to the emitted last port for each selected owner, and separately admits both a linear Copy and an intermediate SG span. Therefore a linear Copy cannot select an intermediate SG span at retirement.",
-    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/execution/copy/segments.veryl; verification/dma/tests/dut/copy/sg_throughput.svh"
+    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/datapath/execution/copy/segments.veryl; verification/dma/tests/dut/copy/sg_throughput.svh"
   },
   "lite-id": {
     "reason": "The testbench ties the optional AXI-Lite request IDs to zero. A successful read and write response must echo zero whenever valid.",
@@ -270,15 +270,15 @@
   },
   "payload-global-stop": {
     "reason": "At a core clock edge, fatal and protocol failure drive copy_cancel, suppressing payload.valid. Global reset asserts reset_all, then every pending channel is closing and every cleared channel is idle. The engine also gates payload.ready and Copy request valid with !globally_stopped. Combinational reevaluation during reset can hit this condition before the window settles. Only profiles missing that evaluation are listed.",
-    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; verification/dma/tests/dut/channel/reset.svh"
+    "evidence": "verification/dma/coverage/admission.py; rtl/src/dma/control/control.veryl; rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/datapath/execution/copy/window.veryl; verification/dma/coverage-holes.md#admission-and-outstanding-list-reads; verification/dma/tests/dut/channel/reset.svh"
   },
   "phase-encoding": {
     "reason": "The SG phase field is three bits and has an explicit arm for each of its eight encodings.",
-    "evidence": "rtl/src/dma/execution/copy/segments.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/segments.veryl"
   },
   "protocol-cancel": {
     "reason": "An accepted payload protocol-error receipt asserts protocol_failure and therefore copy_cancel for every channel on that edge. It cannot write the burst RAM while cancellation remains low.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "publish-credit": {
     "reason": "EventPublicationTest holds publication without credit, verifies the offered address, write direction and stalled producer, and intervenes with reset, disabled geometry or fatal before restoring credit. After credit returns, it checks the suppressed write, unchanged producer and precise channel/device fault scope. The full-device publication/reset test separately checks accepted events and Fence markers.",
@@ -312,7 +312,7 @@
   },
   "reset-grant": {
     "reason": "Global clear requires global_busy, which blocks the channel. Local clear requires closing, which drives status.resetting. Neither clear path can assert in isolation.",
-    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/execution/engine.veryl; rtl/src/dma/control/registers/bank/channel/channel.veryl"
+    "evidence": "rtl/src/dma/control/control.veryl; rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/control/registers/channel/channel.veryl"
   },
   "response-direction": {
     "reason": "Dispatch consumes all stored request beats for its direction and holds that direction busy through the external response handshake. An active write has no earlier B in its reserved slot, and an active read has no earlier R. An opposite-direction held response is allowed. Both implications passed reset and one-edge induction on the two register frontends, including their input slices.",
@@ -323,23 +323,23 @@
   },
   "return-owner-width": {
     "reason": "All eight encodings of the three-bit receipt channel are in range in the eight-channel profile.",
-    "evidence": "rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "ring-clear": {
     "reason": "The channel includes clear in blocked. A clear cycle cannot simultaneously satisfy !blocked.",
-    "evidence": "rtl/src/dma/control/registers/bank/channel/channel.veryl"
+    "evidence": "rtl/src/dma/control/registers/channel/channel.veryl"
   },
   "ring-count": {
     "reason": "Reset establishes zero occupancy. Cursor writes are limited by available entries or credits, and advance consumes one available entry or credit. Simultaneous opposite cursor moves use those same pre-edge bounds. Capacity writes must cover current occupancy, and active geometry is locked. The resulting unsigned cursor difference never exceeds capacity.",
-    "evidence": "rtl/src/dma/control/registers/bank/channel/ring.veryl; rtl/src/dma/control/registers/bank/channel/channel.veryl"
+    "evidence": "rtl/src/dma/control/registers/channel/ring.veryl; rtl/src/dma/control/registers/channel/channel.veryl"
   },
   "routed-burst": {
     "reason": "The engine routes only non-orphan slots 1 through SLOTS to payload.returned. The window further gates acceptance on a valid return channel. Consequently a received payload satisfies returned_usable.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "row-inactive": {
     "reason": "A cleared or completed Copy owner has no live rows and no outstanding receipts; a valid RAM cache names a row in Write. An idle owner cannot retire a Done/Writing head, read a writable row into the cache, or offer a pending payload request. The reset/step proof checks the decoded window state, ownership, cache slot and retirement of the configured RTL.",
-    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/execution/copy/window.veryl"
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/coverage-holes.md#inactive-copy-rows; rtl/src/dma/datapath/execution/copy/window.veryl"
   },
   "row-ordered-reallocation": {
     "reason": "Same-ID B responses retire success at the head. Later successful writes behind a fault may remain Done, but recovery forbids allocation until those rows are free. The component test deliberately reorders tagged receipts and exercises same-edge reuse at that boundary.",
@@ -363,11 +363,11 @@
   },
   "segmented-copy": {
     "reason": "The segmented predicate explicitly includes opcode == COPY. Starting a segmented non-Copy command cannot satisfy this vector.",
-    "evidence": "rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl"
   },
   "semaphore-update": {
     "reason": "Only a successful first Semaphore Signal/Wait load advances WordReturn directly to WordIssue for a compare-update. A false ordinary Wait takes RetryWait; success, PageFault, bus error, shutdown and protocol failure select other destinations.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; verification/dma/tests/dut/commands/atomic.svh"
   },
   "sg-payload-hold": {
     "reason": "The empty Payload arm holds walker state. Offer advances the walker to Payload and the owning engine to Copy on the same core edge. A nonfinal span completion advances the walker before returning the engine to WalkSegments. The independently observed subsystem case had zero core edges in walk/Payload on both profiles, with three zero-time entries on eight channels.",
@@ -375,7 +375,7 @@
   },
   "sg-walk-remaining": {
     "reason": "A nonzero segmented Copy starts validation with remaining=total. During validation only a shorter entry is subtracted; covering the remainder moves to the other list or to execution and restores total. During streaming, a completed last span exits Copy without requesting a new Decode. A zero-length Copy never starts the walker.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; rtl/src/dma/execution/copy/segments.veryl"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/datapath/execution/copy/segments.veryl"
   },
   "sideband-width": {
     "reason": "The low 32 bits of ARUSER and AWUSER carry the selector. Two channels need one identity bit and three channels need two. Each reviewed port bit above the encoded identity is tied low.",
@@ -383,11 +383,18 @@
   },
   "single-register-port": {
     "reason": "The direct integration ties DUAL_PORT low. Every channel selects the Work request and commit, and the bank has no Admin response destination. The three selection expressions are replicated once per channel. The split-port regressions exercise the privileged path through independent physical AXI-Lite masters.",
-    "evidence": "rtl/src/dma/core.veryl; rtl/src/dma/control/registers/bank/bank.veryl; verification/dma/tests/dut/registers/ports.svh"
+    "evidence": "rtl/src/integration/direct.veryl; rtl/src/dma/control/registers/bank.veryl; verification/dma/tests/dut/registers/ports.svh"
+  },
+  "strobed-write-size": {
+    "reason": "On a 64-bit memory port, Copy and Fill use 8-byte transfers even for a partial beat. WSTRB selects its bytes. Event writes use 8 bytes. Word operations use 4 or 8 bytes and Compare caps the operand pair at the bus width. These exhaust the AW producers. Their only legal AWSIZE values are 010 and 011, so bit 1 stays high on every valid offer. The pin assertion checks the full range even while stalled. Narrow reads use a different planner.",
+    "evidence": "rtl/src/dma/datapath/execution/copy/window.veryl; rtl/src/dma/datapath/execution/engine.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tb/dut.sv",
+    "witnesses": [
+      "write_transfer_width"
+    ]
   },
   "tagged-return": {
     "reason": "Only the client which issued the request supplies channel and slot. Fetch selects a physical channel, execution uses its registered owner, and the endpoint retains that tag until RLAST/B. Orphan responses export a zero tag. A valid return outside the channel range would violate the sampled receipt-owner assertion. Payload when RETURNED is low carries no transaction.",
-    "evidence": "rtl/src/dma/datapath.veryl; rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tb/dut.sv",
+    "evidence": "rtl/src/dma/datapath/datapath.veryl; rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl; verification/dma/tb/dut.sv",
     "witnesses": [
       "unnamed$$_1"
     ]
@@ -406,7 +413,7 @@
   },
   "valid-ring-end": {
     "reason": "The event entry selected from a valid mask lies within the full ring geometry. An overflowing exclusive entry end with valid geometry cannot reach PrepareEvent. Invalid configured geometry reaches the other disjunct and is tested.",
-    "evidence": "rtl/src/dma/execution/engine.veryl; verification/dma/coverage-holes.md#can-an-event-ring-fill-before-its-stopping-error-is-published"
+    "evidence": "rtl/src/dma/datapath/execution/engine.veryl; verification/dma/coverage-holes.md#can-an-event-ring-fill-before-its-stopping-error-is-published"
   },
   "walk-grant": {
     "reason": "WalkSegments requires the same channel grant or a closing channel or latched device fatal. With shutdown and global stop clear, an unlocked selected WalkSegments state is unreachable. The induction includes SG read debt and global-reset collection.",
@@ -414,7 +421,7 @@
   },
   "word-intervention": {
     "reason": "WordAdmissionTest grants a valid Fence then injects an orphan protocol failure before decode; the consumer stays still. It separately holds the scalar request without credit and either asserts channel reset, injects device fatal, or returns credit. Reset and fatal suppress the request and event; the no-error control accepts the specified address/data exactly once and retires on B. These edges are qualified at the actual engine port.",
-    "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/execution/engine.veryl"
+    "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/datapath/execution/engine.veryl"
   },
   "write-fifo-credit": {
     "reason": "A write reserves one outstanding row and enqueues that same row into both FIFOs. The address FIFO releases it on AW, and the data FIFO on WLAST. The tracker retires a matched B only after both have completed. Both FIFOs have tracker depth, so either full FIFO accounts for every outstanding credit: pool issue_ready must be low. The endpoint test fills the capacity once with AW blocked and once with W blocked, checks that the independent side advances fully and checks every returned slot after B.",

@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Outstanding global reset and queued read/write return pressure.
+    'e3b68c744f0d3d7c9d371a90f5a5eae126e56a2a12dc6f07281b40b69f432f3f',
     # Independent execution queue checks and aligned, full-strobe Copy measurements.
     'd6add8d8e6d403a6ac8aa3d680de6cb6959779362c8998eb1022b71655aba9a2',
     # Configured burst-length sweep and beat-checked protocol-error injection.

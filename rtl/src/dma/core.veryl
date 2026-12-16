@@ -1,11 +1,12 @@
-// Direct integration exposes all DMA registers through one AXI-Lite port.
-pub module DmaCore::<
-    R          : $std::axi4_lite_prototype = $std::axi4_lite_pkg::<32, 4, 1>,
+// Static composition: control resources, one execution engine and bus transport.
+// Geometry is derived from independent profile inputs; no runtime engine mux.
+module DmaCore::<
     B          : $std::axi4_prototype      = $std::axi4_pkg::<64, 8, 1, 35, 1, 2, 35, 2>,
     BURST_BEATS: u32                       = 8                       ,
     SLOTS      : u32                       = 8                       ,
 > #(
     param CHANNEL_COUNT    : u32 = 1,
+    param DUAL_PORT: bbool = false,
     param PREFETCH_DEPTH   : u32 = 2,
     param READ_OUTSTANDING : u32 = 8,
     param WRITE_OUTSTANDING: u32 = 8,
@@ -14,10 +15,9 @@ pub module DmaCore::<
     param ATOMIC32: bbool = false,
     param ATOMIC64: bbool = false,
 ) (
-    reg_clk        : input   'registers clock                                        ,
-    reg_rst_n      : input   'registers reset_async_low                              ,
     core_clk       : input   'core      clock                                        ,
     core_rst_n     : input   'core      reset_async_low                              ,
+    admin_work_write_enable: input 'core logic = 0,
     timer_available: input 'core logic = 0,
     timer_value: input 'core logic<64> = 0,
     maint_valid: input 'core logic = 0,
@@ -29,26 +29,77 @@ pub module DmaCore::<
     maint_failed: output 'core logic<CHANNEL_COUNT>,
     bus_clk        : input   'bus       clock                                        ,
     bus_rst_n      : input   'bus       reset_async_low                              ,
-    cfg            : modport 'registers $std::axi4_lite_if::<R>::slave               ,
+    work: modport 'core DmaRegisterOperation::owner,
+    admin: modport 'core DmaRegisterOperation::owner,
     memory         : modport 'bus       $std::axi4_if::<B>::master                   ,
     awatop         : output  'bus       logic                         <6>            ,
     irq            : output  'core      logic                         <CHANNEL_COUNT>,
     fatal_irq      : output  'core      logic                                        ,
     fatal          : output  'core      logic                                        ,
 ) {
-    inst work: 'core DmaRegisterOperation;
-    inst admin: 'core DmaRegisterOperation;
-    inst direct: 'core DmaRegisterOperation;
-    inst config_port: DmaConfigurationPort::<R> #(CHANNEL_COUNT, ATOMIC32, ATOMIC64) (
-        reg_clk, reg_rst_n, core_clk, core_rst_n, cfg, operation: direct,
-    );
-    inst route: DmaDirectRegisterRoute (source: direct, work, admin);
-    inst hardware: DmaCoreHardware::<B, BURST_BEATS, SLOTS> #(
-        CHANNEL_COUNT, PREFETCH_DEPTH, READ_OUTSTANDING, WRITE_OUTSTANDING,
-        REQUEST_DEPTH, RECEIPT_DEPTH, ATOMIC32, ATOMIC64,
+    initial {
+        if B::DATA_WIDTH_BYTES >: 64 {
+            $fatal(1, "DMA memory data width exceeds 512 bits");
+        }
+        if B::ID_LENGTH <: $clog2(2 * CHANNEL_COUNT) || PREFETCH_DEPTH == 0 {
+            $fatal(1, "Invalid command depth or AXI ID width");
+        }
+    }
+    inst channels     : 'core      DmaChannels #( CHANNEL_COUNT );
+    inst requests     : 'core      DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    inst transactions : 'bus       DmaMemoryLanes::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    var fetch_valid: 'bus       logic                                                              ;
+    var fetch_ready: 'bus       logic                                                              ;
+    var fetch      : 'bus       DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress;
+    assign maint_ready = channels.maint_status != MaintenanceState::Status::Busy;
+    assign maint_status = channels.maint_status;
+    assign maint_failed = channels.maint_failed;
+    inst control: DmaControl #(
+        DUAL_PORT, CHANNEL_COUNT,
     ) (
-        core_clk, core_rst_n, bus_clk, bus_rst_n, work, admin,
+        work, admin, admin_work_write_enable,
+        core_clk                      ,
+        core_rst_n                    ,
+        channels                      ,
+        irq                           ,
+        fatal_irq                     ,
+        fatal                         ,
+    );
+    inst datapath: DmaDatapath::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
+        CHANNEL_COUNT   ,
+        PREFETCH_DEPTH, ATOMIC32, ATOMIC64,
+    ) (
+        clk     : core_clk  ,
+        rst_n   : core_rst_n,
+        channels            ,
         timer_available, timer_value, maint_valid, maint_abort, maint_context, maint_channels,
-        maint_ready, maint_status, maint_failed, memory, awatop, irq, fatal_irq, fatal,
+        memory  : requests  ,
+    );
+    inst transport: DmaMemoryCdc::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS> #(
+        REQUEST_DEPTH  ,
+        RECEIPT_DEPTH  ,
+    ) (
+        core_clk              ,
+        core_rst_n            ,
+        bus_clk               ,
+        bus_rst_n             ,
+        requests    : requests,
+        transactions          ,
+        fetch_valid           ,
+        fetch_ready           ,
+        fetch                 ,
+    );
+    inst endpoint: DmaAxiMaster::<B, BURST_BEATS, SLOTS> #(
+        READ_OUTSTANDING   ,
+        WRITE_OUTSTANDING, ATOMIC32, ATOMIC64,
+    ) (
+        clk        : bus_clk     ,
+        rst_n      : bus_rst_n   ,
+        awatop,
+        port       : transactions,
+        fetch_valid              ,
+        fetch_ready              ,
+        fetch                    ,
+        axi        : memory      ,
     );
 }

@@ -4,6 +4,82 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Byte realignment, 2026-12-16
+
+The seven source-bound crossing reviews accounted for 280 CDC and 25,368 RDC
+findings, including 43 and 5,108 on the eight-channel 512-bit configuration.
+Each review identifies its generated sources and checks unconnected sinks
+at their individual fanouts. These are structural checks. Routed timing and
+synchronizer MTBF remain separate physical obligations.
+
+Both native simulators passed 59 DMA tests and 21 shared-cell tests each.
+The [AXI Copy test](../../rtl/src/tests/memory/copy_memory.veryl) checks
+a 19-byte transfer between different lanes. The test failed on the
+previous byte-at-a-time segmentation. The [write replay test](../../rtl/src/tests/execution/unaligned_copy.veryl)
+checks that a 128-byte row read in two beats survives a write fault and
+reissues only its three-beat write. Independent span checks cover both
+endpoint boundaries and the useful byte masks at all five port widths.
+
+The [bandwidth matrix](../../docs/rtl/performance.md) covers 1, 2 and 8
+channels at each of five memory widths. All 90 existing cycle measurements
+match the previous design. The 15 additional 16 KiB copies start in source
+lane 1 and the last destination lane. The monitor checks the data, actual
+byte counts, physical beats and elapsed time through Fence.
+
+All 15 profiles passed random Copy at seed 19. Each of the ten multichannel
+profiles reached eight outstanding reads. The monitor observed 17–121 RLAST
+overtakes, 16–203 switches between interleaved read IDs and 2–6 partially
+delivered read IDs. Each reordered-write reset case observed two B overtakes.
+Four additional builds exercise short and non-power-of-two burst limits.
+Each passed random Copy, last-lane Copy, all four linear/SG combinations and
+pattern Fill at seed 19.
+
+| Channels | Register ports | Memory bits | Maximum beats per burst |
+| ---: | ---: | ---: | ---: |
+| 4 | 2 | 128 | 1 |
+| 5 | 1 | 32 | 3 |
+| 6 | 2 | 64 | 5 |
+| 7 | 1 | 256 | 7 |
+
+The simulation-only 8-channel 512-bit latency stress passed seven scenarios
+at each of seeds 19 and 41. Both batch runs exercised extra synchronizer
+latency on both pointers of every queue. The batches took 2,690 and 2,709
+cycles. All nine checker mutations were rejected. These runs are separate
+from the production coverage databases and the bandwidth comparison.
+
+### Coverage with byte realignment
+
+The seven campaigns retained all 2,547 previous test/seed pairs and added
+61. All 2,608 passed. Each build rejected nine negative controls. The
+monitor, software oracle, production RTL snapshot and native database were
+checked together per build. The snapshot column gives the first twelve
+hex digits of the hardware fingerprint.
+
+| Register ports | Channels | Register / memory bits | Snapshot | Runs | Functional | Selected AXI VIP | Nonvacuous assertions | Reviewed code and port points |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct, atomics off | 2 | 32 / 64 | `1e4b5a86342b` | 306 | 121/121 | 68/68 | 58/63 | 709 |
+| Direct | 2 | 32 / 64 | `f158a6c4303b` | 290 | 125/125 | 80/80 | 58/63 | 615 |
+| Work + Admin | 2 | 32 / 64 | `04d14c2fa936` | 291 | 125/125 | 108/108 | 69/78 | 658 |
+| Work + Admin, AXI4 | 3 | 64 / 128 | `b7db87f826dd` | 353 | 138/138 | 96/96 | 81/90 | 882 |
+| Direct | 8 | 32 / 64 | `316cf426907b` | 451 | 233/233 | 80/80 | 130/135 | 1,472 |
+| Work + Admin | 8 | 32 / 64 | `5fd10eb2ee2b` | 451 | 233/233 | 108/108 | 141/150 | 1,478 |
+| Work + Admin | 8 | 64 / 512 | `8d665996600d` | 466 | 233/233 | 110/110 | 141/150 | 1,463 |
+
+All seven closed line, condition, branch, FSM and external port toggle
+after [point-level review](coverage-holes.md). At 512 bits the direct
+hits were 4,093/4,181 lines, 4,046/4,391 conditions, 1,708/1,793 branches,
+1,005/1,838 FSM points and 3,770/3,882 port transitions. Internal toggle
+remains diagnostic. The five direct or nine dual-port stall checks per
+build retain their required witnesses. The new write size assertion fired
+in every build. Each build passed its register credit, frontend, admission
+and window ownership proofs.
+
+The return-pressure test retains simultaneous release and adds a skewed
+release of descriptor reads ahead of queued write responses. The live
+reset test moves a global reset through outstanding writes. Every managed
+build hits the execution mux's global stop condition. Independent proofs
+exclude a stopped upstream offer at a sampling edge.
+
 ## Independent execution requests, 2026-12-15
 
 The [directional admission test](../../rtl/src/tests/memory/directional.veryl)

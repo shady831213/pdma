@@ -19,15 +19,15 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
     cold {reg_rst_n core_rst_n bus_rst_n}
 } memories {
     copy_buffer {
-        instance dma/hardware/datapath/execution/copy/buffers/u_ram provider my_generic_tech_cell_Ram1R1W
+        instance dma/core/datapath/execution/copy/buffers/u_ram provider my_generic_tech_cell_Ram1R1W
         kind Ram1R1W clock core_clk
     }
 } crossings {
     dma/config_port/crossing {provider my_common_cell cell DuplexMailbox source reg_clk destination core_clk max_delay 0.5}
-    dma/hardware/transport/fetch_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/hardware/transport/read_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/hardware/transport/write_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
-    dma/hardware/transport/response_crossing {provider my_common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
+    dma/core/transport/fetch_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/core/transport/read_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/core/transport/write_crossing {provider my_common_cell cell AsyncQueue source core_clk destination bus_clk max_delay 0.5}
+    dma/core/transport/response_crossing {provider my_common_cell cell AsyncQueue source bus_clk destination core_clk max_delay 0.5}
 } ports {
     reg_clk {
         input {
@@ -63,10 +63,10 @@ set result [dict create top pdma_rtl_DmaConfigured clocks {
 dict set result configuration $configuration
 dict set result memories copy_buffer depth [dict get $configuration rows]
 dict set result memories copy_buffer width [dict get $configuration row_bits]
-dict set result crossings dma/hardware/transport/fetch_crossing depth [dict get $configuration request_depth]
-dict set result crossings dma/hardware/transport/read_crossing depth [dict get $configuration request_depth]
-dict set result crossings dma/hardware/transport/write_crossing depth [dict get $configuration request_depth]
-dict set result crossings dma/hardware/transport/response_crossing depth [dict get $configuration receipt_depth]
+dict set result crossings dma/core/transport/fetch_crossing depth [dict get $configuration request_depth]
+dict set result crossings dma/core/transport/read_crossing depth [dict get $configuration request_depth]
+dict set result crossings dma/core/transport/write_crossing depth [dict get $configuration request_depth]
+dict set result crossings dma/core/transport/response_crossing depth [dict get $configuration receipt_depth]
 dict set result ports reg_clk input cfg.wdata [dict get $configuration register_bits]
 dict set result ports reg_clk input cfg.wstrb [dict get $configuration register_bytes]
 dict set result ports reg_clk output cfg.rdata [dict get $configuration register_bits]

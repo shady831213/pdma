@@ -6,13 +6,23 @@ The [review table](coverage/points.tsv) identifies the channel profile, instance
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
 An entry can record successive locations as
-`original => native top => AXI beat slices => separate execution queues`.
-The same rule applies to the expression and its outcome when an input changes.
+`original => native top => AXI beat slices => separate execution queues => byte realignment`.
+The same rule applies to expressions, outcomes and the profiles selected
+for an exclusion. A new revision can retire an exclusion for one profile
+while retaining the historical review for older snapshots.
 For example, the split write lane supplies one valid bit where the shared lane
 used valid and write together. The disabled-atomic case still requires the
 impossible denial of a valid ordinary write by the atomic collector.
 The hardware fingerprint selects the applicable revision. When a site stays
 in place, the last recorded coordinate continues to apply.
+
+The byte realignment revision moves the common instance from `dma.hardware`
+to `dma.core`. A site marked `retired` contributes no exclusion for that
+revision. The old size selection and response decoding expressions were
+removed from callers. A newly observed hole still needs its own evidence.
+The retained-row proofs select each channel's actual counter registers
+under `copy.pending[c].transfers`. All previous checks remain required.
+The admission proof also checks upstream offers during global stop.
 For the physical register-port configurations, the checker relocates unchanged
 datapath, memory and bus cells to their elaborated instance paths. The
 [register port table](coverage/register-port-points.tsv) identifies the
@@ -73,6 +83,17 @@ points independently of the register topology. At equal channel count the
 64-bit and 512-bit memory ports have different constant SIZE bits and take
 different AtomicCompare width branches. The review checks the expression
 and its occurrence, including repeated LEN tests.
+
+### Write transfer size on a 64-bit port
+
+An ordinary payload write uses the bus width. A partial first or last beat
+changes WSTRB. Event writes also use eight bytes. Word operations use four
+or eight bytes, and an AtomicCompare pair is capped at the bus width. Thus
+every valid address has AWSIZE 010 or 011. Bit 1 cannot toggle. The
+`write_transfer_width` assertion checks every AW offer, including offers
+under backpressure. The review requires a nonvacuous assertion result before
+accepting either missing direction. The rule applies only to the exact
+64-bit realignment profiles. ARSIZE still covers narrow reads.
 
 ### Scalar write admission
 
@@ -159,7 +180,7 @@ credit in these integrations. At the component port, a test holds both advance
 inputs high across a blocked bank, an empty command ring and a full event ring,
 and checks that the cursors stop at their exact limits.
 [Ring test](../../rtl/src/tests/registers/ring_registers.veryl),
-[Fetch](../../rtl/src/dma/channel/fetch.veryl), [engine](../../rtl/src/dma/execution/engine.veryl)
+[Fetch](../../rtl/src/dma/datapath/fetch.veryl), [engine](../../rtl/src/dma/datapath/execution/engine.veryl)
 
 ### Admission and outstanding list reads
 
@@ -189,8 +210,22 @@ withdraws its offer. In the three-channel build with separate queues,
 An instrumented replay at each seed saw the intermediate combination
 between edges. At the reset edge both the payload and execution request
 were invalid. No core edge sampled a stopped payload offer or acceptance.
+
+The `stop-excludes-offer` query checks the actual Copy window output,
+before the execution mux can suppress it. It uses only the proven grant
+range, closing and cleared-channel invariants. Fatal, protocol failure and
+the first reset cycle directly cancel the window. While a global reset
+drains, a pending channel is closing and a cleared one cannot own the grant.
+Two positive queries require a possible payload offer and a possible busy
+global reset separately. These checks guard the sampled behavior even when
+the simulator records a transient hit.
 The `shared-queue-wide-3` review applies only to the earlier three-channel
-builds. The current three-channel campaign must hit the native point.
+builds. All four current managed configurations must hit the native point.
+The [stream reset test](tests/dut/channel/reset.svh) holds write responses
+and moves the reset through a sequence of in-flight bursts. It checks that
+reset stays busy until the held debt drains and that the next Copy reaches
+its Fence. Only the three direct builds retain the exclusion for this
+revision. Each requires its own proof.
 
 Two additional properties distinguish a span ending from a channel being
 cancelled. On a live linear Copy the walker's selected span is always its
@@ -254,8 +289,8 @@ retiring owner each had a satisfiable witness in both elaborations. The
 [ownership proof](coverage/window_ownership.py) takes the snapshot, a new
 output directory and an optional solver job count. Its result lists the
 individual owner/slot checks and binds them to the hardware content and proof program.
-[Copy window](../../rtl/src/dma/execution/copy/window.veryl),
-[engine](../../rtl/src/dma/execution/engine.veryl)
+[Copy window](../../rtl/src/dma/datapath/execution/copy/window.veryl),
+[engine](../../rtl/src/dma/datapath/execution/engine.veryl)
 
 ### Copy cache ownership
 
@@ -265,8 +300,8 @@ edge the window sees `selected_valid=0` and clears both `prepared` and
 on the same edge. Conversion from loading to prepared retains that owner.
 This gives the invariant `(prepared || loading) -> cache_owner == selected`.
 The standalone window still checks for a stale owner at its input.
-[Engine grant](../../rtl/src/dma/execution/engine.veryl),
-[window cache](../../rtl/src/dma/execution/copy/window.veryl)
+[Engine grant](../../rtl/src/dma/datapath/execution/engine.veryl),
+[window cache](../../rtl/src/dma/datapath/execution/copy/window.veryl)
 
 For both channel counts, an independent check retained the four flip-flop
 groups for `prepared`, `loading`, `cache_owner` and engine `owner` from the
@@ -308,8 +343,8 @@ The walker retains its cursors during the payload transfer and across replay.
 A nonfinal span completion selects the next side before the engine resumes
 walking. A new command initializes the state, and clear has priority over a
 normal update. The explicit `Payload: {}` arm makes no assignment.
-[Walker](../../rtl/src/dma/execution/copy/segments.veryl),
-[owner](../../rtl/src/dma/execution/engine.veryl)
+[Walker](../../rtl/src/dma/datapath/execution/copy/segments.veryl),
+[owner](../../rtl/src/dma/datapath/execution/engine.veryl)
 
 For the same SG disable/re-enable scenario and seed 19, the native branch
 report hit this empty arm at eight channels and missed it at two. A separate
@@ -346,8 +381,8 @@ The [FSM analysis](fsm-holes.md#reset-during-live-traffic) accounts for all 833 
 
 | Owner | Missing line points | Missing branch points | Explanation for this elaboration |
 | --- | ---: | ---: | --- |
-| Channel ring registers | 32 | 32 | Each of eight channels instantiates two [rings](../../rtl/src/dma/control/registers/bank/channel/ring.veryl). Software writes the command producer and event consumer. Hardware advances the other cursor. Each instance has two statically opposite-direction assignments. |
-| Channel fetch | 16 | 16 | The two [overflow actions](../../rtl/src/dma/channel/fetch.veryl) per channel require a reserved entry whose exclusive end overflows. Enable validates the entire command ring, the configuration locks its geometry, and fetch masks the index by capacity minus one. These checks bound every enabled slot. |
+| Channel ring registers | 32 | 32 | Each of eight channels instantiates two [rings](../../rtl/src/dma/control/registers/channel/ring.veryl). Software writes the command producer and event consumer. Hardware advances the other cursor. Each instance has two statically opposite-direction assignments. |
+| Channel fetch | 16 | 16 | The two [overflow actions](../../rtl/src/dma/datapath/fetch.veryl) per channel require a reserved entry whose exclusive end overflows. Enable validates the entire command ring, the configuration locks its geometry, and fetch masks the index by capacity minus one. These checks bound every enabled slot. |
 | Shared execution engine | 9 | 5 | Three statements implement a fallback after opcode validation and dispatch. Six implement EventFull at preparation or publication, or EventConfiguration at publication. See the event lifetime discussion below. |
 | AXI atomic return | 2 | 2 | This 64-bit memory port does not receive a 64-bit old value in two 32-bit beats. The [collector](../../rtl/src/dma/memory/axi/atomic_return.veryl) reaches 49/49 lines on the separately measured 32-bit memory, Atomic64 profile. |
 | Write FIFOs and mailbox edge detectors | 16 | 16 | Both [write FIFO](../../rtl/src/dma/memory/axi/write.veryl) clear inputs are tied low. Each contributes five controller clear statements and one output-data clear. The four edge detectors in the request/response mailbox also have their optional clear tied low. Reset has a separate path. |
@@ -357,16 +392,16 @@ The [FSM analysis](fsm-holes.md#reset-during-live-traffic) accounts for all 833 
 
 ### Can an event ring fill before its stopping error is published?
 
-1. Reset clears both cursors. The event producer has one writer. It advances on the final successful write response. A software consumer update can advance by at most the current occupancy. Until the first publication that occupancy is zero, including on a one-entry ring. [Ring registers](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)
-2. Every transition into `PrepareEvent` sets the channel's stopped bit. Arbitration excludes stopped channels. The owner can finish publishing this error, but consuming it or toggling enable cannot admit a second command. Reset clears both the stop and the ring. A one-entry ring **can** be full after publication. An architecturally submitted second stopping command cannot encounter that occupancy in the same reset interval. [Engine](../../rtl/src/dma/execution/engine.veryl)
-3. Enabling the channel latches `configured` until reset. Writes changing the event base or capacity are rejected even after disabling the channel. Invalid initial geometry is reachable because enable checks the command ring. Once event preparation accepts valid geometry, each masked slot's exclusive end is bounded by the validated ring end. Software cannot invalidate that geometry between the event fragments. [Channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl), [MMIO checks](tests/dut/channel/ring.svh)
+1. Reset clears both cursors. The event producer has one writer. It advances on the final successful write response. A software consumer update can advance by at most the current occupancy. Until the first publication that occupancy is zero, including on a one-entry ring. [Ring registers](../../rtl/src/dma/control/registers/channel/ring.veryl)
+2. Every transition into `PrepareEvent` sets the channel's stopped bit. Arbitration excludes stopped channels. The owner can finish publishing this error, but consuming it or toggling enable cannot admit a second command. Reset clears both the stop and the ring. A one-entry ring **can** be full after publication. An architecturally submitted second stopping command cannot encounter that occupancy in the same reset interval. [Engine](../../rtl/src/dma/datapath/execution/engine.veryl)
+3. Enabling the channel latches `configured` until reset. Writes changing the event base or capacity are rejected even after disabling the channel. Invalid initial geometry is reachable because enable checks the command ring. Once event preparation accepts valid geometry, each masked slot's exclusive end is bounded by the validated ring end. Software cannot invalidate that geometry between the event fragments. [Channel owner](../../rtl/src/dma/control/registers/channel/channel.veryl), [MMIO checks](tests/dut/channel/ring.svh)
 4. A low `event_ready` also covers blocked or cleared registers. Channel reset takes priority over preparation and publication. Global reset closes every owner and prevents regrant until all owners clear. A protocol-error receipt inhibits issue and releases the grant before the registered device fatal blocks the ring. If a write is already outstanding, its receipt still discharges reset debt. Disabling an otherwise healthy channel can stall issue without changing ring capacity. [Global control](../../rtl/src/dma/control/control.veryl), [event priority scenarios](results.md#event-write-ordering-and-recovery)
 
 These arguments cover legal software updates and the implemented bus failure paths. They assume the endpoint returns each accepted burst to its retained owner and row. An internal custody violation has its own device-fatal path. Evidence about legal occupancy alone cannot justify excluding every false-readiness bin under arbitrary internal corruption. Keep the integrated bins in the report.
 
 ## Conditions that merit directed stimulus
 
-RingRegisters contributes 169 condition misses, ChannelRegisters 89, CopyEngine 85 and ChannelFetch 56. Together they account for 399 of 597. Even one expression can contain different cases. For example, in the ring readiness expression URG asks for `!blocked` true while `!clear` is false. The [channel owner](../../rtl/src/dma/control/registers/bank/channel/channel.veryl) includes `clear` in `blocked`, making that term combination impossible. In contrast, software can vary several terms in the ring geometry expression independently.
+RingRegisters contributes 169 condition misses, ChannelRegisters 89, CopyEngine 85 and ChannelFetch 56. Together they account for 399 of 597. Even one expression can contain different cases. For example, in the ring readiness expression URG asks for `!blocked` true while `!clear` is false. The [channel owner](../../rtl/src/dma/control/registers/channel/channel.veryl) includes `clear` in `blocked`, making that term combination impossible. In contrast, software can vary several terms in the ring geometry expression independently.
 
 The baseline invalid-event-geometry scenario sets capacity to three. This exercises the power-of-two check. The following independent term failures were missing on **every event-ring instance** in both baseline configurations. In a separate eight-channel simulation, frontdoor MMIO programmed one failure at a time before enable, read back both fields, then submitted a stopping command.
 
@@ -399,7 +434,7 @@ The [command geometry scenario](tests/dut/registers/model.svh) allocates each ch
 | Eligible for a configuration-specific waiver | The opposite-direction cursor assignments are constant branches in each ring instance. Both directions run in their respective owners. The unused clear paths are tied low at the FIFO and mailbox integrations. The fixed external attributes and ID encodings below can likewise be reviewed by signal, bit, direction and profile. These facts concern the instantiated hardware; the shared cell retains its other uses. |
 | Credit a direct component or configuration test | Credit the split Atomic64 return in the 32-bit memory profile and the two same-cycle burst-row reuse arcs in the [directed window test](../../rtl/src/tests/execution/window_reallocation.veryl). Keep each witness attached to the configuration and interface that can generate it. Invalid elaboration checks belong in negative configuration tests, separately from successful traffic. |
 | Verify the invariant at its boundary | For command Fetch, let `i = cursor & (capacity - 1)`. Given accepted geometry, `i + 1 <= capacity`, so the exclusive entry end is at most the exclusive ring end already checked at enable. The [MMIO rejection test](tests/dut/registers/model.svh) exercises invalid geometry. The [bound assertion](tb/dut.sv) checks every reservation for address overflow; a separate cover property witnesses that each channel actually reserved. In the eight-channel focused suite these had **292 real successes, 292 witness matches and zero failures** across all eight channels. This is a simulation check of the invariant, not exhaustive formal proof. |
-| Unreachable with the current opcode set | An unknown opcode (e.g. `0xff`) fails [encoding validation](../../rtl/src/dma/execution/descriptor.veryl) and raises channel fatal `CommandRead`. A correctly encoded Timestamp with no timer raises an `Unsupported` event in the word-operation branch. Both have [frontdoor tests](tests/dut/commands/descriptor.svh). The later [`opcode != COPY` fallback](../../rtl/src/dma/execution/engine.veryl) follows handlers for the eight other accepted opcodes. Only Copy can reach that comparison today. A future opcode accepted by the validator but omitted from dispatch could reach the fallback. |
+| Unreachable with the current opcode set | An unknown opcode (e.g. `0xff`) fails [encoding validation](../../rtl/src/dma/datapath/execution/descriptor.veryl) and raises channel fatal `CommandRead`. A correctly encoded Timestamp with no timer raises an `Unsupported` event in the word-operation branch. Both have [frontdoor tests](tests/dut/commands/descriptor.svh). The later [`opcode != COPY` fallback](../../rtl/src/dma/datapath/execution/engine.veryl) follows handlers for the eight other accepted opcodes. Only Copy can reach that comparison today. A future opcode accepted by the validator but omitted from dispatch could reach the fallback. |
 | Credit the observation at its actual boundary | The register-owner test checks read-only producer, consumer credits and clear. At the engine port, a full ring produces EventFull and zero capacity produces EventConfiguration, at preparation and again with the offer stalled. Each case checks that releasing bus ready issues no write or publication. These inputs exercise the defensive hardware action separately from MMIO reachability. The model also tests internally preloaded full and corrupt rings. [Ring unit test](../../rtl/src/tests/registers/ring_registers.veryl), [engine test](../../rtl/src/tests/execution/event_publication.veryl), [model test](../../model/modeling/crates/dma/src/stages/tests.rs) |
 | Classify the remaining endpoint and walker branches | The SG walker handles all eight encodings of its three-bit phase. The eight-channel profile uses all eight encodings of the three-bit return channel. The ordinary read endpoint can saturate its beat counter if a slave withholds RLAST beyond the issued length. The [endpoint regression](../../rtl/src/tests/memory/errors.veryl) drives excess beats and requires a protocol error attributed to the original owner. |
 | Recheck row transitions on an ownership change | The [FSM review](fsm-holes.md#burst-rows) explains the eleven integration-unreachable arcs per row and exercises the two same-edge reuse arcs at the component boundary. The point table binds each disposition to its row and transition. |

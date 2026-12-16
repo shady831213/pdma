@@ -1,4 +1,4 @@
-pub module DmaMemoryCrossing::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
+pub module DmaMemoryCdc::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #(
     param REQUEST_DEPTH: u32 = 8,
     param RECEIPT_DEPTH: u32 = 8,
 ) (

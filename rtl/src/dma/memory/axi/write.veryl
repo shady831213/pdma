@@ -14,11 +14,14 @@ module DmaAxiWrite::<
     axi   : modport $std::axi4_if::<B>::write_master                                      ,
 ) {
     alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    alias package Row = my_common_cell::ByteWindow::<M::BURST_BYTES, B::DATA_WIDTH_BYTES>;
+    alias package L = my_common_cell::ByteLanes::<B::DATA_WIDTH_BYTES>;
     struct WritePayload {
-        data  : logic<M::BURST_BITS> ,
-        lane  : logic<M::DATA_SIZE>  ,
-        size  : logic<3>             ,
-        length: logic<M::LENGTH_BITS>,
+        end_lane: logic<M::DATA_SIZE>  ,
+        data    : logic<M::BURST_BITS> ,
+        lane    : logic<M::DATA_SIZE>  ,
+        size    : logic<3>             ,
+        length  : logic<M::LENGTH_BITS>,
     }
     struct Address {
         wrap    : logic                               ,
@@ -39,10 +42,10 @@ module DmaAxiWrite::<
         value: WritePayload            ,
     }
     struct WriteBeat {
-        row : logic<INDEX_BITS>        ,
-        data: B::data_t                ,
-        strb: logic<B::DATA_WIDTH_BYTES>,
-        last: logic                    ,
+        row : logic    <INDEX_BITS>         ,
+        data: B::data_t                     ,
+        strb: logic    <B::DATA_WIDTH_BYTES>,
+        last: logic                         ,
     }
     var payload_entry: WritePayloadEntry                              ;
     var address_full : logic                                          ;
@@ -64,8 +67,9 @@ module DmaAxiWrite::<
     assign address     = address_entry.value;
     assign address_row = address_entry.row;
     assign payload     = payload_entry.value;
-    let accept           : logic = port.valid && port.ready;
-    let response_complete: logic = axi.bvalid && axi.bready;
+    let accept           : logic            = port.valid && port.ready;
+    let status           : DmaAxi::Response = DmaAxi::response(axi.bresp as 2, axi.buser);
+    let response_complete: logic            = axi.bvalid && axi.bready;
     assign port.ready  = !(address_full || data_full) && issue_ready;
     assign axi.awvalid = !address_empty;
     assign axi.awaddr  = address.address;
@@ -85,22 +89,29 @@ module DmaAxiWrite::<
         }
     ;
     assign axi.awburst  = (if address.wrap ? 2'b10 : 2'b01) as B::burst_t;
-    assign axi.awuser   = (address.selector as M::USER_BITS) | ((address.channel as M::USER_BITS) << M::CONTEXT_BITS);
+    assign axi.awuser   = DmaAxi::user(address.channel, address.selector);
     assign axi.awcache  = 0;
     assign axi.awprot   = 0;
-    assign axi.awid     = {address.channel, 1'b1} as B::id_t;
+    assign axi.awid     = DmaAxi::id(address.channel, 1) as B::id_t;
     assign axi.awlock   = 0;
     assign axi.awqos    = 0;
     assign axi.awregion = 0;
     // At 512 bits the burst selector and byte steering need a full local
     // cycle. The payload FIFO can advance when the slice takes the last beat.
     // Only an external WLAST handshake makes that row eligible for B.
-    var outgoing: WriteBeat;
-    var beat_ready: logic;
-    let advance: logic = !data_empty && beat_ready;
-    let last: logic = beat == payload.length;
-    let lane     : logic<M::DATA_SIZE>        = payload.lane + ((beat as u32) << payload.size);
-    let all_lanes: logic<B::DATA_WIDTH_BYTES> = '1;
+    var outgoing  : WriteBeat;
+    var beat_ready: logic    ;
+    let advance   : logic     = !data_empty && beat_ready;
+    let last      : logic     = beat == payload.length;
+    // First data is already at offset zero. Prepare each later position
+    // when the previous beat leaves the FIFO, independent of AW timing.
+    var following: L::Beat;
+    let part     : L::Beat = if beat == 0 ? L::locate(payload.lane, payload.size, 0) : following;
+    always_ff (clk) {
+        if advance && !last {
+            following = L::locate(payload.lane, payload.size, (beat as u32) + 1);
+        }
+    }
     inst output_beat: my_common_cell::ReadyValidSlice #(
         TYPE: WriteBeat,
         MODE: if M::DATA_BITS == 512 ?
@@ -108,25 +119,27 @@ module DmaAxiWrite::<
         :
             my_common_cell::ReadyValid::SliceMode::Bypass
         ,
+
     ) (
-        clk, rst_n,
+        clk                 ,
+        rst_n               ,
         s_valid: !data_empty,
-        s_ready: beat_ready,
+        s_ready: beat_ready ,
         s_data : WriteBeat'{
-            row : payload_entry.row,
-            data: ((payload.data >> (((beat as u32) << payload.size) << 3)) as M::DATA_BITS) << (lane * 8),
-            strb: (all_lanes >> (B::DATA_WIDTH_BYTES - (1 << payload.size))) << lane,
-            last: last,
+            row : payload_entry.row                                                             ,
+            data: Row::extract(payload.data, part.offset as Row::OFFSET_BITS) << (part.lane * 8),
+            strb: part.mask & (if last ? L::through(payload.end_lane) : '1),
+            last: last                                                                          ,
         },
         m_valid : axi.wvalid,
         m_ready : axi.wready,
-        m_data  : outgoing,
-        occupied: _,
+        m_data  : outgoing  ,
+        occupied: _         ,
     );
-    assign axi.wdata = outgoing.data;
-    assign axi.wstrb = outgoing.strb;
-    assign axi.wlast = outgoing.last;
-    assign axi.wuser = 0;
+    assign axi.wdata  = outgoing.data;
+    assign axi.wstrb  = outgoing.strb;
+    assign axi.wlast  = outgoing.last;
+    assign axi.wuser  = 0;
     assign axi.bready = receipt_ready && (!found || (addressed[oldest] && written[oldest]));
     let compare: logic      = port.request.rmw == MemoryOperation::Rmw::Compare;
     let upper  : logic      = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
@@ -138,7 +151,7 @@ module DmaAxiWrite::<
     ) (
         i_clk        : clk                       ,
         i_rst        : rst_n                     ,
-        i_clear      : 0                         ,
+        i_clear      : 1'b0                      ,
         o_empty      : address_empty             ,
         o_full       : address_full              ,
         o_almost_full: _                         ,
@@ -164,20 +177,21 @@ module DmaAxiWrite::<
         DEPTH        : OUTSTANDING      ,
         RESET_DATA_FF: false            ,
     ) (
-        i_clk        : clk          ,
-        i_rst        : rst_n        ,
-        i_clear      : 0            ,
-        o_empty      : data_empty   ,
-        o_full       : data_full    ,
-        o_almost_full: _            ,
-        o_word_count : _            ,
-        i_push       : accept       ,
+        i_clk        : clk            ,
+        i_rst        : rst_n          ,
+        i_clear      : 1'b0           ,
+        o_empty      : data_empty     ,
+        o_full       : data_full      ,
+        o_almost_full: _              ,
+        o_word_count : _              ,
+        i_push       : accept         ,
         i_pop        : advance && last,
-        o_data       : payload_entry,
+        o_data       : payload_entry  ,
         i_data       : WritePayloadEntry'{
-            row  : allocation,
-            value: WritePayload'{
-                data : if !upper ?
+            row     : allocation,
+            value   : WritePayload'{
+                end_lane: port.request.end_lane,
+                data    : if !upper ?
                     port.request.data
                 : if word64 ?
                     {pair[63:0], pair[127:64]} as M::BURST_BITS
@@ -198,19 +212,19 @@ module DmaAxiWrite::<
         DEPTH   : OUTSTANDING ,
         KEY_BITS: B::ID_LENGTH,
     ) (
-        clk                                                     ,
-        rst_n                                                   ,
-        issue_valid: accept                                     ,
-        issue_key  : {port.request.tag.channel, 1'b1} as B::id_t,
-        issue_ready                                             ,
-        allocation                                              ,
-        lookup_key : axi.bid                                    ,
-        found                                                   ,
-        oldest                                                  ,
+        clk                                                            ,
+        rst_n                                                          ,
+        issue_valid: accept                                            ,
+        issue_key  : DmaAxi::id(port.request.tag.channel, 1) as B::id_t,
+        issue_ready                                                    ,
+        allocation                                                     ,
+        lookup_key : axi.bid                                           ,
+        found                                                          ,
+        oldest                                                         ,
         retire     : response_complete && found,
     );
     inst receipt: my_common_cell::ReadyValidSlice #(
-        TYPE: M::Receipt                                 ,
+        TYPE: M::Receipt                                    ,
         MODE: my_common_cell::ReadyValid::SliceMode::Forward,
     ) (
         clk                       ,
@@ -218,13 +232,12 @@ module DmaAxiWrite::<
         s_valid: response_complete,
         s_ready: receipt_ready    ,
         s_data : M::Receipt'{
-            orphan        : !found                                 ,
+            orphan        : !found                         ,
             tag           : if found ? tags[oldest] : '0,
-            data          : '0                                     ,
-            failed        : (axi.bresp as 2) != 0,
-            page_fault    : axi.buser == 1 && (axi.bresp as 2) >= 2,
-            protocol_error: !found || (axi.bresp as 2) == 1
-                || (axi.buser != 0 && (axi.buser != 1 || (axi.bresp as 2) <: 2))
+            data          : '0                             ,
+            failed        : status.failed                  ,
+            page_fault    : status.page_fault              ,
+            protocol_error: !found || status.protocol_error
         },
         m_valid : port.returned,
         m_ready : port.accepted,

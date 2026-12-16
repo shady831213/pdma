@@ -46,7 +46,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         competing_since_read=0; competing_read_beats=0;
         enabled=1;
     endfunction
-    local function int cycles(realtime interval_);
+    protected function int cycles(realtime interval_);
         int result_=int'(interval_/period);
         if(interval_<0 || $abs(interval_-result_*period)>0.001)
             `uvm_fatal("PERF_CLOCK",$sformatf("Off-cycle interval=%0.6f period=%0.6f",interval_,period))
@@ -55,7 +55,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
     protected virtual function bit starts_next_span(bit writing,svt_axi_transaction item);
         return 0;
     endfunction
-    function void beat(bit writing,svt_axi_transaction item);
+    virtual function void beat(bit writing,svt_axi_transaction item);
         longint unsigned start_;
         longint unsigned offset;
         int gap;
@@ -120,7 +120,7 @@ class pdma_performance extends uvm_subscriber#(svt_axi_transaction);
         if(enabled && t.xact_type==svt_axi_transaction::WRITE && t.addr==job.fence_address)
             fence_at=$realtime;
     endfunction
-    function void finish(int unsigned write_latency_budget=0, bit concurrent_channels=0);
+    virtual function void finish(int unsigned write_latency_budget=0, bit concurrent_channels=0);
         bit filling=job.opcode==COMMANDHEADER_OPCODE_FILL;
         int competing=concurrent_channels ? competing_read_beats : 0;
         int expected_beats=job.length/pdma_configuration::MEMORY_BEAT_BYTES;

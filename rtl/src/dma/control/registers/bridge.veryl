@@ -1,5 +1,5 @@
 // Capture one result at the same edge as its register side effect.
-module DmaRegisterTarget #(
+module DmaRegisterBridge #(
     param BASE_ADDR: u32 = 0,
     param CHANNEL_COUNT: u32 = 1,
     param ATOMIC32: bbool = false,

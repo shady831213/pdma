@@ -24,8 +24,8 @@ fn export_preserves_wire_offsets_masks_and_leaf_permissions() -> TestResult {
     ] {
         assert!(text.contains(expected), "missing {expected}");
     }
-    let checked_in =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../rtl/src/dma/layout.veryl");
+    let checked_in = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../rtl/src/dma/generated/contract.veryl");
     assert_eq!(text, fs::read_to_string(checked_in)?);
     Ok(())
 }

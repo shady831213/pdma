@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from proof import inputs
+from proof import core_path, inputs, transfer_counters
 from induction import TOP, check_queries, open_snapshot, transition
 
 
@@ -10,14 +10,16 @@ def admission_state(snapshot, output, channels, core, prefix):
     state = [prefix + name for name in ('locked', 'owner', 'contexts', 'closing', 'bug',
                                         'segments.waiting', 'segments.states', 'descriptor',
                                         'copy_start', 'copy.active', 'copy.frozen', 'copy.protocol_error',
-                                        'copy.recovering', 'copy.states', 'copy.debt', 'copy.error_code')]
+                                        'copy.recovering', 'copy.states', 'copy.error_code')]
+    state.extend(transfer_counters(core, prefix + 'copy.', channels))
     state.append(core + '.control.global_pending')
     for channel in range(channels):
         state.append(prefix + f'parked_descriptor[{channel}]')
         state.extend(f'{core}.datapath.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
 
     observed = [prefix + name for name in ('current', 'head_valid', 'span_last', 'segmented',
-                                               'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error')]
+                                           'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error',
+                                           'payload.valid', 'globally_stopped')]
     return transition(snapshot, output, 'core_clk', state, observed, memory='*parked_descriptor')
 
 
@@ -122,7 +124,7 @@ def main():
     snapshot, output, config = open_snapshot(args)
     binding = inputs(snapshot, Path(__file__).stem)
     channels = config['channels']
-    core = 'dma.hardware' if 'register_ports' in config else 'dma'
+    core = core_path(snapshot, config)
     prefix = core + '.datapath.execution.'
     widths = admission_state(snapshot, output, channels, core, prefix)
     prior = claims('a', channels, widths, core, prefix)
@@ -141,6 +143,15 @@ def main():
         else:
             assumptions = [f'(|{TOP}_t| a b)', *local, f'(not {claim})']
         queries.append((name, assumptions, 'unsat'))
+    # Test the upstream offer before the execution mux gates memory.valid.
+    # Use only owner range and the per-channel reset invariants proved above.
+    reset_facts = [v for k, v in prior.items() if k.startswith(('owner-range', 'reset-', 'cleared-'))]
+    offer = f'(|{TOP}_n {prefix}payload.valid| a)'
+    stopped = f'(|{TOP}_n {prefix}globally_stopped| a)'
+    busy = f'(distinct (|{TOP}_n {core}.control.global_pending| a) (_ bv0 {channels}))'
+    queries.append(('stop-excludes-offer', [*reset_facts, stopped, offer], 'unsat'))
+    queries.append(('payload-witness', [*prior.values(), offer], 'sat'))
+    queries.append(('reset-busy-witness', [*prior.values(), stopped, busy], 'sat'))
     high = widths[prefix + 'current']-1
     queries.append(('admitted-head-witness', [*prior.values(), f'(|{TOP}_n {prefix}locked| a)',
           f'(= ((_ extract {high} {high-3}) (|{TOP}_n {prefix}current| a)) #b0000)'], 'sat'))

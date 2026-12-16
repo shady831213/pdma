@@ -1,5 +1,5 @@
 // Disjoint core-clock register owners. Work and administration can commit together.
-module DmaRegisterOwners #(
+module DmaRegisterBank #(
     param DUAL_PORT: bbool = false,
     param CHANNEL_COUNT: u32   = 1    ,
     param BASE_ADDR    : u32   = 0    ,

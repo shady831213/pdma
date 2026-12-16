@@ -22,21 +22,22 @@ module CopyEngineTest {
     var delay_aw        : 'bus       logic          ;
     var backpressure    : 'bus       logic          ;
     var unaligned       : 'bus       logic          ;
+    var copied          : 'bus       logic<19>      ;
     var completed_writes: 'bus       logic<32>      ;
     var observed        : 'bus       logic<64> [128];
-    inst dut: DmaCore (
-        fatal_irq      : _       ,
-        reg_clk                  ,
-        reg_rst_n      : reg_rst ,
-        core_clk                 ,
-        core_rst_n     : core_rst,
-        bus_clk                  ,
-        bus_rst_n      : bus_rst ,
-        cfg                      ,
-        memory                   ,
-        awatop         : atop    ,
-        irq                      ,
-        fatal                    ,
+    inst dut: DirectDma (
+        fatal_irq : _       ,
+        reg_clk             ,
+        reg_rst_n : reg_rst ,
+        core_clk            ,
+        core_rst_n: core_rst,
+        bus_clk             ,
+        bus_rst_n : bus_rst ,
+        cfg                 ,
+        memory              ,
+        awatop    : atop    ,
+        irq                 ,
+        fatal               ,
     );
     inst ram: CopyTestMemory (
         clk             : bus_clk,
@@ -46,6 +47,7 @@ module CopyEngineTest {
         delay_aw                 ,
         unaligned                ,
         backpressure             ,
+        copied                   ,
         completed_writes         ,
         observed                 ,
     );
@@ -247,14 +249,14 @@ module CopyEngineTest {
                 cfg.bready = 0;
             }
             for timeout in 0..2000 {
-                if completed_writes == 22 {
+                if copied == '1 {
                     break;
                 }
                 reg_clk.next();
                 core_clk.next();
                 bus_clk.next();
             }
-            $assert(completed_writes == 22, "NEW_UNALIGNED_COPY_AFTER_RESET");
+            $assert(copied == '1 && completed_writes <= 3 + 2, "NEW_UNALIGNED_COPY_AFTER_RESET");
             for byte_index in 0..19 {
                 let source_byte     : logic<8> = ((64'h1020304050607000 + ((byte_index + 1) / 8))
                     >> (((byte_index + 1) % 8) * 8)) as 8;

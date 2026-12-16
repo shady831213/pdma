@@ -1,6 +1,6 @@
 # DMA elaboration configuration
 
-Both integration tops connect their register frontends to `DmaCoreHardware`, which contains `DmaControl`, `DmaDatapath`, the memory clock crossing and the AXI endpoint. Within the datapath, each channel owns descriptor reservations and the shared engine selects a ready head.
+Both integration tops connect their register frontends to `DmaCore`, which contains `DmaControl`, `DmaDatapath`, the memory clock crossing and the AXI endpoint. Within the datapath, each channel owns descriptor reservations and the shared engine selects a ready head.
 An alternative engine implements the same channel-resource and memory protocols;
 it does not have to reproduce the register bridge, notifications or CDC queues.
 Channel registers remain owned by the channel register modules. Engine-private
@@ -9,8 +9,8 @@ accepted commands and retained payloads are not shadow copies of those registers
 ## Register ports
 
 The profile input `register_ports` selects the pin list at elaboration. Its
-default of 1 selects `DmaCore` with `cfg` and `reg_clk`. A value of 2 selects
-`DmaManagedCore` with `work_cfg` on `work_clk` and `admin_cfg` on `admin_clk`.
+default of 1 selects `DirectDma` with `cfg` and `reg_clk`. A value of 2 selects
+`ManagedDma` with `work_cfg` on `work_clk` and `admin_cfg` on `admin_clk`.
 Both use the configured 32- or 64-bit AXI4-Lite width. AXI4 and AXI5 memory
 profiles support either register topology.
 
@@ -180,7 +180,7 @@ bash impl/dma/flow/genus.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/synthesis"
 
 For a custom profile the snapshot launcher creates a Veryl manifest that references
 the same RTL sources and uses the checked-in lockfile. The checked-in `DmaConfigured` module selects native
-Veryl type arguments and contains only one `DmaCore` instance. Veryl still owns
+Veryl type arguments and instantiates either `DirectDma` or `ManagedDma`. Veryl still owns
 source discovery, dependency resolution and emitted file ordering. No emitted RTL
 is rewritten, and the design sources are not copied into an alternate tree.
 
@@ -195,6 +195,11 @@ own snapshot and qualification results.
 
 ## Qualification status
 
+See the [realignment measurements](../../verification/dma/results.md#byte-realignment-2026-12-16)
+for the current candidate. The following results apply to earlier revisions.
+
+### Admin write enable
+
 The managed Admin write-enable regression covers both register topologies at
 2 and 8 channels with native atomics, the default direct build, and a managed
 3-channel AXI4 build with 64-bit registers and 128-bit memory. All six closed
@@ -203,6 +208,8 @@ standard mapped setup targets. A second logic optimization on each failing
 mapped database brought the 8-channel managed core from −2.0 ps to 0.0 ps.
 The 3-channel AXI4 memory read return path improved from −40.9 ps to −28.4 ps
 and remains open. See the [measurements for each configuration](../../verification/dma/results.md#mapped-timing-for-the-admin-write-enable-change).
+
+### Channel scaling
 
 Functional checks cover every count in 1..8, the default 64-bit memory profile,
 a 64-bit register/128-bit memory profile with three channels and three slots, and

@@ -7,6 +7,7 @@ module CopyTestMemory (
     hold_b          : input   logic                                                                        ,
     delay_aw        : input   logic                                                                        ,
     unaligned       : input   logic                                                                        ,
+    copied          : output  logic                                                              <19>      ,
     completed_writes: output  logic                                                              <32>      ,
     observed        : output  logic                                                              <64> [128],
 ) {
@@ -56,6 +57,7 @@ module CopyTestMemory (
             write_strobe      = '{default: '0};
             pending_b         = 0;
             completed_writes  = 0;
+            copied            = 0;
             first_write_cycle = 0;
             for i in 0..128 {
                 observed[i] = 64'hdeadbeefdeadbeef;
@@ -95,9 +97,17 @@ module CopyTestMemory (
                 read_size    = axi.arsize as 3;
                 $assert(axi.arid == (axi.araddr >= 192) && axi.arlen <: 8, "BOUNDED_READ");
                 $assert(
-                    (axi.araddr[11:0] as u32) + ((axi.arlen as u32 + 1) << (axi.arsize as 3)) <= 4096,
+                    (((axi.araddr[11:0] as u32) >> (axi.arsize as 3)) << (axi.arsize as 3))
+                        + ((axi.arlen as u32 + 1) << (axi.arsize as 3)) <= 4096,
                     "READ_PAGE_BOUNDARY",
                 );
+                if unaligned && axi.araddr >= 192 {
+                    let end_addr: u64 = ((axi.araddr >> (axi.arsize as 3)) + axi.arlen + 1) << (axi.arsize as 3);
+                    $assert(axi.araddr >= 'h201 && end_addr <= 'h214, "NO_READ_OUTSIDE_COPY");
+                    if axi.araddr == 'h201 {
+                        $assert(end_addr >= 'h210, "UNALIGNED_READ_MUST_BURST");
+                    }
+                }
                 $assert(axi.aruser == (if axi.araddr <: 192 ? 7 : 11), "READ_CONTEXT");
             }
             if axi.rvalid && axi.rready {
@@ -105,7 +115,7 @@ module CopyTestMemory (
                     reading = 0;
                 } else {
                     read_beat    += 1;
-                    read_address += 64'd1 << read_size;
+                    read_address =  ((read_address >> read_size) + 1) << read_size;
                 }
             }
             if axi.awvalid && axi.awready {
@@ -146,10 +156,22 @@ module CopyTestMemory (
                         backpressure,
                     );
                 }
-                pending_b        =  0;
-                aw_seen          =  0;
-                w_seen           =  0;
-                write_beat       =  0;
+                pending_b  = 0;
+                aw_seen    = 0;
+                w_seen     = 0;
+                write_beat = 0;
+                if unaligned {
+                    for i in 0..8 {
+                        for b in 0..8 {
+                            if i <= write_length && write_strobe[i][b] {
+                                let pos: u64 = (write_address & ~64'd7) + i * 8 + b;
+                                $assert(pos >= 'h303 && pos <: 'h316, "NO_WRITE_OUTSIDE_COPY");
+                                $assert(!copied[pos - 'h303], "NO_DUPLICATE_WRITE");
+                                copied[pos - 'h303] = 1;
+                            }
+                        }
+                    }
+                }
                 completed_writes += 1;
             }
         }

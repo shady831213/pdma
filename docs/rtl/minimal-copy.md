@@ -46,8 +46,11 @@ Each channel reserves space for its published 96-byte descriptors. The engine ac
 configured retained window until that command completes, stops or is reset. Each
 chunk is at most `memory_bytes * burst_beats`, is bounded by both address ranges
 and does not cross 4KiB. In the default profile, aligned ranges use up to eight
-64-bit beats; unmatched alignment and short tails
-still use byte accesses without over-reading. Source and destination selectors
+64-bit beats. For unmatched alignment, the first read can start partway
+through a beat. The endpoint packs useful bytes into a contiguous row and
+writes them at the destination offset using exact strobes. A narrow read
+can finish the source tail without over-reading. See the
+[burst planner](microarchitecture.md#61-分段与-row-分配). Source and destination selectors
 remain independent. No successor in the same channel may bypass its accepted command. A safely parked
 channel yields shared execution to an eligible peer.
 

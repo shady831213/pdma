@@ -140,13 +140,13 @@ non-random clocks and testbench self-tests. Set `PDMA_JOBS` to limit parallelism
 
 | Profile | Register ports × bits | Memory | Atomic widths | Test/seed pairs |
 | --- | --- | --- | --- | ---: |
-| default | 1 × 32 | AXI5 64 | off | 299 |
-| direct-2ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 283 |
-| direct-8ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 440 |
-| managed-2ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 284 |
-| managed-3ch-128 | 2 × 64 | AXI4 128 | off | 346 |
-| managed-8ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 440 |
-| managed-8ch-512 | 2 × 64 | AXI5 512 | 32, 64 | 455 |
+| default | 1 × 32 | AXI5 64 | off | 306 |
+| direct-2ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 290 |
+| direct-8ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 451 |
+| managed-2ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 291 |
+| managed-3ch-128 | 2 × 64 | AXI4 128 | off | 353 |
+| managed-8ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 451 |
+| managed-8ch-512 | 2 × 64 | AXI5 512 | 32, 64 | 466 |
 
 Each DUT run also checks nine negative controls. Only the 64-bit memory
 profiles apply the 157-cycle SG span budget. To inspect the selected pairs
@@ -523,12 +523,16 @@ run receipts, different RTL or bench sources, and different fixed parameters.
 Run from the workspace root. The performance tests select the target clocks,
 zero jitter and zero additional memory delay inside the testbench.
 
-The first six measurements are bus cycles. Short, long and stream use 64 B,
+The first seven measurements after the configuration are bus cycles. Short, long and stream use 64 B,
 16 KiB and 64 KiB. SG uses 16 KiB with a segment boundary. Each includes
-descriptor fetch and Fence. The two batch columns time all channels together
+descriptor fetch and Fence. The offset test transfers 16 KiB from lane one
+to the last lane of the destination word. Its monitor counts useful bytes
+and physical beats separately, with a limit on both beat counts and the
+entire descriptor-to-Fence interval. It checks every asserted write lane.
+The two batch columns time all channels together
 for seeds 19 and 41. The rates count copied bytes once. The report checks
 that the 48 KiB increment takes exactly one cycle per extra beat and that the
-stream and slower batch rate both rise with each wider port. Short tasks and
+stream, offset and slower batch rates all rise with each wider port. Short tasks and
 SG include fixed overhead and have no proportional speedup requirement.
 The VIP monitor separately checks read/write sizes, alignment, every WSTRB
 and elapsed cycles, with competition measured on the R channel.

@@ -1,5 +1,23 @@
 # RTL and flow organization review
 
+## Stream realignment and integration boundaries
+
+`DirectDma` and `ManagedDma` own the external register ports. Both instantiate
+`DmaCore`, which owns control, the channel-to-engine datapath and the memory
+transport. The generated contract lives alongside the core. Only the AXI
+endpoint interprets response codes, IDs and strobes.
+
+The stream library maps byte spans to lanes and dense storage. DMA supplies
+the boundary size, payload lifetime and response policy. The read tracker
+can assemble interleaved returns by ID. The writer can replay a faulted row
+from local RAM. Both use stateless lane operations because a packet shifter
+with one stream of private state could not serve these two owners directly.
+
+The prefetch queue reserves a slot before a descriptor arrives. The burst
+window retains payload until in-order retirement even when later writes
+complete first. Both count accepted obligations with `Occupancy`. Allocation,
+fill, consumption, retirement and reset remain local to each owner.
+
 ## DMA closeout, 2026-12-16
 
 The published `my_common_cell` 0.4.0 and `my_generic_tech_cell` 0.2.0 still
@@ -44,9 +62,9 @@ identifies the current owners.
    contexts. This removes a reason to edit the shared engine without moving its
    grant, reset or retirement state into another controller.
    [Contract header](../../model/modeling/crates/contract/src/dma/command/header.rs) ·
-   [generated layouts](../../rtl/src/dma/layout.veryl) ·
-   [descriptor interpretation](../../rtl/src/dma/execution/descriptor.veryl) ·
-   [execution operands](../../rtl/src/dma/execution/engine.veryl)
+   [generated layouts](../../rtl/src/dma/generated/contract.veryl) ·
+   [descriptor interpretation](../../rtl/src/dma/datapath/execution/descriptor.veryl) ·
+   [execution operands](../../rtl/src/dma/datapath/execution/engine.veryl)
 2. **AXI return classification.** Regular reads, writes and atomic old-value reads
    separately interpret the same response code and user bits. For example,
    user value 1 reports a page fault only on an error response; on OKAY it
@@ -66,7 +84,7 @@ identifies the current owners.
 | Cell | Public boundary | Integration and verification |
 | --- | --- | --- |
 | `KeyedSlotPool` ([read](../../rtl/src/dma/memory/axi/read.veryl) and [write](../../rtl/src/dma/memory/axi/write.veryl) instances) | A pool of rows shared among opaque keys. Issue allocates a free row. A lookup returns the oldest live row for its key. Retiring it leaves the order of all other keys intact. The AXI lanes own tags, payloads, beats and terminal-response decisions. | Both lanes instantiate it. The library test checks each allocation against free capacity and each lookup against insertion timestamps. It exercises depths 1, 3 and 8 over 5,000 random cycles plus directed fill, retirement, reset and drain. Substituting newest for oldest fails the ordering check. |
-| Bounded index increment | The pure `IndexMath::next(index, entries)` function takes the configured count as an operand. Veryl can pass an instance parameter directly here. Specializing a package on that module parameter produced a cyclic type dependency. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/channel/fetch.veryl) and the [Copy window](../../rtl/src/dma/execution/copy/window.veryl) use the same function. The [channel grant cursor](../../rtl/src/dma/datapath.veryl) wraps at the configured channel count even when carried in a wider transport type. The execution grant cursor also advances on a valid grant. The library test checks every valid input at N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
+| Bounded index increment | The pure `IndexMath::next(index, entries)` function takes the configured count as an operand. Veryl can pass an instance parameter directly here. Specializing a package on that module parameter produced a cyclic type dependency. For a valid input (N − 1) it returns zero, otherwise it increments. | [Fetch](../../rtl/src/dma/datapath/fetch.veryl) and the [Copy window](../../rtl/src/dma/datapath/execution/copy/window.veryl) use the same function. The [channel grant cursor](../../rtl/src/dma/datapath/datapath.veryl) wraps at the configured channel count even when carried in a wider transport type. The execution grant cursor also advances on a valid grant. The library test checks every valid input at N = 1, 3 and 8. Software ring producer/consumer counters retain their full-width arithmetic. |
 
 The AXI lanes hold `issue_valid` and `issue_key` while the pool stalls.
 They write the row payload at `allocation` on an `issue_valid && issue_ready`

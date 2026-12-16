@@ -1,0 +1,99 @@
+// Two whole source beats become three destination beats. Losing the
+// first W response to a page fault must not fetch the source again.
+#[test(wide_copy_replays_only_the_strobed_write)]
+module UnalignedCopyTest {
+    alias package M = DmaMemory::<64>;
+    inst clk   : $tb::clock_gen #( period: 10 );
+    inst rst   : $tb::reset_gen ( clk );
+    inst memory: DmaMemoryPort::<64>;
+    var start         : logic        ;
+    var resume        : logic        ;
+    var done          : logic        ;
+    var parked        : logic        ;
+    var drained       : logic        ;
+    var error_code    : logic<32> [1];
+    var protocol_error: logic        ;
+    inst dut: CopyWindow::<64> (
+        clk                          ,
+        rst_n              : rst     ,
+        selected           : 0       ,
+        selected_valid     : 1       ,
+        start                        ,
+        resume                       ,
+        cancel             : 0       ,
+        clear              : 0       ,
+        source             : 64'h1000,
+        destination        : 64'h2008,
+        length             : 128     ,
+        source_context     : 7       ,
+        destination_context: 9       ,
+        done                         ,
+        parked                       ,
+        drained                      ,
+        error_code                   ,
+        error_ready        : _       ,
+        error_prefix       : _       ,
+        protocol_error               ,
+        memory                       ,
+    );
+    var request: M::Request      ;
+    var bytes  : logic     <1024>;
+    initial {
+        start           = 0;
+        resume          = 0;
+        memory.ready    = 0;
+        memory.returned = 0;
+        memory.receipt  = '0;
+        for i in 0..128 {
+            bytes[i * 8+:8] = (i + 1) as 8;
+        }
+        rst.assert();
+        clk.next(3);
+        start = 1;
+        clk.next();
+        start = 0;
+        for index in 0..3 {
+            memory.ready = 1;
+            for delay in 0..25 {
+                if memory.valid {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(memory.valid && memory.request.size == 6, "FULL_WIDTH");
+            request = memory.request;
+            if index == 0 {
+                $assert(
+                    !request.write && request.address == 'h1000 && request.length == 1 && request.selector == 7,
+                    "TWO_READ_BEATS",
+                );
+            } else {
+                $assert(
+                    request.write && request.address == 'h2008 && request.length == 2 && request.selector == 9
+                        && request.end_lane == 8 && request.data[1023:0] == bytes,
+                    "THREE_WRITE_BEATS_FROM_RETAINED_DATA",
+                );
+            }
+            clk.next();
+            memory.ready              = 0;
+            memory.receipt            = '0;
+            memory.receipt.data       = if index == 0 ? bytes as M::BURST_BITS : '1;
+            memory.receipt.tag        = request.tag;
+            memory.receipt.failed     = index == 1;
+            memory.receipt.page_fault = index == 1;
+            memory.returned           = 1;
+            $assert(memory.accepted, "OWNED_RESPONSE");
+            clk.next();
+            memory.returned = 0;
+            if index == 1 {
+                clk.next(3);
+                $assert(parked && drained && !memory.valid && !done, "RETAIN_UNTIL_RESUME");
+                resume = 1;
+                clk.next();
+                resume = 0;
+            }
+        }
+        $assert(done && drained && !parked && !protocol_error && error_code[0] == 0, "RETIRE_AFTER_REPLAY");
+        $finish();
+    }
+}

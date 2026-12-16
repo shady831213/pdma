@@ -22,7 +22,7 @@ module DmaManagedPortTest {
     var admin_work_write_enable: 'core logic;
     var device_irq      : 'core      logic   ;
     var fatal           : 'core      logic   ;
-    inst dut: DmaManagedCore::<Cfg, $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>> #(
+    inst dut: ManagedDma::<Cfg, $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>> #(
         CHANNEL_COUNT: 2,
     ) (
         fatal_irq      : device_irq      ,

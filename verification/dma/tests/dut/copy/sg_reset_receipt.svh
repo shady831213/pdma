@@ -106,9 +106,13 @@ class pdma_sg_reset_walk_test extends pdma_base_test;
         super.build_phase(phase); platform.delay_max=0; platform.memory_default_ready=1;
     endfunction
     virtual task run_scenario();
-        pdma_task_flow flow_=env.device.task_flow(platform.channel_count-1);
+        // Every channel can receive reset on the edge that installs a span.
+        expected_cases=2*16*platform.channel_count;
+        foreach(env.device.channels[ch]) reset_during_walk(ch);
+    endtask
+    local task reset_during_walk(int unsigned owner);
+        pdma_task_flow flow_=env.device.task_flow(owner);
         int beat_bytes=pdma_configuration::MEMORY_BEAT_BYTES<8 ? pdma_configuration::MEMORY_BEAT_BYTES : 8;
-        expected_cases=2*16;
         for(int pass_no=0;pass_no<2;pass_no++) begin
             for(int skew=-6;skew<10;skew++) begin
                 pdma_sg_task job=new;

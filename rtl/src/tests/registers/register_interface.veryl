@@ -36,12 +36,12 @@ module DmaRegisterInterfaceTest {
     inst direct: 'core DmaRegisterOperation;
     inst work: 'core DmaRegisterOperation;
     inst admin: 'core DmaRegisterOperation;
-    inst port: DmaConfigurationPort::<B> #(BASE_ADDR: 0) (
+    inst port: DmaRegisterPort::<B> #(BASE_ADDR: 0) (
         reg_clk, reg_rst_n: reg_rst, core_clk, core_rst_n: core_rst,
         cfg: axi, operation: direct,
     );
     inst route: DmaDirectRegisterRoute (source: direct, work: work, admin: admin);
-    inst dut: DmaRegisterOwners #(BASE_ADDR: 0) (
+    inst dut: DmaRegisterBank #(BASE_ADDR: 0) (
         clk: core_clk, rst_n: core_rst, work: work, administration: admin,
         global_reset_busy              ,
         global_fatal                   ,
@@ -66,12 +66,12 @@ module DmaRegisterInterfaceTest {
     inst wide_direct: 'core DmaRegisterOperation;
     inst wide_work: 'core DmaRegisterOperation;
     inst wide_admin: 'core DmaRegisterOperation;
-    inst wide_port: DmaConfigurationPort::<WideBus> #(BASE_ADDR: 32'h10000) (
+    inst wide_port: DmaRegisterPort::<WideBus> #(BASE_ADDR: 32'h10000) (
         reg_clk, reg_rst_n: reg_rst, core_clk, core_rst_n: core_rst,
         cfg: wide_axi, operation: wide_direct,
     );
     inst wide_route: DmaDirectRegisterRoute (source: wide_direct, work: wide_work, admin: wide_admin);
-    inst wide_dut: DmaRegisterOwners #(BASE_ADDR: 32'h10000) (
+    inst wide_dut: DmaRegisterBank #(BASE_ADDR: 32'h10000) (
         clk: core_clk, rst_n: core_rst, work: wide_work, administration: wide_admin,
         global_reset_busy                   ,
         global_fatal                        ,

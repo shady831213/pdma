@@ -36,12 +36,12 @@ foreach {name value} {CHANNEL_COUNT nope bad-name 2 CHANNEL_COUNT {2;exit}} {
 set index 0
 foreach {field value} {depth 2 depth 3 depth 0 max_delay 0 max_delay 2 destination unknown} {
     set changed $base
-    dict set changed crossings dma/hardware/transport/read_crossing $field $value
+    dict set changed crossings dma/core/transport/read_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {provider absent cell UnknownCell} {
     set changed $base
-    dict set changed crossings dma/hardware/transport/write_crossing $field $value
+    dict set changed crossings dma/core/transport/write_crossing $field $value
     lappend variants $changed
 }
 foreach {field value} {depth 0 width -1 clock unknown kind RamAsync provider bad-name instance */ram} {
@@ -98,7 +98,7 @@ if {[lsort [dict keys [dict get $split clocks]]] ne {admin_clk bus_clk core_clk 
     [dict size [dict get $split crossings]] != 6} {error "Unexpected split clock or crossing set"}
 foreach profile [list $base $split] {
     foreach lane {fetch read write response} {
-        set crossing [dict get $profile crossings dma/hardware/transport/${lane}_crossing]
+        set crossing [dict get $profile crossings dma/core/transport/${lane}_crossing]
         set returning [expr {$lane eq "response"}]
         set depth [expr {$returning ? "receipt_depth" : "request_depth"}]
         if {[dict get $crossing source] ne ($returning ? "bus_clk" : "core_clk") ||

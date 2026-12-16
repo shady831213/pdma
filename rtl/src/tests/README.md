@@ -27,6 +27,9 @@ retirement of a zero-length SG Copy without a metadata access. `SegmentResetTest
 holds a metadata read outstanding across reset, returns a failed receipt and then
 executes a new Trap on the same channel.
 
+`UnalignedCopyTest` checks a two-beat read paired with a three-beat write.
+A fault on that write must replay the retained data without a second source read.
+
 The minimal execution slice adds `CopyEngineTest`, `CopyErrorTest` and
 `CopyFaultTest`, plus `FenceTest`, `FenceOrderTest` and `FenceMemoryTest`.
 `FenceTest` exercises scalar Write, Fence and Timestamp against the same memory

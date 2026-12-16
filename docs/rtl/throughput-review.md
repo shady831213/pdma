@@ -64,7 +64,7 @@ Fence。zero-delay 配置有持续 READY、最小合法响应延迟及足够的 
 
 外部峰值是每方向 8B/bus-cycle，不使用 DUT 自己的慢速结果作为目标。普通
 zero-delay 测试要求从首到末 payload 拍没有空泡；短任务和命令边界成本另行展示。
-未对不匹配对齐方式的逐字节路径宣称吞吐闭合。
+这里的对齐结果不能外推到错位 Copy。独立的 `pdma_unaligned_throughput_test` 同时限制物理读写拍数与描述符至 Fence 的耗时。
 短任务的额外 16 cycles 是保留窗口、异步队列和返回路径的固定成本；没有将长任务
 的收益推广成所有任务都更快。完整任务还包含 descriptor fetch、收尾和 Fence，
 因此整体有效带宽不等于 payload 阶段的 8 B/cycle。

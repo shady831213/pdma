@@ -22,7 +22,7 @@ pub module DmaConfigured (
     fatal_irq      : output  'core      logic                                                      ,
     fatal          : output  'core      logic                                                      ,
 ) {
-    inst dma: DmaCore::<DmaRegBus, DmaMemBus, DmaConfig::BURST_BEATS, DmaConfig::SLOTS> #(
+    inst dma: DirectDma::<DmaRegBus, DmaMemBus, DmaConfig::BURST_BEATS, DmaConfig::SLOTS> #(
         CHANNEL_COUNT    : DmaConfig::CHANNELS            ,
         PREFETCH_DEPTH   : $prop::prefetch_depth as u32   ,
         READ_OUTSTANDING : $prop::read_outstanding as u32 ,

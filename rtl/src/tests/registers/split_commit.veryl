@@ -23,7 +23,7 @@ module DmaSplitCommitTest {
     var admin_work_write_enable: logic;
     inst work: DmaRegisterOperation;
     inst admin: DmaRegisterOperation;
-    inst dut: DmaRegisterOwners #(DUAL_PORT: true, CHANNEL_COUNT: 3) (
+    inst dut: DmaRegisterBank #(DUAL_PORT: true, CHANNEL_COUNT: 3) (
         clk, rst_n: rst, admin_work_write_enable, work, administration: admin,
         global_reset_busy         ,
         global_fatal              ,

@@ -5,19 +5,19 @@ pub module DmaAxiMaster::<
     BURST_BEATS: u32                  = 8                  ,
     SLOTS      : u32                  = 8                  ,
 > #(
-    param READ_OUTSTANDING : u32 = 8,
-    param WRITE_OUTSTANDING: u32 = 8,
-    param ATOMIC32: bbool = false,
-    param ATOMIC64: bbool = false,
+    param READ_OUTSTANDING : u32   = 8    ,
+    param WRITE_OUTSTANDING: u32   = 8    ,
+    param ATOMIC32         : bbool = false,
+    param ATOMIC64         : bbool = false,
 ) (
-    clk        : input   clock                                                              ,
-    rst_n      : input   reset_async_low                                                    ,
-    awatop: output logic<6>,
-    fetch_valid: input   logic                                                              ,
-    fetch_ready: output  logic                                                              ,
-    fetch      : input   DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress,
-    port       : modport DmaMemoryLanes::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave   ,
-    axi        : modport $std::axi4_if::<B>::master                                         ,
+    clk        : input   clock                                                                ,
+    rst_n      : input   reset_async_low                                                      ,
+    awatop     : output  logic                                                             <6>,
+    fetch_valid: input   logic                                                                ,
+    fetch_ready: output  logic                                                                ,
+    fetch      : input   DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::FetchAddress   ,
+    port       : modport DmaMemoryLanes::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>::slave     ,
+    axi        : modport $std::axi4_if::<B>::master                                           ,
 ) {
     alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     inst reads : DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
@@ -28,41 +28,38 @@ pub module DmaAxiMaster::<
     connect axi <> lanes.slave;
     // Once ARVALID is stalled its selected address remains stable. W/AW can
     // advance independently even while an accepted fetch waits on ARREADY.
-    var held_fetch  : logic;
-    let choose_fetch: logic = fetch_valid && (held_fetch || !port.read_valid);
-    assign reads.valid = port.read_valid || fetch_valid;
+    var grant: logic<2>;
+    inst read_grant: my_common_cell::GrantHold #(
+        ENTRIES: 2,
+    ) (
+        clk                                                         ,
+        rst_n                                                       ,
+        choice  : {fetch_valid && !port.read_valid, port.read_valid},
+        stall   : lanes.arvalid && !lanes.arready,
+        selected: grant                                             ,
+    );
+    let choose_fetch: logic = grant[1];
+    assign reads.valid = |grant;
     assign fetch_ready = choose_fetch && reads.ready;
-    always_ff (clk, rst_n) {
-        if_reset {
-            held_fetch = 0;
-        } else {
-            held_fetch = choose_fetch && lanes.arvalid && !lanes.arready;
-        }
-    }
-    var vacant: logic;
-    var atomic_r: logic;
-    var atomic_b: logic;
-    var joined: logic;
+    var vacant        : logic     ;
+    var atomic_r      : logic     ;
+    var atomic_b      : logic     ;
+    var joined        : logic     ;
     var joined_receipt: M::Receipt;
-    // A Compare carries two operands on W. All multi-beat atomics use
-    // full-width transfers, so the operand width follows from the AW shape.
-    let compare: logic = port.write_request.rmw == MemoryOperation::Rmw::Compare;
-    let word64: logic = ATOMIC64 && (if compare ?
-        (if B::DATA_WIDTH_BYTES == 4 ? port.write_request.length == 3 :
-         if B::DATA_WIDTH_BYTES == 8 ? port.write_request.length == 1 : port.write_request.size == 4)
-        : (if B::DATA_WIDTH_BYTES == 4 ? port.write_request.length == 1 : port.write_request.size == 3));
-    let old_value: logic = (ATOMIC32 || ATOMIC64) && (port.write_request.rmw == MemoryOperation::Rmw::Compare
-        || port.write_request.rmw == MemoryOperation::Rmw::Exchange);
-    let write_allowed: logic = !old_value || vacant;
-    assign writes.valid   = port.write_valid && write_allowed;
+    let word64        : logic      = ATOMIC64 && M::atomic_word64(port.write_request);
+    let old_value     : logic      = (ATOMIC32 || ATOMIC64)
+        && (port.write_request.rmw == MemoryOperation::Rmw::Compare || port.write_request.rmw
+            == MemoryOperation::Rmw::Exchange);
+    let write_allowed : logic      = !old_value || vacant;
+    assign writes.valid     = port.write_valid && write_allowed;
     assign port.write_ready = writes.ready && write_allowed;
-    assign port.read_ready = reads.ready && !choose_fetch;
+    assign port.read_ready  = reads.ready && !choose_fetch;
     always_comb {
         reads.request          = '0;
         reads.request.tag      = if choose_fetch ? M::Tag'{channel: fetch.channel, slot: 0} : port.read_request.tag;
         reads.request.address  = if choose_fetch ? fetch.address : port.read_request.address;
         reads.request.selector = if choose_fetch ? fetch.selector : port.read_request.selector;
-        reads.request.size     = if choose_fetch ? (if M::DATA_SIZE <: 3 ? M::DATA_SIZE as 3 : 3) : port.read_request.size;
+        reads.request.size     = if choose_fetch ? (M::CONTROL_SIZE as 3) : port.read_request.size;
         reads.request.length   = if choose_fetch ? fetch.length : port.read_request.length;
         writes.request         = port.write_request;
         writes.request.rmw     = if ATOMIC32 || ATOMIC64 ? port.write_request.rmw : MemoryOperation::Rmw::Ordinary;
@@ -70,41 +67,55 @@ pub module DmaAxiMaster::<
     inst reader: DmaAxiRead::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: READ_OUTSTANDING,
     ) (
-        clk         ,
-        rst_n       ,
-        atomic_r,
-        port : reads,
-        axi  : lanes,
+        clk            ,
+        rst_n          ,
+        atomic_r       ,
+        port    : reads,
+        axi     : lanes,
     );
     inst writer: DmaAxiWrite::<B, BURST_BEATS, SLOTS> #(
         OUTSTANDING: WRITE_OUTSTANDING,
     ) (
-        clk          ,
-        rst_n        ,
-        awatop, word64,
-        port : writes,
-        axi  : lanes ,
+        clk           ,
+        rst_n         ,
+        awatop        ,
+        word64        ,
+        port  : writes,
+        axi   : lanes ,
     );
     var write_deferred: logic   ;
     var selected      : logic<2>;
     var ready         : logic   ;
-    let write_return: logic = joined || (writes.returned && !atomic_b);
+    let write_return  : logic    = joined || (writes.returned && !atomic_b);
     if ATOMIC32 || ATOMIC64 :native_atomic {
         inst collect: AtomicWordReturn::<B, BURST_BEATS, SLOTS> (
-            clk, rst_n, reserve: writes.valid && writes.ready && old_value,
-            tag: port.write_request.tag, address: port.write_request.address, word64, vacant,
+            clk                                                      ,
+            rst_n                                                    ,
+            reserve     : writes.valid && writes.ready && old_value,
+            tag         : port.write_request.tag                     ,
+            address     : port.write_request.address                 ,
+            word64                                                   ,
+            vacant                                                   ,
             old_value_aw: lanes.awvalid && lanes.awready && awatop[5],
-            r_valid: lanes.rvalid, r_id: lanes.rid, r_data: lanes.rdata,
-            r_last: lanes.rlast, r_resp: lanes.rresp, r_user: lanes.ruser,
-            take_r: atomic_r, b_valid: writes.returned,
-            b_receipt: writes.receipt, take_b: atomic_b, returned: joined,
-            accepted: selected[1] && ready, receipt: joined_receipt,
+            r_valid     : lanes.rvalid                               ,
+            r_id        : lanes.rid                                  ,
+            r_data      : lanes.rdata                                ,
+            r_last      : lanes.rlast                                ,
+            r_resp      : lanes.rresp                                ,
+            r_user      : lanes.ruser                                ,
+            take_r      : atomic_r                                   ,
+            b_valid     : writes.returned                            ,
+            b_receipt   : writes.receipt                             ,
+            take_b      : atomic_b                                   ,
+            returned    : joined                                     ,
+            accepted    : selected[1] && ready,
+            receipt     : joined_receipt                             ,
         );
     } else {
-        assign vacant = 0;
-        assign atomic_r = 0;
-        assign atomic_b = 0;
-        assign joined = 0;
+        assign vacant         = 0;
+        assign atomic_r       = 0;
+        assign atomic_b       = 0;
+        assign joined         = 0;
         assign joined_receipt = '0;
     }
     // Free the read lane for the next RLAST and forward Copy data on the first
@@ -115,18 +126,18 @@ pub module DmaAxiMaster::<
     // Register the merged receipt; a newly arriving contender cannot replace a
     // receipt already offered under downstream backpressure.
     inst result: my_common_cell::ReadyValidSlice #(
-        TYPE: M::Receipt                                 ,
+        TYPE: M::Receipt                                    ,
         MODE: my_common_cell::ReadyValid::SliceMode::Forward,
     ) (
-        clk                                                      ,
-        rst_n                                                    ,
-        s_valid : |selected                                      ,
-        s_ready : ready                                          ,
+        clk                                                                                     ,
+        rst_n                                                                                   ,
+        s_valid : |selected                                                                     ,
+        s_ready : ready                                                                         ,
         s_data  : if selected[1] ? (if joined ? joined_receipt : writes.receipt) : reads.receipt,
-        m_valid : port.returned                                  ,
-        m_ready : port.accepted                                  ,
-        m_data  : port.receipt                                   ,
-        occupied: _                                              ,
+        m_valid : port.returned                                                                 ,
+        m_ready : port.accepted                                                                 ,
+        m_data  : port.receipt                                                                  ,
+        occupied: _                                                                             ,
     );
     always_ff (clk, rst_n) {
         if_reset {

@@ -82,6 +82,19 @@ class pdma_copy_read_protocol_error_test extends pdma_device_fatal_irq_test;
     endtask
 endclass
 
+// The first response can be malformed while later rows still owe receipts.
+// Reset must drain those obligations before the same channel can be reused.
+class pdma_copy_live_protocol_error_test extends pdma_device_fatal_irq_test;
+    `uvm_component_utils(pdma_copy_live_protocol_error_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual task arm(pdma_task_flow failed);
+        pdma_task job=settings(3*pdma_configuration::COPY_BURST_BYTES);
+        job.payload_alignment=pdma_configuration::AXI_BOUNDARY_BYTES;
+        failed.open(job);
+        inject(0,2'b10,failed.job.source_address);
+    endtask
+endclass
+
 class pdma_copy_write_protocol_error_test extends pdma_device_fatal_irq_test;
     `uvm_component_utils(pdma_copy_write_protocol_error_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction

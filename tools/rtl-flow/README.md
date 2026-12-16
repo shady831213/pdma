@@ -98,7 +98,7 @@ old source-bound reviews cannot silently cover new inputs.
 ## Contract layout
 
 `bash tools/rtl-flow/contract/veryl-layout.sh --write` runs the contract's `pdma-rtl-layout`
-binary and writes `rtl/src/dma/layout.veryl`. `--check` rejects absent or stale
+binary and writes `rtl/src/dma/generated/contract.veryl`. `--check` rejects absent or stale
 output without overwriting it. The generators consume registry schema 0.3.0
 without a local override. Generated packages use `#[fmt(skip)]`; handwritten RTL
 uses normal Veryl formatting.

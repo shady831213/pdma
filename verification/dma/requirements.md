@@ -1,6 +1,6 @@
 # DMA RTL verification obligations
 
-The DUT is `DmaCore`, with 1..8 channels and a default AXI4-Lite 32-bit register
+The DUT instantiates `DirectDma` or `ManagedDma`, with 1..8 channels and a default AXI4-Lite 32-bit register
 port / 64-bit ordinary memory port. The testbench obtains channel count, data
 widths and resource dimensions from the same immutable integration profile as
 the DUT; see [static configuration](../../docs/rtl/configuration.md).
@@ -21,8 +21,8 @@ software never substitutes mirrored values for a real hardware read.
 | Context Drain/Abort | `dma/tests/command_operations/maintenance.rs`, `dma/src/maintenance/tests.rs` | Capture across counter wrap, retain a passed frontier, reject bound rings and collect all failed scope bits. Exercise yielded Wait, parked SG, accepted Fill with its write response held, MMIO interlock, and reset followed by channel reuse. |
 | Drain under contention | SW-02 and HW-05–07 in the [context contract](../../model/modeling/docs/context-contract.md) | Publish unrelated work to the same ring after capture. Satisfy it only after the first Drain succeeds. With all channels waiting, release each dependency separately and check its own Fence while Drain covers the remaining owners. |
 | Back-to-back maintenance requests | [Core interface](../../docs/rtl/configuration.md) | Hold the next request valid throughout Busy. Observe the first terminal status and bitmap, then check the result of the newly accepted request. |
-| Maintenance result lifetime | [Maintenance owner](../../rtl/src/dma/execution/maintenance.veryl) | Check Success, RingBound and ChannelStopped through channel software reset. After each quiescent three-domain cold restart, check Idle, ready and an empty failed-channel bitmap, then complete a fresh Copy and Fence. Also reboot all three domains and the AXI peer with an accepted read held and a Drain busy. Check the old buffers, Idle and a fresh Copy/Fence using the same owner and IDs. |
-| Byte tails and page boundaries | `single_channel/cases/linear.rs` | Byte/full-width transfers; no access crosses 4 KiB; no over-read/write |
+| Maintenance result lifetime | [Maintenance owner](../../rtl/src/dma/datapath/execution/maintenance.veryl) | Check Success, RingBound and ChannelStopped through channel software reset. After each quiescent three-domain cold restart, check Idle, ready and an empty failed-channel bitmap, then complete a fresh Copy and Fence. Also reboot all three domains and the AXI peer with an accepted read held and a Drain busy. Check the old buffers, Idle and a fresh Copy/Fence using the same owner and IDs. |
+| Byte tails and page boundaries | `single_channel/cases/linear.rs` | Partial first beats, exact read tails, final write strobes and no access across 4 KiB. Compare useful bytes and complete task cycles at each width. |
 | 64-bit ring addresses | Command and event ring base registers in `contract::dma` | Place the rings at addresses with identical low words and different high words. Check a successful Copy and Fence followed by an error event through the same channel. The memory permission check uses the full AXI address. |
 | Command validation before a write | [Copy-engine command contract](../../model/modeling/docs/copy-engine.md) | Check the error event, task ID, zero committed bytes, unchanged destination and unwritten successor Fence on each channel. Exercise misaligned Write32, a Write64 aligned to four bytes, a wrapping Write64 or Fill range, and Timestamp with no timer. Cross the checked event code with the channel that produced it. |
 | Write32/64 | `dma/tests/command_operations/main.rs` | Write a random immediate to an aligned target in its selected context. Check the exact bytes and guards after the successor Fence. |

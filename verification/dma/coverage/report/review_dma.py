@@ -35,7 +35,19 @@ ATOMIC_DISABLED = {
 }
 # Select review rows by the exact elaboration. The two eight-channel managed
 # builds share channel logic but have different SIZE and Compare encodings.
+# Core instance rename and packed byte rows. Only exact elaborations use
+# these coordinates. A matching profile alone never excuses an unhit point.
+REALIGNED_PROFILES = {
+    '1e4b5a86342b875b82fe11f56bfac7ea2f6ec05c848989cdcc9754fe03d7589c': 'direct-basic-2',
+    'f158a6c4303b56b8c77e54122abccbb3904651fb809f2ba4bd7d2abd2a507745': 'direct-2',
+    '5fd10eb2ee2ba1045a653c4165d496af1021aabffdb67a141f3536c1eb6629e6': 'split-8',
+    '04d14c2fa9360fd48a5807880031f2189b33a6c3846fa30eae7533c4f71e62aa': 'split-2',
+    'b7db87f826dddb5d2bfdc325d5c9c5be5f1024abc517cb818f71f461ec8baf91': 'split-wide-3',
+    '316cf426907b70db4d40f0d66941a9bdc06937c5cea64f3a20e93bc3ed5e2f5a': 'direct-8',
+    '8d665996600d48a4188f4429f1115c16483a33f83f53b4b70db32902af6a1b75': 'split-8',
+}
 DIRECTIONAL_PROFILES = {
+    **REALIGNED_PROFILES,
     'a86e18021cc9a58c99e2ec7856f018aff7438afbfc8dfb923824324fd93eb63b': 'direct-basic-2',
     'da212ce8786e3191af07daf04c27dae20bfb1ede3297d2530094d8319618dc85': 'direct-2',
     'c5a91b9126a7dbc4cb5df5039c1b62cb456b1602aee61a8f1a28f664d9477c0f': 'direct-8',
@@ -159,7 +171,7 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
     # relocations. An unchanged point retains its last recorded coordinate.
     revision = 2 if beat_profile else int(native_top or register_ports is not None)
     if digest in DIRECTIONAL_PROFILES:
-        revision = 3
+        revision = 4 if digest in REALIGNED_PROFILES else 3
 
     def coordinate(value):
         locations = value.split(' => ')
@@ -172,6 +184,8 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
         selectors.add('shared-queue-wide-3')
     if beat_profile and memory_bits > 64:
         selectors.add('forward-reader')
+    if digest in REALIGNED_PROFILES and memory_bits == 64:
+        selectors.add('strobed-write-64')
     if not disabled:
         selectors.update((str(channels), reader + '-atomic'))
         selectors.add(f'memory{memory_bits}-{channels}')
@@ -187,7 +201,7 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
             if table.fieldnames != 'profiles reason metric owner site outcome detail'.split():
                 raise ValueError('Unexpected coverage review columns')
             for entry in table:
-                if profiles.isdisjoint(entry['profiles'].split(',')):
+                if profiles.isdisjoint(coordinate(entry['profiles']).split(',')):
                     continue
                 reason, metric, owner = entry['reason'], entry['metric'], entry['owner']
                 if reason not in reasons:
@@ -199,9 +213,15 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
                 else:
                     owners = [owner]
                 site = coordinate(entry['site'])
+                # A retired caller expression has no review on this revision.
+                # If a point reappears, it stays open pending a fresh review.
+                if site == 'retired':
+                    continue
                 detail = coordinate(entry['detail'])
                 directions = ('0->1', '1->0') if metric == 'port' and entry['outcome'] == 'both' else (coordinate(entry['outcome']),)
                 for owner in owners:
+                    if digest in REALIGNED_PROFILES:
+                        owner = owner.replace('integration.dma.hardware', 'integration.dma.core')
                     count = channels if '{channel}' in owner + detail else rows if '{row}' in site else 1
                     for index in range(count):
                         path = WRAPPER + '.' + owner.replace('{channel}', str(index))
@@ -239,7 +259,7 @@ def assertion_coverage(assertions, channels, register_ports=None, digest=None):
         transport = DUT + '.transport'
     else:
         ports = [(pins + '.', ingress) for ingress, pins, _ in REGISTER_PORTS[register_ports]]
-        transport = DUT + '.hardware.transport'
+        transport = DUT + ('.core.transport' if digest in REALIGNED_PROFILES else '.hardware.transport')
     witnesses = {transport + '.response_crossing.custody.unnamed$$_8': 'owned_core_receipt'}
     for pins, ingress in ports:
         custody = f'{DUT}.{ingress}.crossing.'
@@ -253,6 +273,10 @@ def assertion_coverage(assertions, channels, register_ports=None, digest=None):
     if digest in DIRECTIONAL_PROFILES:
         # A second execution lane adds a hold check and four FIFO custody checks.
         expected += 5
+    if digest in REALIGNED_PROFILES:
+        expected += 1  # Write transfer width is checked on each valid AW.
+        if WRAPPER + '.write_transfer_width' not in assertions:
+            raise ValueError('Missing write transfer width assertion')
     if len(assertions) != expected or any(attempts == 0 for attempts, _, _, _ in assertions.values()):
         raise ValueError('Missing assertion instances or clock samples')
     unhit = {path for path, (_, hits, _, _) in assertions.items() if hits == 0}

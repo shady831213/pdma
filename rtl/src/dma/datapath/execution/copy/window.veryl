@@ -5,40 +5,45 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     param CHANNEL_COUNT: u32 = 1                                                                ,
     const ROW_BITS     : u32 = if CHANNEL_COUNT * SLOTS >: 1 ? $clog2(CHANNEL_COUNT * SLOTS) : 1,
 ) (
-    clk                : input   clock                                             ,
-    rst_n              : input   reset_async_low                                   ,
-    selected           : input   DmaMemory::Channel                               ,
-    selected_valid     : input   logic                                             ,
-    start              : input   logic              <CHANNEL_COUNT>                ,
-    cancel             : input   logic              <CHANNEL_COUNT>                ,
-    clear              : input   logic              <CHANNEL_COUNT>                ,
-    resume             : input   logic              <CHANNEL_COUNT>                ,
-    fill               : input   logic = 0,
-    fill_pattern       : input   u64 = 0,
-    source             : input   logic              <64>                           ,
-    destination        : input   logic              <64>                           ,
-    length             : input   logic              <64>                           ,
-    source_context     : input   logic              <32>                           ,
-    destination_context: input   logic              <32>                           ,
-    done               : output  logic              <CHANNEL_COUNT>                ,
-    drained            : output  logic              <CHANNEL_COUNT>                ,
-    parked             : output  logic              <CHANNEL_COUNT>                ,
-    error_code         : output  logic              <32>            [CHANNEL_COUNT],
-    error_prefix       : output  logic              <64>            [CHANNEL_COUNT],
-    error_ready        : output  logic              <CHANNEL_COUNT>                ,
-    protocol_error     : output  logic              <CHANNEL_COUNT>                ,
-    memory             : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
+    clk                : input   clock                                                                                     ,
+    rst_n              : input   reset_async_low                                                                           ,
+    selected           : input   DmaMemory::Channel                                                                        ,
+    selected_valid     : input   logic                                                                                     ,
+    start              : input   logic                                                  <CHANNEL_COUNT>                    ,
+    cancel             : input   logic                                                  <CHANNEL_COUNT>                    ,
+    clear              : input   logic                                                  <CHANNEL_COUNT>                    ,
+    resume             : input   logic                                                  <CHANNEL_COUNT>                    ,
+    fill               : input   logic                                                                                  = 0,
+    fill_pattern       : input   u64                                                                                    = 0,
+    source             : input   logic                                                  <64>                               ,
+    destination        : input   logic                                                  <64>                               ,
+    length             : input   logic                                                  <64>                               ,
+    source_context     : input   logic                                                  <32>                               ,
+    destination_context: input   logic                                                  <32>                               ,
+    done               : output  logic                                                  <CHANNEL_COUNT>                    ,
+    drained            : output  logic                                                  <CHANNEL_COUNT>                    ,
+    parked             : output  logic                                                  <CHANNEL_COUNT>                    ,
+    error_code         : output  logic                                                  <32>            [CHANNEL_COUNT]    ,
+    error_prefix       : output  logic                                                  <64>            [CHANNEL_COUNT]    ,
+    error_ready        : output  logic                                                  <CHANNEL_COUNT>                    ,
+    protocol_error     : output  logic                                                  <CHANNEL_COUNT>                    ,
+    memory             : modport DmaMemoryPort::<
+        DATA_BYTES ,
+        BURST_BEATS,
+        SLOTS      ,
+    >::master                                   ,
 ) {
     alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
+    alias package Seg = my_common_cell::ByteSpan::<DATA_BYTES, BURST_BEATS, 4096>;
     // The burst planner ends a row at or before either 4 KiB boundary.
     // Only the offset sum depends on the late byte count; both candidate
     // page numbers are available from the current address.
     function advance_address (
-        address: input u64,
+        address: input u64                  ,
         bytes  : input logic<M::AMOUNT_BITS>,
     ) -> u64 {
         let offset: logic<13> = (address[11:0] as 13) + (bytes as 13);
-        let page: logic<52> = address[63:12];
+        let page  : logic<52> = address[63:12];
         return {(if offset[12] ? page + 52'd1 : page), offset[11:0]};
     }
     enum State: logic<3> {
@@ -50,77 +55,95 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
         Done,
     }
     struct Chunk {
-        source_or_pattern: logic<64>      ,
-        destination: logic<64>            ,
-        length     : logic<M::AMOUNT_BITS>,
+        read_size        : logic<3>             ,
+        source_or_pattern: logic<64>            ,
+        destination      : logic<64>            ,
+        length           : logic<M::AMOUNT_BITS>,
     }
-    var states            : State                      [CHANNEL_COUNT * SLOTS];
-    var chunks            : Chunk                      [CHANNEL_COUNT * SLOTS];
-    var active            : logic     <CHANNEL_COUNT>                         ;
-    var frozen            : logic     <CHANNEL_COUNT>                         ;
-    var recovering        : logic     <CHANNEL_COUNT>                         ;
-    var debt              : logic     <M::SLOT_BITS>   [CHANNEL_COUNT]        ;
-    var head              : logic     <M::INDEX_BITS>  [CHANNEL_COUNT]        ;
-    var tail              : logic     <M::INDEX_BITS>  [CHANNEL_COUNT]        ;
-    var next_source       : logic     <64>             [CHANNEL_COUNT]        ;
-    var next_destination  : logic     <64>             [CHANNEL_COUNT]        ;
-    var remaining         : logic     <64>             [CHANNEL_COUNT]        ;
-    var committed         : logic     <64>             [CHANNEL_COUNT]        ;
-    var failure_successes : logic     <SLOTS>          [CHANNEL_COUNT]        ;
-    var failure_head      : logic     <M::INDEX_BITS>  [CHANNEL_COUNT]        ;
-    var all_free          : logic     <CHANNEL_COUNT>                         ;
-    var readable          : logic     <SLOTS>                                 ;
-    var writable          : logic     <SLOTS>                                 ;
-    var returned_completed: logic     <SLOTS>                                 ;
-    var read_choice       : logic     <SLOTS>                                 ;
-    var write_choice      : logic     <SLOTS>                                 ;
-    var read_slot         : logic     <M::INDEX_BITS>                         ;
-    var write_slot        : logic     <M::INDEX_BITS>                         ;
-    var prepared          : logic                                             ;
-    var loading           : logic                                             ;
-    var prepared_data     : logic     <M::BURST_BITS>                         ;
-    var prepared_slot     : logic     <M::INDEX_BITS>                         ;
-    var cache_owner       : M::Channel                                        ;
-    var portion           : logic     <M::AMOUNT_BITS>                        ;
-    var amount            : logic     <M::AMOUNT_BITS>                        ;
-    var selected_slot     : logic     <M::INDEX_BITS>                         ;
-    let base              : logic     <ROW_BITS>                               = (selected as ROW_BITS) * SLOTS;
-    let return_owner_valid: logic                                              = (memory.receipt.tag.channel as u32)
+    var states            : State                         [CHANNEL_COUNT * SLOTS];
+    var chunks            : Chunk                         [CHANNEL_COUNT * SLOTS];
+    var active            : logic     <CHANNEL_COUNT>                            ;
+    var frozen            : logic     <CHANNEL_COUNT>                            ;
+    var recovering        : logic     <CHANNEL_COUNT>                            ;
+    var debt              : logic     <$clog2(SLOTS + 1)> [CHANNEL_COUNT]        ;
+    var head              : logic     <M::INDEX_BITS>     [CHANNEL_COUNT]        ;
+    var tail              : logic     <M::INDEX_BITS>     [CHANNEL_COUNT]        ;
+    var next_source       : logic     <64>                [CHANNEL_COUNT]        ;
+    var next_destination  : logic     <64>                [CHANNEL_COUNT]        ;
+    var remaining         : logic     <64>                [CHANNEL_COUNT]        ;
+    var committed         : logic     <64>                [CHANNEL_COUNT]        ;
+    var failure_successes : logic     <SLOTS>             [CHANNEL_COUNT]        ;
+    var failure_head      : logic     <M::INDEX_BITS>     [CHANNEL_COUNT]        ;
+    var all_free          : logic     <CHANNEL_COUNT>                            ;
+    var readable          : logic     <SLOTS>                                    ;
+    var writable          : logic     <SLOTS>                                    ;
+    var returned_completed: logic     <SLOTS>                                    ;
+    var read_choice       : logic     <SLOTS>                                    ;
+    var write_choice      : logic     <SLOTS>                                    ;
+    var read_slot         : logic     <M::INDEX_BITS>                            ;
+    var write_slot        : logic     <M::INDEX_BITS>                            ;
+    var prepared          : logic                                                ;
+    var loading           : logic                                                ;
+    var prepared_data     : logic     <M::BURST_BITS>                            ;
+    var prepared_slot     : logic     <M::INDEX_BITS>                            ;
+    var cache_owner       : M::Channel                                           ;
+    var selected_slot     : logic     <M::INDEX_BITS>                            ;
+    let base              : logic     <ROW_BITS>                                  = (selected as ROW_BITS) * SLOTS;
+    let return_owner_valid: logic                                                 = (memory.receipt.tag.channel as u32)
         <: CHANNEL_COUNT;
-    let return_channel    : M::Channel                                         = if return_owner_valid ?
+    let return_channel    : M::Channel                                            = if return_owner_valid ?
         memory.receipt.tag.channel
     :
         0
     ;
-    let returned_slot     : logic     <M::INDEX_BITS>                          = (memory.receipt.tag.slot
+    let returned_slot     : logic     <M::INDEX_BITS>                             = (memory.receipt.tag.slot
         - 1) as M::INDEX_BITS;
-    let return_row        : logic     <ROW_BITS>                               = (return_channel as ROW_BITS) * SLOTS
+    let return_row        : logic     <ROW_BITS>                                  = (return_channel as ROW_BITS) * SLOTS
         + (returned_slot as ROW_BITS);
-    let receiving         : logic                                              = memory.returned && memory.accepted;
-    let selected_failure  : logic                                              = receiving && return_channel == selected
-        && (memory.receipt.failed || memory.receipt.protocol_error);
-    let stop_issue        : logic                                              = !selected_valid || cancel[selected]
+    let receiving         : logic                                                 = memory.returned && memory.accepted;
+    let selected_failure  : logic                                                 = receiving && return_channel
+        == selected && (memory.receipt.failed || memory.receipt.protocol_error);
+    let stop_issue        : logic                                                 = !selected_valid || cancel[selected]
         || frozen[selected] || error_code[selected] != 0 || protocol_error[selected] || selected_failure;
-    let cache_current     : logic                                              = cache_owner == selected;
-    let usable_prepared   : logic                                              = prepared && cache_current;
-    let stale_cache       : logic                                              = (prepared || loading)
+    let cache_current     : logic                                                 = cache_owner == selected;
+    let usable_prepared   : logic                                                 = prepared && cache_current;
+    let stale_cache       : logic                                                 = (prepared || loading)
         && !cache_current;
-    let returned_usable   : logic                                              = return_owner_valid
+    let returned_usable   : logic                                                 = return_owner_valid
         && memory.receipt.tag.slot != 0 && memory.receipt.tag.slot <= SLOTS;
     // Select the forwarding candidate from custody and row state. stop_issue
     // gates valid, so a cancelled or failed receipt cannot launch a write.
-    let forward_read         : logic           = receiving && returned_usable && return_channel == selected && !prepared
+    let forward_read: logic           = receiving && returned_usable && return_channel == selected && !prepared
         && !loading && writable == 0 && states[return_row] == State::Reading;
-    let head_row             : logic<ROW_BITS> = base + (head[selected] as ROW_BITS);
-    let tail_row             : logic<ROW_BITS> = base + (tail[selected] as ROW_BITS);
-    let retire               : logic           = active[selected] && !stop_issue
+    let head_row    : logic<ROW_BITS> = base + (head[selected] as ROW_BITS);
+    let tail_row    : logic<ROW_BITS> = base + (tail[selected] as ROW_BITS);
+    let retire      : logic           = active[selected] && !stop_issue
         && (states[head_row] == State::Done
             || (receiving && return_channel == selected && states[head_row] == State::Writing && memory.receipt.tag.slot
                 == (head[selected] as M::SLOT_BITS) + 1));
-    let allocate             : logic           = active[selected] && !stop_issue && !recovering[selected]
-        && remaining[selected] != 0
-        && (states[tail_row] == State::Free || (retire && tail[selected] == head[selected]));
-    let sending              : logic           = memory.valid && memory.ready;
+    let allocate    : logic           = active[selected] && !stop_issue && !recovering[selected] && remaining[selected]
+        != 0 && (states[tail_row] == State::Free || (retire && tail[selected] == head[selected]));
+    let sending     : logic           = memory.valid && memory.ready;
+    // A retained row owns one exact read and one independently strobed write.
+    // Neither side crosses a page or consumes more beats than its FIFO can hold.
+    let source_room: Seg::Count = Seg::capacity(next_source[selected] as u32);
+    let dest_room  : Seg::Count = Seg::capacity(next_destination[selected] as u32);
+    let room       : Seg::Count = if fill || dest_room <: source_room ? dest_room : source_room;
+    let limit      : Seg::Count = if remaining[selected] <: room ? remaining[selected] as M::AMOUNT_BITS : room;
+    let span       : Seg::Span  = Seg::prefix(next_source[selected] as M::DATA_SIZE, limit);
+    let amount     : Seg::Count = if fill ? limit : span.bytes;
+    for c in 0..CHANNEL_COUNT :pending {
+        inst transfers: my_common_cell::Occupancy #(
+            CAPACITY: SLOTS,
+        ) (
+            clk                                        ,
+            rst_n                                      ,
+            clear: clear[c] || (start[c] && !cancel[c]),
+            push : sending && selected == c,
+            pop  : receiving && return_channel == c,
+            level: debt[c]                             ,
+        );
+    }
     let allocated_source     : logic<64>       = advance_address(next_source[selected], amount);
     let allocated_destination: logic<64>       = advance_address(next_destination[selected], amount);
     let allocated_remaining  : logic<64>       = remaining[selected] - amount;
@@ -147,27 +170,10 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                 returned_completed[slot] = states[(return_channel as u32) * SLOTS + slot] == State::Done;
             }
         }
-        read_choice  = my_common_cell::RoundRobin::<SLOTS>::select(readable, head[selected]);
-        write_choice = my_common_cell::RoundRobin::<SLOTS>::select(writable, head[selected]);
-        read_slot    = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(read_choice);
-        write_slot   = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(write_choice);
-        portion      = if remaining[selected] >= M::BURST_BYTES ?
-            M::BURST_BYTES
-        :
-            remaining[selected] as M::AMOUNT_BITS
-        ;
-        if portion >: 4096 - (next_source[selected][11:0] as u32) {
-            portion = (4096 - (next_source[selected][11:0] as u32)) as M::AMOUNT_BITS;
-        }
-        if portion >: 4096 - (next_destination[selected][11:0] as u32) {
-            portion = (4096 - (next_destination[selected][11:0] as u32)) as M::AMOUNT_BITS;
-        }
-        amount          = if next_source[selected][M::DATA_SIZE - 1:0] == 0
-            && next_destination[selected][M::DATA_SIZE - 1:0] == 0 && portion >= DATA_BYTES ?
-            (portion >> M::DATA_SIZE) << M::DATA_SIZE
-        :
-            1
-        ;
+        read_choice     = my_common_cell::RoundRobin::<SLOTS>::select(readable, head[selected]);
+        write_choice    = my_common_cell::RoundRobin::<SLOTS>::select(writable, head[selected]);
+        read_slot       = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(read_choice);
+        write_slot      = my_common_cell::BoundedIndex::<SLOTS>::encode_onehot(write_choice);
         memory.accepted = 0;
         if memory.returned && return_owner_valid {
             memory.accepted = active[return_channel] && debt[return_channel] != 0;
@@ -193,23 +199,40 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     assign buffer_write.mask    = '1;
     // The pattern starts at the command's first byte, independently of bus
     // lane, page and resume boundaries. Requests carry right-justified data.
-    let fill_phase: logic<3> = next_destination[selected][2:0] - destination[2:0];
-    let fill_word: u64 = ({fill_pattern, fill_pattern} >> {fill_phase, 3'b0}) as 64;
-    let issue_chunk: Chunk = chunks[base + (selected_slot as ROW_BITS)];
+    let fill_phase : logic<3>              = next_destination[selected][2:0] - destination[2:0];
+    let fill_word  : u64                   = ({fill_pattern, fill_pattern} >> {fill_phase, 3'b0}) as 64;
+    let issue_chunk: Chunk                 = chunks[base + (selected_slot as ROW_BITS)];
+    let write_end  : logic<M::AMOUNT_BITS> = (issue_chunk.destination[M::DATA_SIZE - 1:0] as M::AMOUNT_BITS)
+        + issue_chunk.length;
+    let read_end   : logic<M::AMOUNT_BITS> = (issue_chunk.source_or_pattern[M::DATA_SIZE - 1:0] as M::AMOUNT_BITS)
+        + issue_chunk.length;
     always_comb {
-        selected_slot           = if fill ? write_slot : if usable_prepared ? prepared_slot : if forward_read ? returned_slot : read_slot;
+        selected_slot           = if fill ?
+            write_slot
+        : if usable_prepared ?
+            prepared_slot
+        : if forward_read ?
+            returned_slot
+        :
+            read_slot
+        ;
         memory.request          = '0;
         memory.request.tag      = M::Tag'{channel: selected, slot: (selected_slot as M::SLOT_BITS) + 1};
         memory.request.write    = fill || usable_prepared || forward_read;
         memory.request.address  = if memory.request.write ? issue_chunk.destination : issue_chunk.source_or_pattern;
         memory.request.selector = if memory.request.write ? destination_context : source_context;
-        memory.request.data     = if fill ? {issue_chunk.source_or_pattern repeat ((M::BURST_BITS + 63) / 64)} as M::BURST_BITS : if forward_read ? memory.receipt.data : prepared_data;
-        memory.request.size     = if issue_chunk.length == 1 ? 0 : M::DATA_SIZE;
-        memory.request.length   = if memory.request.size == 0 ?
-            0
+        memory.request.data     = if fill ?
+            {issue_chunk.source_or_pattern repeat ((M::BURST_BITS + 63) / 64)} as M::BURST_BITS
+        : if forward_read ?
+            memory.receipt.data
         :
-            ((issue_chunk.length >> M::DATA_SIZE) - 1) as M::LENGTH_BITS
+            prepared_data
         ;
+        memory.request.size     = if memory.request.write ? M::DATA_SIZE as 3 : issue_chunk.read_size;
+        // A narrow read occurs only for a tail contained in one word.
+        memory.request.length   = (((if memory.request.write ? write_end : read_end) - 1)
+            >> M::DATA_SIZE) as M::LENGTH_BITS;
+        memory.request.end_lane = write_end as M::DATA_SIZE;
         memory.valid            = active[selected] && !stop_issue && !stale_cache
             && (if fill ? (|write_choice) : usable_prepared || forward_read || (|read_choice));
     }
@@ -220,10 +243,11 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
             prepared_data = buffer_read.data;
         }
         if allocate {
-            chunks[tail_row] = Chunk'{
+            chunks[tail_row]  = Chunk'{
+                read_size        : span.size                                  ,
                 source_or_pattern: if fill ? fill_word : next_source[selected],
-                destination     : next_destination[selected],
-                length          : amount
+                destination      : next_destination[selected]                 ,
+                length           : amount
             };
         }
     }
@@ -259,7 +283,6 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
             recovering        = 0;
             error_ready       = 0;
             protocol_error    = 0;
-            debt              = '{default: 0};
             head              = '{default: 0};
             tail              = '{default: 0};
             next_source       = '{default: 0};
@@ -277,7 +300,6 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                     active[channel]            = start[channel] && !clear[channel];
                     frozen[channel]            = 0;
                     recovering[channel]        = 0;
-                    debt[channel]              = 0;
                     head[channel]              = 0;
                     tail[channel]              = 0;
                     next_source[channel]       = source;
@@ -304,11 +326,6 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                     if recovering[channel] && all_free[channel] {
                         recovering[channel] = 0;
                     }
-                    case {sending && selected == channel, receiving && return_channel == channel} {
-                        2'b10  : debt[channel] += 1;
-                        2'b01  : debt[channel] -= 1;
-                        default: {}
-                    }
                     if selected_valid && selected == channel {
                         if sending {
                             if fill || usable_prepared {
@@ -320,11 +337,17 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                         if retire {
                             committed[channel] = retired_prefix;
                             states[head_row]   = State::Free;
-                            head[channel]      = my_common_cell::IndexMath::next(head[channel] as u32, SLOTS) as M::INDEX_BITS;
+                            head[channel]      = my_common_cell::IndexMath::next(
+                                head[channel] as u32,
+                                SLOTS,
+                            ) as M::INDEX_BITS;
                         }
                         if allocate {
                             states[tail_row]          = if fill ? State::Write : State::Read;
-                            tail[channel]             = my_common_cell::IndexMath::next(tail[channel] as u32, SLOTS) as M::INDEX_BITS;
+                            tail[channel]             = my_common_cell::IndexMath::next(
+                                tail[channel] as u32,
+                                SLOTS,
+                            ) as M::INDEX_BITS;
                             next_source[channel]      = allocated_source;
                             next_destination[channel] = allocated_destination;
                             remaining[channel]        = allocated_remaining;
@@ -333,7 +356,10 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                             if failure_successes[channel][failure_head[channel]] {
                                 error_prefix[channel]                             = extended_error_prefix;
                                 failure_successes[channel][failure_head[channel]] = 0;
-                                failure_head[channel]                             = my_common_cell::IndexMath::next(failure_head[channel] as u32, SLOTS) as M::INDEX_BITS;
+                                failure_head[channel]                             = my_common_cell::IndexMath::next(
+                                    failure_head[channel] as u32,
+                                    SLOTS,
+                                ) as M::INDEX_BITS;
                             } else {
                                 error_ready[channel] = 1;
                             }

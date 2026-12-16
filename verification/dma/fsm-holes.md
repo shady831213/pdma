@@ -63,8 +63,8 @@ Its database is kept separate. Some other line holes are elaboration
 failures, unused clear branches in instantiated cells, or defensive checks
 behind an earlier admission check. For example, ring enable validates the
 entire command-ring extent before Fetch checks the selected entry.
-[Ring geometry](../../rtl/src/dma/control/registers/bank/channel/ring.veryl)
-and [descriptor Fetch](../../rtl/src/dma/channel/fetch.veryl).
+[Ring geometry](../../rtl/src/dma/control/registers/channel/ring.veryl)
+and [descriptor Fetch](../../rtl/src/dma/datapath/fetch.veryl).
 
 The integration also fixes several external fields. AXI4-Lite has no
 transaction ID, the memory endpoint drives fixed protection/QoS/lock
@@ -89,7 +89,7 @@ The [regression results](results.md) identify the immutable designs and seeds.
 The table accounts for all 14 missing transitions of one row. Each transition
 names the state **before and after a clock edge**. The issue selector reads the
 pre-edge state; several assignments can target a row, and head retirement and
-tail allocation have final priority. See [CopyWindow](../../rtl/src/dma/execution/copy/window.veryl).
+tail allocation have final priority. See [CopyWindow](../../rtl/src/dma/datapath/execution/copy/window.veryl).
 
 | From → to | Count per row | Condition to check |
 | --- | ---: | --- |
@@ -127,8 +127,8 @@ places further constraints on the two reallocation arcs:
 These ordering and recovery rules explain why the component trace does not
 carry over to the current integration. This is a source-level reachability
 argument. The raw integrated denominator retains both arcs for every row.
-See the [window and row arbitration](../../rtl/src/dma/execution/copy/window.veryl),
-[execution grant](../../rtl/src/dma/execution/engine.veryl) and
+See the [window and row arbitration](../../rtl/src/dma/datapath/execution/copy/window.veryl),
+[execution grant](../../rtl/src/dma/datapath/execution/engine.veryl) and
 [`KeyedSlotPool` instance in the write lane](../../rtl/src/dma/memory/axi/write.veryl).
 
 ## Context maintenance
@@ -137,7 +137,7 @@ Busy → RingBound is excluded by admission. Only a new request accepted while
 idle or holding a terminal result checks a ring binding. While Busy, the owner
 can report Success or ChannelStopped. Busy, Success, RingBound and
 ChannelStopped → Idle are cold-reset assignments. A software channel reset
-preserves the retained result. [Maintenance owner](../../rtl/src/dma/execution/maintenance.veryl)
+preserves the retained result. [Maintenance owner](../../rtl/src/dma/datapath/execution/maintenance.veryl)
 
 The [power-cycle scenario](tests/dut/context/maintenance_power_cycle.svh) reaches each
 of the three terminal results on the platform port. It checks the result and

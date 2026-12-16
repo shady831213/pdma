@@ -27,6 +27,23 @@ def inputs(snapshot, program):
             'program': {p.name: sha256(p.read_bytes()).hexdigest() for p in sources}}
 
 
+def core_path(snapshot, configuration):
+    """Select the physical core instance in this immutable snapshot."""
+    if 'register_ports' not in configuration:
+        return 'dma'
+    manifest = (snapshot / 'design.sha256').read_text().splitlines()
+    if any(row.endswith('/dma/hardware.veryl') for row in manifest):
+        return 'dma.hardware'
+    return 'dma.core'
+
+
+def transfer_counters(core, window, channels):
+    """Keep each counter's actual flip-flops, including the old packed implementation."""
+    if core == 'dma.core':
+        return [window + f'pending[{c}].transfers.level' for c in range(channels)]
+    return [window + 'debt']
+
+
 def register_ports(configuration):
     """Pair each configured register clock with its frontend and response mailbox."""
     if 'register_ports' not in configuration:

@@ -160,7 +160,15 @@ def run(report, snapshot, temporary, proofs):
     plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs[1:]))
     must_reject('missing planned run', 'test/seed pairs differ', review.campaign, plan, temporary, build, runs)
     plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs))
-    (temporary / 'results.txt').write_text(results)
+    # A complete run includes rejection rows alongside the positive cases.
+    # Remove one before testing the ledger, independently of receipt files.
+    ledger = temporary / 'results.txt'
+    rejection = re.search(r'^REJECTED [^\n]+$', results, re.M)
+    if rejection:
+        ledger.write_text(results.rstrip() + '\n' + rejection[0] + '\n')
+        must_reject('duplicate checker rejection', 'negative-control results',
+                    review.campaign, plan, temporary, build, runs)
+    ledger.write_text(re.sub(r'^REJECTED [^\n]+\n?', '', results, count=1, flags=re.M))
     must_reject('missing checker rejections', 'negative-control results', review.campaign, plan, temporary, build, runs)
 
     text = (report / 'dma/functional.txt').read_text()
@@ -194,11 +202,15 @@ def run(report, snapshot, temporary, proofs):
         must_reject('stale waiver', 'no longer reported unhit', review.review, report, snapshot)
 
     assertions = review.assertion_results(report / 'dma')
-    witness = review.WRAPPER + '.owned_core_receipt'
-    attempts, _, failures, incomplete = assertions[witness]
-    assertions[witness] = (attempts, 0, failures, incomplete)
-    must_reject('missing assertion witness', 'Assertion stall review changed',
-                review.assertion_coverage, assertions, channels, config.get('register_ports'), baseline['snapshot'])
+    witnesses = ['owned_core_receipt']
+    if baseline['snapshot'] in review.REALIGNED_PROFILES:
+        witnesses.append('write_transfer_width')
+    for name in witnesses:
+        witness = review.WRAPPER + '.' + name
+        attempts, _, failures, incomplete = assertions[witness]
+        vacuous = {**assertions, witness: (attempts, 0, failures, incomplete)}
+        must_reject('missing assertion witness ' + name, 'Assertion stall review changed',
+                    review.assertion_coverage, vacuous, channels, config.get('register_ports'), baseline['snapshot'])
 
 
 if __name__ == '__main__':

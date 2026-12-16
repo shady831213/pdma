@@ -8,4 +8,4 @@ fi
 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" cargo run --locked --quiet \
     --manifest-path "$root/model/modeling/Cargo.toml" \
     -p pdma-model-contract --features export-rtl-layout --bin pdma-rtl-layout -- \
-    "$1" "$root/rtl/src/dma/layout.veryl"
+    "$1" "$root/rtl/src/dma/generated/contract.veryl"

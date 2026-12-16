@@ -26,7 +26,7 @@ pub module DmaConfigured (
             $fatal(1, "Native atomics require the AXI5 top");
         }
     }
-    inst dma: DmaCore::<DmaRegBus, DmaMemBus, DmaConfig::BURST_BEATS, DmaConfig::SLOTS> #(
+    inst dma: DirectDma::<DmaRegBus, DmaMemBus, DmaConfig::BURST_BEATS, DmaConfig::SLOTS> #(
         CHANNEL_COUNT    : DmaConfig::CHANNELS            ,
         PREFETCH_DEPTH   : $prop::prefetch_depth as u32   ,
         READ_OUTSTANDING : $prop::read_outstanding as u32 ,

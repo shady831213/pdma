@@ -33,7 +33,7 @@ pub module DmaControl #(
             global_pending &= ~channels.clear;
         }
     }
-    inst registers: DmaRegisterOwners #(
+    inst registers: DmaRegisterBank #(
         DUAL_PORT, CHANNEL_COUNT,
     ) (
         clk: core_clk, rst_n: core_rst_n, admin_work_write_enable, work, administration: admin,

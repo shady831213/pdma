@@ -90,8 +90,11 @@ module FillExecutionTest {
                 }
                 mem.ready = 1;
                 if mem.valid {
-                    let addr : u64 = mem.request.address;
-                    let bytes: u32 = (1 << mem.request.size) * (1 + (mem.request.length as u32));
+                    let addr: u64 = mem.request.address;
+                    // Count only the strobed bytes in the first and last words.
+                    let rounded: u32 = (1 << mem.request.size) * (1 + (mem.request.length as u32));
+                    let trim   : u32 = if mem.request.end_lane == 0 ? 0 : 8 - (mem.request.end_lane as u32);
+                    let bytes  : u32 = rounded - trim - (addr[2:0] as u32);
                     $assert(mem.request.write && !empty && !malformed, "FILL_WRITE_ONLY");
                     if overflow {
                         $assert(

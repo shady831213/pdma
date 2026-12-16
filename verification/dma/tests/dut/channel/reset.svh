@@ -189,3 +189,36 @@ class pdma_reset_fault_edge_test extends pdma_base_test;
         end
     endtask
 endclass
+
+// Hold B so global reset has live debt. Move reset through the rest of the
+// burst train while reads can still be converted to write requests.
+class pdma_global_reset_stream_test extends pdma_base_test;
+    `uvm_component_utils(pdma_global_reset_stream_test)
+    function new(string name,uvm_component parent); super.new(name,parent); endfunction
+    virtual function void build_phase(uvm_phase phase);
+        super.build_phase(phase);
+        platform.delay_max=0; platform.memory_default_ready=1;
+    endfunction
+    virtual task run_scenario();
+        pdma_task_flow flow_=env.device.task_flow();
+        expected_cases=2*pdma_configuration::COPY_BURST_BEATS;
+        for(int skew=0;skew<expected_cases;skew++) begin
+            pdma_task job=settings((`PDMA_COPY_SLOTS+1)*pdma_configuration::COPY_BURST_BYTES);
+            uvm_reg_data_t busy;
+            job.payload_alignment=pdma_configuration::AXI_BOUNDARY_BYTES;
+            flow_.open(job); platform.hold_write=1; flow_.submit();
+            wait(platform.held.size()!=0);
+            repeat(skew) @(posedge env.control.core_clk);
+            env.device.driver.request_reset();
+            env.device.driver.read_reg(env.device.driver.registers.reset_reg,busy);
+            if(busy!==1 || job.read_fence(env.memory)!==0)
+                `uvm_fatal("LIVE_RESET","Global reset or Fence finished before the held write response")
+            platform.hold_write=0;
+            foreach(platform.held[i]) platform.held[i].suspend_response=0;
+            platform.held.delete();
+            flow_.cancel(1);
+            flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close();
+            cases++;
+        end
+    endtask
+endclass

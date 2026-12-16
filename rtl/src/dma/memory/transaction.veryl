@@ -1,0 +1,93 @@
+// Ordinary memory transactions with configured bus and retained-burst geometry.
+// Compare carries two adjacent operands of the selected width, compare first and replacement second.
+// Address USER is {channel, ContextId}; neither field is a platform identity.
+pub package MemoryOperation {
+    enum Rmw: logic<3> {
+        Ordinary,
+        Add,
+        Clear,
+        Xor,
+        Set,
+        Exchange,
+        Compare,
+    }
+}
+pub package DmaMemory::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> {
+    const MAX_CHANNELS: u32                 = 8;
+    const CHANNEL_BITS: u32                 = $clog2(MAX_CHANNELS);
+    const CONTEXT_BITS: u32                 = 32;
+    const USER_BITS   : u32                 = CONTEXT_BITS + CHANNEL_BITS;
+    type Channel      = logic<CHANNEL_BITS>;
+    const DATA_BITS   : u32                 = DATA_BYTES * 8;
+    const DATA_SIZE   : u32                 = $clog2(DATA_BYTES);
+    // Descriptor, SG and event records use naturally aligned 64-bit words.
+    const CONTROL_SIZE : u32 = if DATA_SIZE <: 3 ? DATA_SIZE : 3;
+    const CONTROL_BYTES: u32 = 1 << CONTROL_SIZE;
+    const BURST_BYTES  : u32 = DATA_BYTES * BURST_BEATS;
+    const BURST_BITS   : u32 = BURST_BYTES * 8;
+    const LENGTH_BITS  : u32 = if BURST_BEATS >: 1 ? $clog2(BURST_BEATS) : 1;
+    const SLOT_BITS    : u32 = $clog2(SLOTS + 2);
+    const CONTROL_SLOT : u32 = SLOTS + 1;
+    const INDEX_BITS   : u32 = if SLOTS >: 1 ? $clog2(SLOTS) : 1;
+    const AMOUNT_BITS  : u32 = $clog2(BURST_BYTES + 1);
+    // This fixed transport encoding covers the supported maximum. Eligibility
+    // and wrap use the instantiated channel count, not the tag's binary modulus.
+    struct Tag {
+        channel: Channel           ,
+        slot   : logic  <SLOT_BITS>,
+    }
+    struct Request {
+        tag     : Tag                              ,
+        write   : logic                            ,
+        rmw     : MemoryOperation::Rmw             ,
+        address : logic               <64>         ,
+        selector: logic               <32>         ,
+        size    : logic               <3>          ,
+        length  : logic               <LENGTH_BITS>,
+        // Exclusive final W lane, zero for the whole transfer. Ignored on reads.
+        end_lane: logic<DATA_SIZE> ,
+        data    : logic<BURST_BITS>,
+    }
+    // The engine emits the largest beat that fits the operand (pair for
+    // Compare). Decode that same shape on the far side of the crossing.
+    function atomic_word64 (
+        req: input Request,
+    ) -> logic {
+        let pair : logic    = req.rmw == MemoryOperation::Rmw::Compare;
+        let bytes: u32      = if pair ? 16 : 8;
+        let size : logic<3> = if pair ? 4 : 3;
+        return if DATA_BYTES <: bytes ? req.length == (bytes - 1) / DATA_BYTES : req.size == size;
+    }
+    struct ReadAddress {
+        tag     : Tag               ,
+        address : logic<64>         ,
+        selector: logic<32>         ,
+        size    : logic<3>          ,
+        length  : logic<LENGTH_BITS>,
+    }
+    function read_address (
+        req: input Request,
+    ) -> ReadAddress {
+        return ReadAddress'{
+            tag     : req.tag     ,
+            address : req.address ,
+            selector: req.selector,
+            size    : req.size    ,
+            length  : req.length  ,
+        };
+    }
+    struct FetchAddress {
+        channel : Channel             ,
+        address : logic  <64>         ,
+        selector: logic  <32>         ,
+        length  : logic  <LENGTH_BITS>,
+    }
+    struct Receipt {
+        tag           : Tag              ,
+        data          : logic<BURST_BITS>,
+        failed        : logic            ,
+        page_fault    : logic            ,
+        orphan        : logic            ,
+        protocol_error: logic            ,
+    }
+}

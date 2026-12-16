@@ -61,6 +61,19 @@ class RegressionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Ambiguous'):
             bandwidth.records(log, 'COPY_THROUGHPUT', 1)
 
+    def test_offset_copy_charges_both_partial_ends(self):
+        # A 16 KiB copy starting inside the first word needs more than
+        # 256 full words on each side of a 512-bit bus.
+        line = ('UVM_INFO task [DRE_THROUGHPUT] bytes=16384 width=512 R=261 W=297 '
+                'descriptor_to_fence_cycles=365 bytes_per_cycle=44.8877')
+        self.assertEqual(bandwidth.unaligned_cycles(line, 512), 365)
+        for bad in ('R=256', 'W=256', 'width=64', 'bytes=1024',
+                    'descriptor_to_fence_cycles=296', 'bytes_per_cycle=64.0'):
+            field = bad.split('=')[0] + '='
+            changed = ' '.join(bad if t.startswith(field) else t for t in line.split())
+            with self.subTest(bad), self.assertRaises(ValueError):
+                bandwidth.unaligned_cycles(changed, 512)
+
     def test_simulator_arguments(self):
         args = ['build/simv', '+ntb_random_seed=7', '+UVM_TESTNAME=example', '-cm_dir', 'db']
         target = (Path('build'), Path('db'), 'example', 7)

@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from proof import inputs
+from proof import core_path, inputs, transfer_counters
 from induction import TOP, check_queries, open_snapshot, transition
 
 
@@ -36,7 +36,7 @@ def main():
     snapshot, output, config = open_snapshot(args)
     binding = inputs(snapshot, Path(__file__).stem)
     channels, slots = config['channels'], config['slots']
-    core = 'dma.hardware' if 'register_ports' in config else 'dma'
+    core = core_path(snapshot, config)
     engine = core + '.datapath.execution.'
     window = engine + 'copy.'
 
@@ -46,7 +46,8 @@ def main():
     def bit(state, key, index):
         return f'(= ((_ extract {index} {index}) {net(state, key)}) #b1)'
 
-    state = [window + key for key in ('active', 'debt', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
+    state = [window + key for key in ('active', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
+    state.extend(transfer_counters(core, window, channels))
     state.extend(engine + key for key in ('owner', 'descriptor'))
     observed = [window + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done', 'writable')]
     widths = transition(snapshot, output, 'core_clk', state, observed)

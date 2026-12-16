@@ -4,6 +4,14 @@ For code-corresponding block diagrams, state machines and timing, see the
 [implemented microarchitecture](../docs/rtl/microarchitecture.md) and
 [performance report](../docs/rtl/performance.md).
 
+The byte realignment candidate requires
+[my-veryl-cells at a340e1f7](https://github.com/shady831213/my-veryl-cells/tree/a340e1f7ad656c45232946d350ce074580e717ff/my_common_cell).
+The published `my_common_cell` 0.4.0 pin alone cannot build this checkpoint.
+For review, generate a temporary project with [configuration.py](flow/configuration.py)
+and add a native `path` override on its `my_common_cell` dependency pointing to
+that checkout's `my_common_cell` directory. Leave the RAM provider unchanged.
+Update the tracked manifest and lock file together after the shared release.
+
 This directory contains the in-progress core RTL for PDMA, a programmable copy
 engine for virtualized systems. The managed resource-control and platform-integration layers remain
 outside the first RTL phase; see the [project overview](../README.md).
@@ -15,8 +23,9 @@ this path to one shared execution engine. All nine command families in the
 [command contract](../model/modeling/docs/copy-engine.md) have RTL implementations.
 The AXI5 profile can enable 32- and 64-bit Atomic and Semaphore independently.
 Fence32/64 writes a software-observable marker after prior channel work.
-Unaligned throughput, the wider configuration matrix and physical closure
-remain qualification work. Configuration-specific
+The [bandwidth matrix](../docs/rtl/performance.md) measures aligned and
+misaligned copies across 32–512-bit ports. The misaligned sweep covers one
+pair of lane offsets per width. Physical closure remains open. Configuration-specific
 functional and implementation results are recorded in the
 [verification checkpoints](../verification/dma/results.md). The retained burst window and asynchronous
 queues are described in the slice document; measured results are in the
@@ -57,7 +66,7 @@ mapped logic from excluded SRAM cost; the generic array mode remains available.
 | --- | --- |
 | `src/dma/` | DMA channels, shared execution, register behavior and bus endpoints |
 | `src/dma/control/` | Register owners, IRQ delivery and global reset collection |
-| `src/dma/execution/` | Command owner and its retained burst window |
+| `src/dma/datapath/execution/` | Command owner and its retained burst window |
 | `src/dma/memory/` | Typed memory port, CDC queues and DMA-to-bus attribute mapping |
 | `src/hw_components/` | Deferred placeholder for managed peripheral hardware; outside the first RTL phase |
 | `src/tests/` | Native Veryl block tests and their local support |
@@ -119,8 +128,9 @@ The helper owns the compiler regression tests; PDMA qualifies the generated DMA 
 Run `veryl build` from `rtl/` to build the default `pdma_rtl_DmaConfigured`
 top. The native [manifest](Veryl.toml) owns the independent properties and
 selects one physical port declaration in `build.sources`: `top/axi5` exposes
-AWATOP and `top/axi4` omits it. Both tops instantiate `DmaCore` directly as
-`dma`. To build another configuration natively, select its top source root and
+AWATOP and `top/axi4` omits it. Each instantiates `DirectDma` as `dma`.
+The corresponding `top/axi5_managed` and `top/axi4_managed` roots instantiate
+`ManagedDma` with two independently clocked register ports. To build another configuration natively, select its top source root and
 set its properties in the manifest.
 
 For verification or implementation, use
@@ -133,7 +143,7 @@ sources. VIP and implementation consume the resolved snapshot. Install
 `rtl/flow/requirements.txt` in the environment that prepares these snapshots.
 
 Synthesis constraints and testbench probes use the public top and source-level
-instance paths (for example `dma/hardware/transport`). Treat a generic SV type name as
+instance paths (for example `dma/core/transport`). Treat a generic SV type name as
 compiler output. The SV testbench binding reads the actual type of each AXI
 port from the emitted top. An upgrade or a change to generic arguments can
 change generated names and source lines. Recheck source-bound coverage and

@@ -22,6 +22,7 @@ CHANNELS = (1, 2, 8)
 WIDTHS = (32, 64, 128, 256, 512)
 LENGTHS = {'zero_delay_short': 64, 'zero_delay_long': 16384,
            'zero_delay_stream': 65536, 'sg_throughput': 16384}
+UNALIGNED = 'unaligned_throughput'
 MULTI = 'multichannel_throughput'
 MEASUREMENT_ARGS = ['+clock_mode=random', '+PDMA_INTERNAL_TIMING', '+PDMA_AXI_ACTIVITY']
 
@@ -29,6 +30,7 @@ MEASUREMENT_ARGS = ['+clock_mode=random', '+PDMA_INTERNAL_TIMING', '+PDMA_AXI_AC
 def cases():
     for name in LENGTHS:
         yield f'pdma_{name}_test', 19
+    yield f'pdma_{UNALIGNED}_test', 19
     for seed in (19, 41):
         yield f'pdma_{MULTI}_test', seed
 
@@ -114,6 +116,20 @@ def records(log, label, count):
     return parsed
 
 
+def unaligned_cycles(log, bits):
+    """Check both physical beat counts and the descriptor-to-Fence interval."""
+    row, = records(log, 'DRE_THROUGHPUT', 1)
+    size = LENGTHS['zero_delay_long']
+    cycles = int(row['descriptor_to_fence_cycles'])
+    read, write = int(row['R']), int(row['W'])
+    minimum = size * 8 // bits + 1  # both endpoints start inside a word
+    if (int(row['width']) != bits or int(row['bytes']) != size
+            or min(read, write) < minimum or max(read, write) > cycles
+            or float(row['bytes_per_cycle']) != round(size / cycles, 4)):
+        raise ValueError('Inconsistent unaligned Copy measurement')
+    return cycles
+
+
 def measure(root, key, channels, bits):
     build = None
     cycles = {}
@@ -124,6 +140,9 @@ def measure(root, key, channels, bits):
             raise ValueError('Measurements use different simulators within one profile')
         build = current
         name = test.removeprefix('pdma_').removesuffix('_test')
+        if name == UNALIGNED:
+            cycles[name] = unaligned_cycles(log, bits)
+            continue
         count = channels if name == MULTI else 1
         size = 16384 if name == MULTI else LENGTHS[name]
         beats = size * 8 // bits
@@ -153,6 +172,7 @@ def measure(root, key, channels, bits):
     row = dict(channels=channels, bits=bits, **cycles,
                marginal_B_per_cycle=round((65536 - 16384) / delta, 4),
                stream_B_per_cycle=round(65536 / cycles['zero_delay_stream'], 4),
+               unaligned_B_per_cycle=round(LENGTHS['zero_delay_long'] / cycles[UNALIGNED], 4),
                batch_B_per_cycle=round(channels * 16384 / max(cycles['batch_19'], cycles['batch_41']), 4))
     return row, build_identity(build, root / f'snap-{key}', channels, bits)
 
@@ -180,7 +200,7 @@ def main():
                 if reference and inputs != reference:
                     raise ValueError(f'{key} has different sources, compiler or bench')
                 if rows and rows[-1]['channels'] == channels:
-                    for rate in ('stream_B_per_cycle', 'batch_B_per_cycle'):
+                    for rate in ('stream_B_per_cycle', 'batch_B_per_cycle', 'unaligned_B_per_cycle'):
                         if row[rate] <= rows[-1][rate]:
                             raise ValueError(f'{key}: wider bus did not increase {rate}')
                 reference = inputs

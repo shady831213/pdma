@@ -67,10 +67,10 @@ source [file join $COMMON_CELL_ROOT constraints ip.tcl]
 common_cell_cdc::duplex_mailbox soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock] $register_crossing_budget
 foreach lane {fetch_crossing read_crossing write_crossing} {
-    common_cell_cdc::async_queue soc/dma0/hardware/transport/$lane \
+    common_cell_cdc::async_queue soc/dma0/core/transport/$lane \
         [get_clocks dma_clock] [get_clocks memory_clock] $memory_crossing_budget
 }
-common_cell_cdc::async_queue soc/dma0/hardware/transport/response_crossing \
+common_cell_cdc::async_queue soc/dma0/core/transport/response_crossing \
     [get_clocks memory_clock] [get_clocks dma_clock] $memory_crossing_budget
 ```
 
@@ -96,7 +96,7 @@ set sync_cells [common_cell_cdc::synchronizers soc/dma0/config_port/crossing \
     [get_clocks cfg_clock] [get_clocks dma_clock]]
 set_dont_touch $sync_cells
 foreach lane {fetch_crossing read_crossing write_crossing} {
-    set chains [common_cell_cdc::async_queue_chains soc/dma0/hardware/transport/$lane \
+    set chains [common_cell_cdc::async_queue_chains soc/dma0/core/transport/$lane \
         [get_clocks dma_clock] [get_clocks memory_clock] 8]
     set_dont_touch [common_cell_cdc::synchronizer_cells $chains]
 }

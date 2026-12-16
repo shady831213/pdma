@@ -2,6 +2,10 @@
 // the selected ranges and the corresponding context are legal memory accesses.
 #[test(copy_independent_scatter_gather_endpoints)]
 module ScatterGatherCopyTest {
+    // Deliberately share the low bits to detect truncated selectors.
+    const LIST_CONTEXT       : u32 = 32'h8000_0009;
+    const SOURCE_CONTEXT     : u32 = 32'h4000_0009;
+    const DESTINATION_CONTEXT: u32 = 32'h2000_0009;
     inst clk     : $tb::clock_gen #( period: 10 );
     inst rst     : $tb::reset_gen ( clk );
     inst mem     : DmaMemoryPort;
@@ -42,10 +46,10 @@ module ScatterGatherCopyTest {
             written                  = 0;
             head                     = '0;
             head.descriptor[9:8]     = modes as 2;
-            head.descriptor[63:32]   = 41;
+            head.descriptor[63:32]   = LIST_CONTEXT;
             head.descriptor[191:128] = if empty ? 0 : 24;
-            head.descriptor[223:192] = 11;
-            head.descriptor[255:224] = 22;
+            head.descriptor[223:192] = SOURCE_CONTEXT;
+            head.descriptor[255:224] = DESTINATION_CONTEXT;
             head.descriptor[319:256] = if modes[0] ? 'h100 : 'h400;
             head.descriptor[575:512] = if modes[1] ? 'h200 : 'h600;
             if modes[0] {
@@ -57,6 +61,12 @@ module ScatterGatherCopyTest {
                 head.descriptor[639:576] = 2;
                 head.descriptor[767:704] = 8;
             }
+            // Maintenance must see the same payload contexts as execution.
+            // The list field is inactive only when both endpoints are linear.
+            $assert(CommandEncoding::references(head.descriptor, SOURCE_CONTEXT), "COPY_REFERENCES_SOURCE");
+            $assert(CommandEncoding::references(head.descriptor, DESTINATION_CONTEXT), "COPY_REFERENCES_DESTINATION");
+            $assert(CommandEncoding::references(head.descriptor, LIST_CONTEXT) == (modes != 0), "COPY_LIST_ACTIVITY");
+            $assert(!CommandEncoding::references(head.descriptor, 9), "COPY_REJECTS_UNRELATED_CONTEXT");
             valid        = 0;
             mem.ready    = 0;
             mem.returned = 0;
@@ -90,7 +100,7 @@ module ScatterGatherCopyTest {
                     let addr        : u64 = mem.request.address;
                     let bytes       : u32 = (1 << mem.request.size) * ((mem.request.length as u32) + 1);
                     response.tag = mem.request.tag;
-                    if mem.request.selector == 41 {
+                    if mem.request.selector == LIST_CONTEXT {
                         $assert(!mem.request.write && addr >= 'h110 && addr <: 'h220, "SG_METADATA_ADDRESS");
                         for lane in 0..64 {
                             if lane <: bytes {
@@ -109,7 +119,7 @@ module ScatterGatherCopyTest {
                                 response.data[lane * 8+:8] = (word >> (pos[2:0] * 8)) as 8;
                             }
                         }
-                    } else if mem.request.selector == 11 {
+                    } else if mem.request.selector == SOURCE_CONTEXT {
                         $assert(!mem.request.write, "SG_PAYLOAD_READ");
                         for lane in 0..64 {
                             if lane <: bytes {
@@ -127,7 +137,7 @@ module ScatterGatherCopyTest {
                         event_seen = 1;
                     } else {
                         response.failed = fail_write && addr == 'h680;
-                        $assert(mem.request.selector == 22 && mem.request.write, "SG_PAYLOAD_WRITE");
+                        $assert(mem.request.selector == DESTINATION_CONTEXT && mem.request.write, "SG_PAYLOAD_WRITE");
                         for lane in 0..64 {
                             if lane <: bytes {
                                 let pos  : u64 = addr + lane;

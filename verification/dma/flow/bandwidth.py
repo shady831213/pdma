@@ -13,7 +13,9 @@ FLOW = Path(__file__).resolve().parent
 ROOT = FLOW.parents[2]
 sys.path.insert(0, str(FLOW.parent / 'coverage/report'))
 sys.path.insert(0, str(ROOT / 'tools/rtl-flow'))
-from coverage_inputs import build_digests, passing_log, verify_testbench
+sys.path.insert(0, str(ROOT / 'rtl/flow'))
+from configuration import resolve
+from coverage_inputs import build_digests, matches_simulation, passing_log, verify_testbench
 from snapshot_sources import identity
 
 CHANNELS = (1, 2, 8)
@@ -31,12 +33,15 @@ def cases():
         yield f'pdma_{MULTI}_test', seed
 
 
+def profile(channels, bits):
+    base = json.loads((ROOT / 'rtl/profiles/managed-8ch-512.json').read_text())
+    return dict(base, channels=channels, memory_bits=bits)
+
+
 def prepare(root, key, channels, bits):
-    profile = json.loads((ROOT / 'rtl/profiles/managed-8ch-512.json').read_text())
-    profile.update(channels=channels, memory_bits=bits)
     config = root / f'{key}.json'
     with config.open('x') as out:
-        json.dump(profile, out)
+        json.dump(profile(channels, bits), out)
     subprocess.run(['bash', ROOT / 'rtl/flow/snapshot.sh', root / f'snap-{key}', config], check=True)
 
 
@@ -50,6 +55,12 @@ def run(root, key):
                         *MEASUREMENT_ARGS], check=True)
 
 
+def check_profile(config, channels, bits):
+    # Even a single point must match the declared matrix, including fixed knobs.
+    if config != resolve(profile(channels, bits)):
+        raise ValueError(f'Build does not match the {channels}x{bits} bandwidth profile')
+
+
 def build_identity(build, snapshot, channels, bits):
     digests = build_digests(build)
     verify_testbench(build, digests)
@@ -58,46 +69,49 @@ def build_identity(build, snapshot, channels, bits):
         if sha256((build / name).read_bytes()).hexdigest() != digests[name]:
             raise ValueError(f'Compile input changed: {name}')
     config = json.loads((build / 'configuration.txt').read_text())
+    check_profile(config, channels, bits)
     if ((snapshot / 'simulation-only.json').exists()
-            or (config['channels'], config['memory_bits']) != (channels, bits)
             or config != json.loads((snapshot / 'configuration.json').read_text())
             or (build / 'hardware.txt').read_text().strip() != identity(snapshot)):
         raise ValueError('Simulation and requested configuration differ')
-    # Channel count and bus width change generated dimensions, not the other knobs.
-    fixed = {key: config[key] for key in ('register_ports', 'register_bits', 'atomic32',
-             'atomic64', 'memory_axi_version', 'burst_beats', 'slots', 'prefetch_depth',
-             'read_outstanding', 'write_outstanding', 'request_depth', 'receipt_depth')}
     design = (snapshot / 'design.sha256').read_bytes()
     binding = f'{sha256(design).hexdigest()}  design.sha256'
     if binding not in (snapshot / 'snapshot.sha256').read_text().splitlines():
         raise ValueError('Unverified design source manifest')
     sources = [line for line in design.decode().splitlines()
                if not line.endswith('  root/pdma_rtl/Veryl.config.json')]
-    return fixed, sources, digests['testbench.sha256'], (snapshot / 'compiler.txt').read_text()
+    return sources, digests['testbench.sha256'], (snapshot / 'compiler.txt').read_text()
 
 
 def results(directory, test, seed):
     log = passing_log(directory, test).decode(errors='replace')
     args = shlex.split((directory / 'invocation.txt').read_text())
-    options = [arg for arg in args if arg.startswith('+')]
-    if (options != [f'+ntb_random_seed={seed}', f'+UVM_TESTNAME={test}',
-                    '+UVM_VERBOSITY=UVM_LOW', *MEASUREMENT_ARGS]
-            or Path(args[0]).name != 'simv'
-            or args.count('-cm_dir') != 1
-            or Path(args[args.index('-cm_dir') + 1]) != directory / 'coverage.vdb'
+    if not args:
+        raise ValueError(f'Missing invocation for {test}, seed {seed}')
+    build = Path(args[0]).parent
+    options = [arg for arg in args[3:] if arg.startswith('+')]
+    if (not matches_simulation(args, build, directory / 'coverage.vdb', test, seed)
+            or options != ['+UVM_VERBOSITY=UVM_LOW', *MEASUREMENT_ARGS]
             or (directory / 'test.txt').read_text().strip() != test
             or (directory / 'seed.txt').read_text().strip() != str(seed)
             or 'PDMA_INTERNAL_TIMING metric=core_request_roundtrip kind=payload_write ' not in log
             or 'PDMA_AXI_ACTIVITY peak_AR=' not in log):
         raise ValueError(f'Unexpected invocation for {test}, seed {seed}')
-    return Path(args[0]).parent, log
+    return build, log
 
 
 def records(log, label, count):
     rows = re.findall(rf'^UVM_INFO .*?\[{label}\] (.+)$', log, re.M)
     if len(rows) != count:
         raise ValueError(f'Expected {count} {label} records, found {len(rows)}')
-    return [dict(re.findall(r'(\w+)=\s*(\S+)', row)) for row in rows]
+    parsed = []
+    for row in rows:
+        fields = re.findall(r'(\w+)=\s*(\S+)', row)
+        measurement = dict(fields)
+        if len(measurement) != len(fields):
+            raise ValueError(f'Ambiguous {label} measurement: {row}')
+        parsed.append(measurement)
+    return parsed
 
 
 def measure(root, key, channels, bits):
@@ -116,7 +130,8 @@ def measure(root, key, channels, bits):
         traffic = records(log, 'COPY_THROUGHPUT', 2 * count)
         for row, direction in zip(traffic, ['read', 'write'] * count):
             if (row['direction'] != direction or int(row['bytes']) != size
-                    or int(row['beats']) != beats or int(row['span_cycles']) != beats + int(row['bubbles'])
+                    or int(row['beats']) != beats or int(row['bubbles']) < 0
+                    or int(row['span_cycles']) != beats + int(row['bubbles'])
                     or (name.startswith('zero_delay_') and int(row['bubbles']))):
                 raise ValueError(f'Invalid payload observation for {test}, seed {seed}')
         ends = records(log, 'COPY_END_TO_END', count)
@@ -163,7 +178,7 @@ def main():
             else:
                 row, inputs = measure(root, key, channels, bits)
                 if reference and inputs != reference:
-                    raise ValueError(f'{key} has different sources, compiler, bench or fixed parameters')
+                    raise ValueError(f'{key} has different sources, compiler or bench')
                 if rows and rows[-1]['channels'] == channels:
                     for rate in ('stream_B_per_cycle', 'batch_B_per_cycle'):
                         if row[rate] <= rows[-1][rate]:

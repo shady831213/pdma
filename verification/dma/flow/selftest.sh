@@ -265,6 +265,8 @@ while read -r group; do
     printf 'group=%s live_members=0\n' "$group" >> "$evidence/cancel-observed.txt"
 done < <(cat "$evidence/cancel/pdma_aligned_copy_test"/seed-*/group.txt)
 printf 'PASS cancellation exit=143 all simulator/TERM-resistant descendant processes stopped\n'  >> "$evidence/assertions.txt"
-sha256sum "$flow"/*.sh "$reports"/*.py "$plans"/*.list "$plans/mutations.tsv" > "$evidence/source.sha256"
+python3 -m unittest discover -s "$flow/tests" -p '*_test.py' > "$evidence/plan-tests.log" 2>&1
+sha256sum "$flow"/*.sh "$flow"/*.py "$flow"/tests/*.py "$reports"/*.py "$plans"/*.list "$plans"/*.tsv \
+    "$flow"/../../../rtl/{Veryl.toml,flow/configuration.py,profiles/*.json} > "$evidence/source.sha256"
 printf 'PDMA_FLOW_SELFTEST_PASS\n'
 cat "$evidence/assertions.txt"

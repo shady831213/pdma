@@ -147,6 +147,16 @@ def run(report, snapshot, temporary, proofs):
 
     plan = temporary / 'plan.txt'
     pairs = sorted(runs)
+    if baseline['snapshot'] in review.DIRECTIONAL_PROFILES:
+        review.check_matrix(config, runs)
+        # An incomplete submitted plan can agree with its own results.
+        shortened = {pair: path for pair, path in runs.items() if pair[0] != 'pdma_sg_throughput_test'}
+        must_reject('omitted SG cases', 'Missing qualification pairs', review.check_matrix, config, shortened)
+        pair = next(pair for pair in runs if pair[0] == 'pdma_sg_throughput_test')
+        command = (runs[pair] / 'invocation.txt').read_text()
+        (temporary / 'invocation.txt').write_text(command.replace('+clock_mode=random', '+clock_mode=fixed'))
+        must_reject('changed clock mode', 'Changed qualification options',
+                    review.check_matrix, config, {**runs, pair: temporary})
     plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs[1:]))
     must_reject('missing planned run', 'test/seed pairs differ', review.campaign, plan, temporary, build, runs)
     plan.write_text(''.join(f'{test} {seed}\n' for test, seed in pairs))

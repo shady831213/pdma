@@ -13,7 +13,7 @@ from coverage_points import DUT, WRAPPER, instances, inventory
 from coverage_inputs import build_digests, merged_runs, verify_testbench
 import report_sources
 
-from qualification import campaign, identity, proofs
+from qualification import campaign, check_matrix, identity, proofs
 
 
 REVIEWS = Path(__file__).resolve().parents[1]
@@ -357,6 +357,8 @@ def review(report, snapshot, *, qualification=None):
                 functional=functional_coverage(report / 'dma', channels))
     if qualification is not None:
         plan, controls, proof_directory = qualification
+        if digest in DIRECTIONAL_PROFILES:
+            check_matrix(configuration, runs)
         data['campaign'] = campaign(plan, controls, build, runs)
         active_reasons = {name: reasons[name] for name in set(rules.values())}
         data['waiver_proofs'] = proofs(proof_directory, snapshot, active_reasons, channels)

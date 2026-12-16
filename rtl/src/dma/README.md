@@ -1,11 +1,8 @@
 # DMA hardware
 
-Own the direct DMA's channel state, shared command execution, register effects
-and AXI interfaces. Channels share execution capacity; they are not independent
-copies of the engine. Channel state and stage-local state must have explicit owners.
-
-Function ownership, managed access windows and context-table resolution belong
-to the deferred sibling `hw_components` directory.
+The direct and managed tops share one execution engine. Each channel owns
+its registers, ring cursors and descriptor reservations. Function ownership,
+managed access windows and context-table resolution belong outside the DMA core.
 
 The source tree groups hardware responsibilities. Module directories show containment;
 packages and interfaces instead declare shared types/protocols within that responsibility.
@@ -16,18 +13,26 @@ for the actual instance tree, arbitration owners, state machines and pipeline cu
 Directory nesting does not add Veryl namespaces, wrappers, registers or latency.
 
 ```text
-core.veryl                         DmaCore: static composition, no private controller
+core.veryl                         DmaCore: one direct register port
+managed_core.veryl                 DmaManagedCore: independent Work and Admin ports
+hardware.veryl                     DmaCoreHardware: shared control, datapath and memory transport
+configuration.veryl                Profile parameters and derived dimensions
+axi_types.veryl                    Register and memory bus types
 datapath.veryl                     DmaDatapath: channel fetchers, shared engine and memory issue arbitration
 layout.veryl                       Generated contract constants
 control/
   control.veryl                    DmaControl: registers, IRQ delivery, reset collection
   interface.veryl                  DmaChannels: typed engine/resource boundary
   registers/
-    interface.veryl                RegisterPort → CDC → bank
+    interface.veryl                DmaConfigurationPort: one frontend, mailbox and target per port
+    response.veryl                 DmaRegisterTarget: core handshake and retained response
+    operation.veryl                Core request, commit and result wires, direct port routing
     access.veryl                   Register access validation
     state.veryl                    Channel/ring configuration, actions and status types
     bank/
-      bank.veryl                   Global state and channel address routing
+      bank.veryl                   DmaRegisterOwners: route writes and observations to their owners
+      discovery.veryl              Immutable discovery data per port
+      admin.veryl                  DMA controls and per-channel reset requests
       channel/channel.veryl        ChannelRegisters: channel state and effects
       channel/ring.veryl           RingRegisters: command/event ring state
 channel/
@@ -48,10 +53,10 @@ memory/
   axi/atomic_return.veryl          Atomic old-value assembly and R/B completion
 ```
 
-`DmaCore` connects the `my_common_cell` register frontend, control, engine, memory crossing
-and memory endpoint. Each AXI lane uses a `my_common_cell::KeyedSlotPool` to
+Both tops instantiate `hardware: DmaCoreHardware`. Its read and write lanes each
+use a `my_common_cell::KeyedSlotPool` to
 retire its physical rows in issue order per ID. `DmaChannels` carries control/engine wires.
-Each channel's registers remain in `control.csr.owners.channels[i].owner` and its
+Each channel's registers remain in `hardware.control.registers.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
 belong to the execution engine. One shared RAM is banked across channels; there
 is still one shared engine, not one engine per channel.
@@ -70,17 +75,18 @@ constraints use this actual instance tree.
 
 ## Implemented register path
 
-`DmaRegisterInterface` connects `my_common_cell::DuplexMailbox` to `DmaRegisterBank`.
-`DmaCore` places the AXI4-Lite frontend upstream of the mailbox. The frontend pairs independent AW/W and retains B/R responses;
-the CDC uses the standard library's acknowledged mailboxes. The bank routes
-accesses to `ChannelRegisters`, which composes two `RingRegisters`. Each ring
-owns its configuration and cursors; the bank has no shadow channel storage.
-`RegisterAccess::leaf` computes a candidate access without committing effects.
-Only the owning module commits a validated write at the core handshake.
-The frontend delegates AW/W/AR storage to `my_common_cell::ReadyValidSlice` while
-retaining AXI credit, pairing and selection policy. The sustained memory crossing
-uses `my_common_cell::AsyncQueue`, a standard Gray-FIFO wrapper; CDC protocols remain
-in the reusable cells rather than DMA-specific synchronization logic.
+`DmaConfigurationPort` pairs AXI4-Lite requests in the shared
+`AxiLiteRegisterFrontend`. A `DuplexMailbox` crosses to the core clock.
+Each port has its own response credit and immutable discovery decoder in
+`DmaRegisterTarget`. Only a committed operation may update a register.
+
+`DmaCore` routes its single port to both register owners through
+`DmaDirectRegisterRoute`. `DmaManagedCore` connects Work and Admin directly.
+An Admin access to the administration region can commit alongside a Work
+access. Admin can read channel state. An Admin write to a channel requires
+`admin_work_write_enable` and loses to a simultaneous committed Work write
+to that channel. A denied write returns an access error without changing state.
+The selected channel owns the only copy of each ring's configuration and cursors.
 
 `layout.veryl` is generated from contract metadata. It contains offsets,
 permissions, field masks/positions, enum values and command/event record geometry.
@@ -91,39 +97,31 @@ Tests cross-check the admin-page boundary. Generated geometry functions assume
 valid instance parameters; they are not runtime software configuration validators.
 
 Supported integration parameters are a 32-bit register address, 32/64-bit AXI4-Lite
-data, positive `CHANNEL_COUNT` and a page-aligned `BASE_ADDR` whose complete map
-fits the 32-bit aperture. These are elaboration/integration obligations, not
+data and 1..8 channels. Each production port uses offsets from zero. The
+standalone register blocks also support a page-aligned `BASE_ADDR` when the
+complete map fits the 32-bit aperture. These are elaboration/integration obligations, not
 software-programmable settings. The interface does not implement a wider-address
 decoder. The register access matrix is specified in
 [register-interface.md](../../../docs/rtl/register-interface.md).
 
 ## Register-to-control boundary
 
-These are the ports of the standalone `DmaRegisterInterface`. `DmaControl`
-connects them to the live `DmaChannels` interface, routes each channel IRQ to
-the top level and drives the separate gated device-fatal IRQ.
+`DmaControl` connects `DmaRegisterOwners` to the live `DmaChannels` interface.
+It routes the channel IRQ levels to the top level and gates the device-fatal IRQ.
 
-- `commands`, `events`, `configurations` expose the actual ring/channel state to
-  execution owners. Atomic capability bits are immutable parameters.
-- `command_advance` accepts a descriptor; `event_advance` publishes a completely
-  written error event. Each commits one cursor increment. Their `*_advance_ready` outputs report cursor credit and reset
-  blocking only; they do not authorize memory access. Execution must also check
-  channel enable, lifecycle and geometry. `event_geometry` supports deciding an
-  event-configuration failure; enable already validates command geometry.
-- `statuses` and global fatal/busy inputs are live owner state, not storage copies.
-  `actions` and `global_reset_request` pulse once at successful CSR commit. Execution
-  owners must consume these pulses in the core domain; there is no action FIFO.
-- `clear_channels` and `global_clear` mean the responsible lifecycle owner has
-  completed cleanup. A reset request alone never asserts these or clears state.
-  External reset-busy/fatal inputs must block ordinary writes during cleanup.
-  IRQ cause is a view of supplied sticky causes and actual event occupancy;
-  each `ChannelRegisters` instance drives its gated IRQ level and gives a new Trap
-  priority over a simultaneous ACK.
+- `command`, `events` and `configuration` expose the per-channel register state.
+  `command_advance` consumes one descriptor. `event_advance` publishes a
+  completely written error event. Cursor credit alone cannot authorize a
+  memory access. Execution also checks enable, lifecycle and geometry.
+- `status` comes from the execution owners. `actions` carries core-clock pulses
+  on successful register commits. A new Trap takes priority over a simultaneous
+  acknowledgement.
+- `reset_all` closes global admission. Each owner signals `clear` after cleanup.
+  `global_clear` requires completion from every affected channel.
 
-The register interface's reg/core cold resets must assert together and release
-synchronously to their respective clocks. `DmaCore` includes the bus reset in the
-same assertion group. Reset synchronization belongs to the enclosing reset
-tree. A released source may buffer before its peer starts. Independently resetting one live domain
+Cold reset asserts together across the core, memory and all configured register
+clock domains. The enclosing reset tree synchronizes release to each clock.
+A released source may buffer before its peer starts. Independently resetting one live domain
 is unsupported. Software channel/DMA reset must leave the transport running.
 The memory endpoint has independent read/write lanes and ordered return tracking.
 

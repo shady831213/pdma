@@ -1,0 +1,7 @@
+{
+  "memory_axi_version": 4,
+  "channels": 3,
+  "register_bits": 64,
+  "memory_bits": 128,
+  "register_ports": 2
+}

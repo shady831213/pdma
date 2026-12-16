@@ -211,16 +211,25 @@ outstanding、未交付的完成和保留任务。可以用有界 credit 或发�
 bus 事务排空是不同事实。普通 Wait 可令 Drain 一直 pending；Reset 可以中断其目标，
 但不能清掉清理义务。Destroy 仍由 firmware 在清理成功后撤销 valid。
 
-**PageFault 响应接口。** 采用用户提出的 RRESP/BRESP 错误响应加 RUSER/BUSER 原因码
-方向；原因编码由本项目定义，平台适配层负责转换、保留，具体位宽和值尚未冻结。
-这属于 PDMA 的 AXI 集成约定，不是 AXI 标准定义的 PageFault 编码。USER_RESP_WIDTH
-对应的响应信息由 BUSER 和 RUSER 低位承载；读 burst 的原因信息建议各 beat 保持一致，
-便于互连宽度转换。依据上述 AXI 规范 A8.3；读写错误响应仍须遵守正常协议收尾义务。
+**PageFault 响应接口。** 当前 DMA 顶层用 2 位 RUSER/BUSER 携带原因码。
+编码由 PDMA 的集成接口定义，平台适配层负责转换并保留原因。对每个读数据拍和写响应，
+[读通路](../../rtl/src/dma/memory/axi/read.veryl)、
+[写通路](../../rtl/src/dma/memory/axi/write.veryl)和
+[原子返回通路](../../rtl/src/dma/memory/axi/atomic_return.veryl)采用以下分类。
 
-建议原因至少区分普通访问错误与可恢复 PageFault。只有明确的错误响应加 PageFault
-原因才进入缺页分类；USER 缺失、未知编码或普通 SLVERR/DECERR 均不能自动解释为缺页。
-最终停顿/错误/fatal 行为仍由访问用途决定：payload 按现有合同保留并等待 resume，
-descriptor、SG 和 event 等 metadata 不因携带同一原因而自动获得可恢复语义。
+| RRESP 或 BRESP | 对应的 RUSER 或 BUSER | 单拍分类 |
+| --- | --- | --- |
+| OKAY | 0 | 成功 |
+| SLVERR、DECERR | 0 | 永久访问错误 |
+| SLVERR、DECERR | 1 | PageFault |
+| EXOKAY | 任意 | 协议错误，当前端点不发独占访问 |
+| OKAY | 非零 | 协议错误 |
+| SLVERR、DECERR | 2、3 | 协议错误 |
+
+[响应矩阵测试](../../rtl/src/tests/memory/response_codes.veryl)覆盖三条路径的全部组合。
+协议错误优先于缺页恢复。普通读 burst 中只要有一个失败拍报告永久错误，整笔读就不能
+按 PageFault 重试。平台进行位宽转换时应保持失败原因。payload 访问可保留进度等待
+resume，descriptor、SG 表和 event 等 metadata 访问沿用各自的错误处理规则。
 
 可重试标记还必须包含明确的系统承诺：标记为 PageFault 的写事务没有已生效的目标
 写入，atomic 没有已生效的更新；否则单一原因码不足以支持安全重试。读 burst 须定义

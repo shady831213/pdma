@@ -1,0 +1,105 @@
+// Same integration contract on a single read, store and AtomicSwap.
+// AtomicSwap gets identical R and B statuses here. The atomic return test
+// separately exercises disagreement, early/late beats and response pressure.
+#[test(memory_response_codes)]
+module MemoryResponseCodesTest {
+    alias package B = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
+    inst clk : $tb::clock_gen #( period: 10 );
+    inst rst : $tb::reset_gen ( clk );
+    inst port: DmaMemoryLanes;
+    inst axi : $std::axi4_if::<B>;
+    var atop: logic<6>;
+    inst dut: DmaAxiMaster::<B> #(
+        ATOMIC64: true,
+    ) (
+        clk              ,
+        rst_n      : rst ,
+        port             ,
+        axi              ,
+        awatop     : atop,
+        fetch_valid: 0   ,
+        fetch      : '0  ,
+        fetch_ready: _   ,
+    );
+    initial {
+        port.accepted      = 0;
+        port.read_valid    = 0;
+        port.write_valid   = 0;
+        port.read_request  = '0;
+        port.write_request = '0;
+        axi.arready        = 1;
+        axi.awready        = 1;
+        axi.wready         = 1;
+        axi.rvalid         = 0;
+        axi.bvalid         = 0;
+        axi.rdata          = 0;
+        axi.rlast          = 1;
+        rst.assert();
+        clk.next(3);
+        for operation in 0..3 {
+            for resp in 0..4 {
+                for reason in 0..4 {
+                    if operation == 0 {
+                        port.read_request.size = 3;
+                        port.read_valid        = 1;
+                        $assert(port.read_ready && axi.arvalid, "READ_ISSUE");
+                        axi.rid = axi.arid;
+                        clk.next();
+                        port.read_valid = 0;
+                    } else {
+                        port.write_request.write = 1;
+                        port.write_request.size  = 3;
+                        if operation == 2 {
+                            port.write_request.rmw = MemoryOperation::Rmw::Exchange;
+                        }
+                        port.write_valid = 1;
+                        $assert(port.write_ready, "WRITE_ISSUE");
+                        clk.next();
+                        port.write_valid = 0;
+                        $assert(axi.awvalid && axi.wvalid && axi.wlast, "WRITE_ADDRESS_AND_DATA");
+                        $assert((atop != 0) == (operation == 2), "STORE_OR_SWAP");
+                        axi.bid = axi.awid;
+                        axi.rid = axi.awid;
+                        clk.next();
+                    }
+                    axi.rresp  = resp as B::resp_t;
+                    axi.bresp  = resp as B::resp_t;
+                    axi.ruser  = reason as 2;
+                    axi.buser  = reason as 2;
+                    axi.rvalid = operation != 1;
+                    axi.bvalid = operation != 0;
+                    $assert(!axi.rvalid || axi.rready, "ACCEPT_READ");
+                    $assert(!axi.bvalid || axi.bready, "ACCEPT_WRITE");
+                    clk.next();
+                    axi.rvalid = 0;
+                    axi.bvalid = 0;
+                    for cycle in 0..8 {
+                        if port.returned {
+                            break;
+                        }
+                        clk.next();
+                    }
+                    $assert(port.returned && !port.receipt.orphan, "MATCHED_RESPONSE");
+                    // Only OKAY/no reason, and SLVERR or DECERR with a defined
+                    // reason, are legal. EXOKAY never completes these operations.
+                    if resp == 0 && reason == 0 {
+                        $assert(
+                            !port.receipt.protocol_error && !port.receipt.failed && !port.receipt.page_fault,
+                            "SUCCESS",
+                        );
+                    } else if resp >= 2 && reason <= 1 {
+                        $assert(
+                            !port.receipt.protocol_error && port.receipt.failed && port.receipt.page_fault == (reason == 1),
+                            "ACCESS_ERROR",
+                        );
+                    } else {
+                        $assert(port.receipt.protocol_error && !port.receipt.page_fault, "ILLEGAL_RESPONSE");
+                    }
+                    port.accepted = 1;
+                    clk.next();
+                    port.accepted = 0;
+                }
+            }
+        }
+    }
+}

@@ -108,9 +108,9 @@ After configuring the local environment described in
 [the flow guide](../../tools/rtl-flow/flows.md):
 
 ```sh
-bash rtl/flow/snapshot.sh "$PDMA_RUN_ROOT/snapshot"
+bash rtl/flow/snapshot.sh "$PDMA_RUN_ROOT/snapshot" rtl/profiles/default.json
 bash verification/dma/flow/compile.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/build"
-bash verification/dma/flow/regression.sh "$PDMA_RUN_ROOT/build" "$PDMA_RUN_ROOT/regression"
+bash verification/dma/flow/regression.sh "$PDMA_RUN_ROOT/build" "$PDMA_RUN_ROOT/regression" --qualification
 bash verification/dma/flow/coverage.sh "$PDMA_RUN_ROOT/build" "$PDMA_RUN_ROOT/regression" "$PDMA_RUN_ROOT/coverage"
 ```
 
@@ -128,14 +128,34 @@ each native denominator before writing JSON. Internal toggle is summarized.
 Functional bins and assertion attempts remain in the native reports. This
 inventory contains raw misses and applies no waivers.
 
-For the reviewed coverage profiles, run the waiver proofs on the selected
-snapshot. The five dual-atomic builds use the two- or eight-channel column
-of the [scenario matrix](plans/dual-atomic.tsv). Add the matching column of
-the [managed plan](plans/managed-extra.tsv) for two channels at 64 bits
-(Copy replay) and [eight channels at 512 bits](../../rtl/profiles/managed-8ch-512.json)
-(Fetch, global reset and Wait). The two atomic-disabled
-builds start with the two-channel column and add their own column from the
-[additional seed plan](plans/atomic-disabled-extra.tsv). The proof runners use pyosys, Z3 and ABC as
+### Reproduce a reviewed regression
+
+Select one [RTL profile](../../rtl/profiles/) per snapshot and use a fresh
+run directory for each one. The example above qualifies the default profile.
+`--qualification` matches the build's complete resolved configuration, then
+selects the [base matrix](plans/dual-atomic.tsv) and the applicable
+[atomic-disabled](plans/atomic-disabled-extra.tsv) or [managed](plans/managed-extra.tsv)
+additions. It rejects unknown configurations, explicit seeds, test filters,
+non-random clocks and testbench self-tests. Set `PDMA_JOBS` to limit parallelism.
+
+| Profile | Register ports × bits | Memory | Atomic widths | Test/seed pairs |
+| --- | --- | --- | --- | ---: |
+| default | 1 × 32 | AXI5 64 | off | 299 |
+| direct-2ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 283 |
+| direct-8ch-64 | 1 × 32 | AXI5 64 | 32, 64 | 440 |
+| managed-2ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 284 |
+| managed-3ch-128 | 2 × 64 | AXI4 128 | off | 346 |
+| managed-8ch-64 | 2 × 32 | AXI5 64 | 32, 64 | 440 |
+| managed-8ch-512 | 2 × 64 | AXI5 512 | 32, 64 | 455 |
+
+Each DUT run also checks nine negative controls. Only the 64-bit memory
+profiles apply the 157-cycle SG span budget. To inspect the selected pairs
+and scenario options before launching, run
+`python3 verification/dma/flow/regression_plan.py "$PDMA_RUN_ROOT/build" --qualification`.
+For exploration, omit `--qualification` to run each selected test with each
+requested seed.
+
+Run the waiver proofs on the selected snapshot. The proof runners use pyosys, Z3 and ABC as
 described in [coverage holes](coverage-holes.md). A successful proof can be reused
 for identical hardware and proof sources.
 
@@ -146,6 +166,8 @@ mkdir -p "$proofs"
 for proof in register_credit register_frontend admission window_ownership; do
     python3 "verification/dma/coverage/$proof.py" "$snap" "$proofs/$proof" || exit 1
 done
+python3 verification/dma/coverage/report/review_axi.py --require-closure \
+    "$PDMA_RUN_ROOT/coverage" > "$PDMA_RUN_ROOT/vip-review.json"
 python3 verification/dma/coverage/report/review_dma.py --require-closure --proofs "$proofs" \
     "$PDMA_RUN_ROOT/coverage" "$snap" > "$PDMA_RUN_ROOT/review.json"
 ```
@@ -154,7 +176,10 @@ The runner writes the intended test and seed pairs to `plan.txt` before launchin
 simulations. The report records the plan and the regression directory. For a
 campaign using a separate planned matrix or negative-control run, supply
 `--plan FILE --controls DIRECTORY`. Closure checks every planned pair and all
-required checker diagnostics against the same simulation build.
+required checker diagnostics against the same simulation build. For the current
+seven hardware fingerprints it independently requires every pair and scenario
+option from the checked-in matrix. A submitted plan can add tests but cannot
+drop required cases.
 The native merged database records the working directory, seed and command line
 for each simulation. The reviewers match these records to the run ledger,
 check the original design database digest, and verify the log and exit status
@@ -171,13 +196,7 @@ the reviewed assertion witnesses, and an explanation for every remaining code
 point except internal toggle. A changed snapshot or stale waiver fails the
 review. [Review scope and evidence](coverage-holes.md#how-to-read-a-reviewed-point)
 
-To check the AMBA VIP subset on the same merged simulations, run:
-
-```sh
-python3 verification/dma/coverage/report/review_axi.py --require-closure "$PDMA_RUN_ROOT/coverage" > "$PDMA_RUN_ROOT/axi.json"
-```
-
-The report lists each port's native bin counts and thresholds, the matched request-shape crosses, and
+The AMBA VIP report lists each port's native bin counts and thresholds, the matched request-shape crosses, and
 the per-operation R/B witnesses from passing scenarios. The regression runner
 enables pin tracing only for the designated tests. See [AXI protocol coverage](axi-coverage.md)
 for the selection criteria, diagnostics and limits.

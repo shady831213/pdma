@@ -1,5 +1,26 @@
 # RTL and flow organization review
 
+## DMA closeout, 2026-12-16
+
+The published `my_common_cell` 0.4.0 and `my_generic_tech_cell` 0.2.0 still
+cover the reusable transport, arbitration, tracking and RAM contracts. AXI
+response reasons, channel selectors and context lifetime are DMA integration
+rules. They stay here. No cell version or synthesized behavior changed.
+
+Two tests guard the boundaries identified below. The [SG test](../../rtl/src/tests/execution/scatter_gather.veryl)
+uses the same wire image to check maintenance references and actual memory
+requests. Its three context IDs differ only in high bits. The [response
+matrix](../../rtl/src/tests/memory/response_codes.veryl) checks all 16 response
+and reason combinations for each of read, store and AtomicSwap. The separate
+[atomic test](../../rtl/src/tests/memory/atomic_return.veryl) covers split data
+and R/B disagreement. Named generated record fields and a DMA-local response
+decoder remain opportunities for a future RTL revision.
+
+The [regression runner](../../verification/dma/README.md#reproduce-a-reviewed-regression)
+now derives each reviewed plan from the resolved build. Closure also checks the
+required cases independently of the submitted plan. The bandwidth report checks
+each point against the requested profile even when measuring a single width.
+
 ## DMA-core maintainability after acceptance, 2026-12-04
 
 The [2- and 8-channel acceptance](../../verification/dma/results.md#dma-core-acceptance-2026-12-04)

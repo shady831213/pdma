@@ -14,11 +14,14 @@ The DMA register and layout tests cover:
 | `RegisterAccessTest` | 32/64-bit lane mapping, full/half configuration access, invalid strobes, permissions and reserved bits |
 | `RegisterCdcTest` | Independent clock advancement, startup and request/response backpressure without duplicate transfer |
 | `RingRegistersTest` | Software/hardware cursor ownership, publication bounds, configuration freeze and cleanup |
+| `DmaManagedPortTest` | Independent Work and Admin request/response progress |
+| `DmaSplitCommitTest` | Concurrent commits, diagnostic access and conflicting writes |
 | `DmaRegisterBankTest` | Three-channel isolation, live reset status, request versus cleanup completion, Trap set versus W1C priority |
 | `DmaRegisterInterfaceTest` | Complete 32- and 64-bit AXI→CDC→owner paths, nonzero aperture base, read snapshot retention and exactly-once Resume under response backpressure |
 
 The SG tests drive the accepted descriptor and memory receipt interfaces directly.
-`ScatterGatherCopyTest` checks all four endpoint combinations with different
+`ScatterGatherCopyTest` verifies that maintenance and execution agree on the active
+payload and list contexts. It checks all four endpoint combinations with different
 source/destination boundaries, the committed prefix on a late write error, and
 retirement of a zero-length SG Copy without a metadata access. `SegmentResetTest`
 holds a metadata read outstanding across reset, returns a failed receipt and then
@@ -47,6 +50,7 @@ The configurable-resource tests exercise directional credits, retained rows and 
 | `FetchWindowTest` | Withhold R until two complete descriptors have issued; verify capacity, ordered error delivery and reset |
 | `IndependentFetchTest` | Hold A’s fetch returns while B completes a Fence and reset A between its terminal responses |
 | `FetchArbitrationTest` | Execution wins a free AR; a stalled descriptor AR retains priority and permits an independent write |
+| `MemoryResponseCodesTest` | All RESP and reason combinations on a read, store and AtomicSwap |
 | `ReceiptPriorityTest` | Simultaneous R/B after an uncontended read; the next RLAST transfers back-to-back and the deferred B receives the next grant after backpressure |
 | `MemoryCapacityTest` | Independent one-read/three-write credits, held terminal responses and ordered tag/credit return |
 | `WindowSingleTest`, `WindowThreeTest` | One and three retained rows, wrap/reuse beyond one window and terminal drain |

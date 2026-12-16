@@ -1,0 +1,6 @@
+{
+  "channels": 2,
+  "atomic32": 1,
+  "atomic64": 1,
+  "register_ports": 2
+}

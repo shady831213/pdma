@@ -5,10 +5,27 @@ import re
 import shlex
 import sys
 
-from coverage_inputs import native_invocations, run_artifacts
+from coverage_inputs import matches_simulation, native_invocations, run_artifacts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from proof import content_digest, identity, inputs
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'flow'))
+import regression_plan
+
+
+def check_matrix(config, runs):
+    """A matching run ledger alone cannot detect omissions in the submitted plan."""
+    required = set(regression_plan.qualification(config))
+    missing = required.difference(runs)
+    if missing:
+        raise ValueError(f'Missing qualification pairs: {sorted(missing)[:3]}')
+    for test, seed in required:
+        directory = runs[test, seed]
+        args = shlex.split((directory / 'invocation.txt').read_text())
+        options = [a for a in args if a.startswith(('+clock_mode=', '+PDMA_'))]
+        if options != ['+clock_mode=random', *regression_plan.options(test, config)]:
+            raise ValueError(f'Changed qualification options for {test} seed {seed}: {options}')
 
 
 def campaign(plan, controls, build, runs):
@@ -41,8 +58,7 @@ def campaign(plan, controls, build, runs):
                 raise ValueError(f'Invalid native negative-control evidence for {name}')
             log = (directory / 'simulation.log').read_text(errors='replace')
         if ((directory / 'test.txt').read_text().strip() != test or (directory / 'seed.txt').read_text().strip() != '1'
-                or args[:3] != [str(build / 'simv'), '+ntb_random_seed=1', '+UVM_TESTNAME=' + test]
-                or args.count('-cm_dir') != 1 or args[args.index('-cm_dir') + 1] != str(directory / 'coverage.vdb')
+                or not matches_simulation(args, build, directory / 'coverage.vdb', test, 1)
                 or [a for a in args if a.startswith('+checker_mutation=')] != ['+checker_mutation=' + name]
                 or not re.fullmatch(r'simulation_exit=\d+', status) or int(status.split('=')[1]) >= 124
                 or not re.search(rf'^UVM_FATAL .*\[{diagnostic}\]', log, re.M)

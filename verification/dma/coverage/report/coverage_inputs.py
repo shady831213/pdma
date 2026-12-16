@@ -81,6 +81,18 @@ def passing_log(directory, test):
     return log
 
 
+def matches_simulation(args, build, database, test, seed):
+    """Bind the simulator, seed, scenario and coverage destination to one run."""
+    if args[:3] != [str(build / 'simv'), f'+ntb_random_seed={seed}', f'+UVM_TESTNAME={test}']:
+        return False
+    if any(arg.startswith(('+ntb_random_seed=', '+UVM_TESTNAME=')) for arg in args[3:]):
+        return False
+    if args.count('-cm_dir') != 1:
+        return False
+    target = args.index('-cm_dir') + 1
+    return target < len(args) and args[target] == str(database)
+
+
 def native_invocations(database):
     return {(Path(row['workdir']), row['seed'], tuple(shlex.split(row['cmdline'])))
             for row in source_records(database)}
@@ -118,8 +130,7 @@ def merged_runs(report, *, verify_logs=False):
         name = (directory / 'test.txt').read_text().strip()
         seed = (directory / 'seed.txt').read_text().strip()
         command = shlex.split((directory / 'invocation.txt').read_text())
-        if (command[:3] != [str(build / 'simv'), f'+ntb_random_seed={seed}', f'+UVM_TESTNAME={name}']
-                or command.count('-cm_dir') != 1 or Path(command[command.index('-cm_dir') + 1]).resolve() != database
+        if (not matches_simulation(command, build, database, name, seed)
                 or any(arg.startswith('+checker_mutation=') for arg in command)):
             raise ValueError(f'Simulation invocation does not match its design or database: {name}, {seed}')
         actual_pairs[name, seed] = directory

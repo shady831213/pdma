@@ -90,6 +90,82 @@ visible, and that synchronizer stage paths retain normal local timing. The curre
 0.5ns budgets are not blanket asynchronous false paths. Sync flops are preserved
 after mapping; technology-specific synchronizer qualification remains separate.
 
+### Reproducing an extra optimization pass
+
+The [byte realignment measurements](../../verification/dma/results.md#mapped-timing-and-area-with-byte-realignment)
+include extra passes on eight-channel builds. Preserve the failed run and its
+negative slack. Start each pass in a fresh directory from the previous
+`copy.db` or `refined.db`. Verify the input hashes and reuse the original
+profile, RAM library, technology inputs and IP resources. Use the
+[mapped audit](tests/genus/mapped-memory.tcl) setup through `read_db` and
+`set_units`. Check the restored slack against the previous report before
+optimizing.
+
+For a nominal pass run `syn_opt` with four workers and the saved settings.
+For an extra core setup margin, use the following sequence with the
+positive `margin_ps` reported for that pass. Make the original technology
+configuration's `clock_uncertainty` (ns) visible in the procedure.
+
+```tcl
+set_db max_cpus_per_server 4
+write_sdc > restored.sdc
+set_clock_uncertainty -setup [expr {$clock_uncertainty + $margin_ps / 1000.0}] [get_clocks core_clk]
+# Apply any pass-specific optimization settings here.
+syn_opt
+check_errors extra_opt
+set_clock_uncertainty -setup $clock_uncertainty [get_clocks core_clk]
+report_qor > qor.rpt
+report_timing -max_paths 20 > timing.rpt
+write_sdc > applied.sdc
+check_errors restore_clocks
+write_db -all_root_attributes refined.db
+```
+
+Compare the exported constraints before and after optimization, including
+the membership of each path's source and destination collections. Keep the
+original I/O delays, hold checks, clock periods, exceptions and RAM load.
+Run the mapped library, RAM, setup and crossing checks on the result and
+again after reloading it in a second process. Require the reports to agree
+and every clock group to have zero violating endpoints. Keep the original
+map result separate from the extra pass.
+
+#### Eight-channel 512-bit checkpoint
+
+This experiment used seven passes after the initial map. Each row starts
+from the preceding saved database. A margin applies only during that row's
+optimization. The table records the changes to the saved settings.
+Partitioning stays off from pass 4 onward.
+
+| Pass | Extra setup margin (ps) | Settings applied before `syn_opt` |
+| ---: | ---: | --- |
+| 1, 2 | 0 | Nominal passes |
+| 3 | 2 | `iopt_ultra_optimization true` |
+| 4 | 5 | `partition_based_synthesis false`, `syn_opt_effort extreme` |
+| 5 | 8 | Restrict duplication as below |
+| 6 | 2 | `iopt_ultra_optimization true`, `control_logic_optimization advanced`, `syn_opt_effort high`, `iopt_sequential_duplication false`, `opt_area_recovery false` |
+| 7 | 10 | `iopt_ultra_optimization true`, `syn_opt_effort high`, `opt_area_recovery default`, `control_logic_optimization basic` |
+
+Pass 5 targets the three bits selecting the current execution channel.
+The names below belong to this mapped checkpoint. Check the selection
+before reuse on any other design. Unrestricted duplication also replicated
+a crossing endpoint in an earlier experiment, changing the set of paths
+under the payload budget. That result was discarded.
+
+```tcl
+set blocked [get_db insts -if {.name == *crossing* || .name == *_reg*}]
+set grants [get_db insts -if {.name == */execution/owner_reg*}]
+if {![llength $blocked] || [llength $grants] != 3} {
+    error "Unexpected checkpoint instance selection"
+}
+set_db -quiet $blocked .iopt_allow_inst_dup false
+if {[lsort -unique [get_db $blocked .iopt_allow_inst_dup]] ne "false"} {
+    error "Register duplication restriction failed"
+}
+set_db -quiet $grants .iopt_allow_inst_dup true
+set_db iopt_sequential_duplication true
+set_db iopt_sequential_resynthesis false
+```
+
 ## Private configuration and reproducibility
 
 See [the flow guide](../../tools/rtl-flow/flows.md) for environment injection.

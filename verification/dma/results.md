@@ -80,6 +80,61 @@ reset test moves a global reset through outstanding writes. Every managed
 build hits the execution mux's global stop condition. Independent proofs
 exclude a stopped upstream offer at a sampling edge.
 
+### Mapped timing and area with byte realignment
+
+The timing runs use the seven RTL snapshots above, generated from PDMA
+`a68d0c87` and [my-veryl-cells `a340e1f7`](https://github.com/shady831213/my-veryl-cells/commit/a340e1f7ad656c45232946d350ce074580e717ff).
+The comparison with `030fc85d` holds the profile, target libraries, RAM
+boundary, I/O delays and clocks fixed. The targets are 1 GHz for core
+and memory and 500 MHz for each independent register clock.
+
+The first setup column records the standard synthesis run. Qualification
+requires an independent database reload with matching timing, mapped cell
+identities, RAM inventory and individual crossing slacks. Six profiles
+passed all of these checks. The 512-bit row is provisional. Area is the
+sum of mapped logic cell areas in µm², rounded after calculating the change.
+Crossing slack is the minimum over paths with a 0.5 ns budget.
+
+| Ports | Channels | Memory bits | Atomics | First setup (ps) | Core setup after optimization (ps) | Previous area | New area | Change | Crossing slack (ps) |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 2 | 64 | Off | 0.0 | 0.0 | 42,276 | 43,267 | +2.34% | 197.5 |
+| Direct | 2 | 64 | Both | 0.0 | 0.0 | 42,407 | 44,035 | +3.84% | 196.9 |
+| Work + Admin | 2 | 64 | Both | 0.0 | 0.0 | 44,160 | 46,397 | +5.07% | 200.7 |
+| Work + Admin | 3 | 128 | Off | 0.0 | 0.0 | 80,348 | 80,963 | +0.77% | 165.7 |
+| Direct | 8 | 64 | Both | −21.2 | +0.5 | 97,840 | 99,224 | +1.41% | 196.8 |
+| Work + Admin | 8 | 64 | Both | −10.6 | 0.0 | 98,892 | 99,413 | +0.53% | 198.7 |
+| Work + Admin | 8 | 512 | Both | −36.5 | +0.1 | 281,731 | 281,006 | −0.26% | Pending |
+
+Each eight-channel design underwent another `syn_opt` pass on its saved
+database. This closed the 64-bit Work/Admin build. Direct reached −4.7 ps.
+From that database a further nominal pass missed by 2.3 ps at 106 endpoints.
+A separate pass starting at the same −4.7 ps checkpoint increased the
+core setup uncertainty by 20 ps during optimization. Restoring the nominal
+uncertainty before reporting and saving the database gave +0.5 ps on core
+and 0 ps on memory. The exported timing constraints matched the original
+ones, including each crossing's source and destination sets.
+
+On 512-bit Work/Admin the first two nominal passes reduced the core setup
+deficit to 23.2 ps and then 14.6 ps. The second pass increased the number
+of violations from 2,478 to 4,278. After two more passes, all 20 worst
+paths started at the three execution owner bits. They select the active
+channel's Copy state and influence both the cursor update and the request
+queues. [Restricting register duplication](../../impl/dma/README.md#eight-channel-512-bit-checkpoint)
+to those bits and continuing optimization reduced the deficit from 7.9 ps
+to 5.0 ps and then 3.4 ps. These passes leave the pipeline depth unchanged.
+
+The last 512-bit pass added 10 ps of setup uncertainty during optimization.
+After restoring the original constraints, a separate database reload
+reproduced +0.1 ps on core, 0 ps on memory and +307 ps on both register
+ports, with zero violating endpoints. All three eight-channel databases
+reproduced the original timing constraints and crossing endpoint sets
+with no path adjustments. The mapped cell, RAM and per-crossing timing
+audits for the 512-bit build are still pending.
+
+The [RAM model](../../docs/rtl/memory-budget.md) accounts for pin load.
+The estimates exclude physical SRAM area, power and intrinsic timing.
+Routed timing and synchronizer MTBF still require physical qualification.
+
 ## Independent execution requests, 2026-12-15
 
 The [directional admission test](../../rtl/src/tests/memory/directional.veryl)

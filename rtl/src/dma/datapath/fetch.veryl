@@ -27,41 +27,38 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
     alias package Segment = my_common_cell::ByteSpan::<M::CONTROL_BYTES, BURST_BEATS, 4096>;
     const OFFSET_BITS: u32 = $clog2(CommandLayout::EXTENT + 1);
 
-    var entries        : CommandState::Entry                          [DEPTH];
-    var start_lane     : logic              <12>                      [DEPTH];
-    var complete       : logic              <DEPTH>                          ;
-    var occupied       : logic              <$clog2(DEPTH + 1)>              ;
-    var reader         : logic              <INDEX_BITS>                     ;
-    var writer         : logic              <INDEX_BITS>                     ;
-    var fill           : logic              <INDEX_BITS>                     ;
-    var started        : logic                                               ;
-    var cursor         : logic              <32>                             ;
-    var issuing        : logic                                               ;
-    var stop_issue     : logic                                               ;
-    var discard_returns: logic                                               ;
-    var base           : logic              <64>                             ;
-    var issued_bytes   : logic              <OFFSET_BITS>                    ;
-    var received_bytes : logic              <OFFSET_BITS>                    ;
-    var debt           : logic              <$clog2(MAX_PENDING + 1)>        ;
-    assign valid   = complete[reader];
-    assign head    = entries[reader];
+    var entries   : CommandState::Entry        [DEPTH];
+    var start_lane: logic              <12>    [DEPTH];
+    var complete  : logic              <DEPTH>        ;
+    inst rows : my_common_cell::SlotPort #( INDEX_BITS );
+    inst slots: my_common_cell::OrderedSlotPool #(
+        DEPTH  ,
+    ) (
+        clk        ,
+        rst_n      ,
+        clear      ,
+        slots: rows,
+    );
+    var fill           : logic<INDEX_BITS>             ;
+    var started        : logic                         ;
+    var cursor         : logic<32>                     ;
+    var issuing        : logic                         ;
+    var stop_issue     : logic                         ;
+    var discard_returns: logic                         ;
+    var base           : logic<64>                     ;
+    var issued_bytes   : logic<OFFSET_BITS>            ;
+    var received_bytes : logic<OFFSET_BITS>            ;
+    var debt           : logic<$clog2(MAX_PENDING + 1)>;
+    assign valid   = rows.found && complete[rows.oldest];
+    assign head    = entries[rows.oldest];
     assign pending = debt != 0;
     let position   : logic<32> = if started ? cursor : ring.consumer;
     let start      : logic<65> = (ring.base as 65) + ((position & (ring.capacity - 1)) as 65) * CommandLayout::EXTENT;
     let end_address: logic<65> = start + CommandLayout::EXTENT;
     let bus_failure: logic     = returned && failed && !discard_returns;
-    let reserve    : logic     = enabled && !issuing && !stop_issue && !bus_failure && occupied <: DEPTH && position
-        != ring.producer;
-    inst reserved_rows: my_common_cell::Occupancy #(
-        CAPACITY: DEPTH,
-    ) (
-        clk            ,
-        rst_n          ,
-        clear          ,
-        push : reserve ,
-        pop  : take    ,
-        level: occupied,
-    );
+    assign rows.issue_valid = enabled && !issuing && !stop_issue && !bus_failure && position != ring.producer;
+    assign rows.retire      = take;
+    let reserve: logic = rows.issue_valid && rows.issue_ready;
     inst pending_reads: my_common_cell::Occupancy #(
         CAPACITY: MAX_PENDING,
     ) (
@@ -93,8 +90,6 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
     always_ff (clk, rst_n) {
         if_reset {
             complete        = 0;
-            reader          = 0;
-            writer          = 0;
             fill            = 0;
             cursor          = 0;
             started         = 0;
@@ -105,8 +100,6 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
             received_bytes  = 0;
         } else if clear {
             complete        = 0;
-            reader          = 0;
-            writer          = 0;
             fill            = 0;
             cursor          = 0;
             started         = 0;
@@ -121,7 +114,6 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
                 issued_bytes = 0;
                 cursor       = position + 1;
                 started      = 1;
-                writer       = my_common_cell::IndexMath::next(writer as u32, DEPTH) as INDEX_BITS;
             }
             if issue {
                 issued_bytes += issue_bytes;
@@ -142,21 +134,20 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
                 discard_returns = 1;
             }
             if invalid_address {
-                complete[writer] = 1;
+                complete[rows.allocation] = 1;
             }
             if bus_failure || invalid_address {
                 stop_issue = 1;
             }
             if take {
-                complete[reader] = 0;
-                reader           = my_common_cell::IndexMath::next(reader as u32, DEPTH) as INDEX_BITS;
+                complete[rows.oldest] = 0;
             }
         }
     }
     always_ff (clk) {
         if reserve {
-            base               = start as 64;
-            start_lane[writer] = start as 12;
+            base                        = start as 64;
+            start_lane[rows.allocation] = start as 12;
         }
         if returned && !discard_returns {
             entries[fill].descriptor = (if received_bytes == 0 ? 768'd0 : entries[fill].descriptor)
@@ -166,7 +157,7 @@ module ChannelFetch::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8> #(
             }
         }
         if invalid_address {
-            entries[writer].failed = 1;
+            entries[rows.allocation].failed = 1;
         }
     }
 }

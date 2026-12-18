@@ -20,13 +20,11 @@ module DmaAxiRead::<
         size  : logic <3>             ,
         length: logic <M::LENGTH_BITS>,
     }
-    const INDEX_BITS : u32                                       = if OUTSTANDING >: 1 ? $clog2(OUTSTANDING) : 1;
-    var   issue_ready: logic                                    ;
-    var   found      : logic                                    ;
-    var   allocation : logic      <INDEX_BITS>                  ;
-    var   oldest     : logic      <INDEX_BITS>                  ;
-    var   trackers   : ReadTracker                 [OUTSTANDING];
-    var   beats      : logic      <M::LENGTH_BITS> [OUTSTANDING];
+    const INDEX_BITS: u32 = if OUTSTANDING >: 1 ? $clog2(OUTSTANDING) : 1;
+    inst slots: my_common_cell::SlotPortWith::<B::id_t, B::id_t> #( INDEX_BITS );
+    inst order: my_common_cell::KeyedSlotPool::<B::id_t> #( DEPTH: OUTSTANDING ) ( clk, rst_n, slots );
+    var trackers: ReadTracker                 [OUTSTANDING];
+    var beats   : logic      <M::LENGTH_BITS> [OUTSTANDING];
     // Prepare steering at AR and then one beat ahead. RID only selects
     // the current position. Each interleaved burst advances independently.
     var positions: L::Beat [OUTSTANDING];
@@ -35,13 +33,13 @@ module DmaAxiRead::<
     const BY_ID       : bbool                       = B::ID_LENGTH <: $clog2(OUTSTANDING);
     const SCRATCH_ROWS: u32                         = if BY_ID ? (1 << B::ID_LENGTH) : OUTSTANDING;
     const SCRATCH_BITS: u32                         = if SCRATCH_ROWS >: 1 ? $clog2(SCRATCH_ROWS) : 1;
-    let   scratch     : logic      <SCRATCH_BITS>   = if BY_ID ? axi.rid as SCRATCH_BITS : oldest as SCRATCH_BITS;
-    let   head        : ReadTracker                 = trackers[oldest];
-    let   beat        : logic      <M::LENGTH_BITS> = beats[oldest];
+    let   scratch     : logic      <SCRATCH_BITS>   = if BY_ID ? axi.rid as SCRATCH_BITS : slots.oldest as SCRATCH_BITS;
+    let   head        : ReadTracker                 = trackers[slots.oldest];
+    let   beat        : logic      <M::LENGTH_BITS> = beats[slots.oldest];
     var   input_ready : logic                      ;
     let   take        : logic                       = !atomic_r && axi.rvalid && input_ready;
-    assign axi.arvalid  = port.valid && issue_ready;
-    assign port.ready   = axi.arready && issue_ready;
+    assign axi.arvalid  = port.valid && slots.issue_ready;
+    assign port.ready   = axi.arready && slots.issue_ready;
     assign axi.araddr   = port.request.address;
     assign axi.arlen    = port.request.length as 8;
     assign axi.arsize   = port.request.size as B::size_t;
@@ -55,21 +53,10 @@ module DmaAxiRead::<
     assign axi.arregion = 0;
     assign axi.rready   = atomic_r || input_ready;
     let issue: logic = axi.arvalid && axi.arready;
-    inst order: my_common_cell::KeyedSlotPool #(
-        DEPTH   : OUTSTANDING ,
-        KEY_BITS: B::ID_LENGTH,
-    ) (
-        clk                                    ,
-        rst_n                                  ,
-        issue_valid: issue                     ,
-        issue_key  : axi.arid                  ,
-        issue_ready                            ,
-        allocation                             ,
-        lookup_key : axi.rid                   ,
-        found                                  ,
-        oldest                                 ,
-        retire     : take && axi.rlast && found,
-    );
+    assign slots.issue_valid     = issue;
+    assign slots.issue_sideband  = axi.arid;
+    assign slots.lookup_sideband = axi.rid;
+    assign slots.retire          = take && axi.rlast && slots.found;
     // RLAST releases the tracker at the AXI handshake. Capture everything
     // needed for assembly before a later AR can reuse that row.
     struct ReadBeat {
@@ -102,16 +89,16 @@ module DmaAxiRead::<
         s_valid: axi.rvalid && !atomic_r,
         s_ready: input_ready            ,
         s_data : ReadBeat'{
-            tag          : head.tag           ,
-            scratch      : scratch            ,
-            index        : beat               ,
-            position     : positions[oldest]  ,
-            data         : axi.rdata          ,
-            resp         : axi.rresp          ,
-            user         : axi.ruser          ,
-            last         : axi.rlast          ,
+            tag          : head.tag               ,
+            scratch      : scratch                ,
+            index        : beat                   ,
+            position     : positions[slots.oldest],
+            data         : axi.rdata              ,
+            resp         : axi.rresp              ,
+            user         : axi.ruser              ,
+            last         : axi.rlast              ,
             expected_last: beat == head.length,
-            orphan       : !found             ,
+            orphan       : !slots.found           ,
         },
         m_valid : valid                     ,
         m_ready : !terminal || receipt_ready,
@@ -158,23 +145,23 @@ module DmaAxiRead::<
     );
     always_ff (clk) {
         if issue {
-            trackers[allocation]  = ReadTracker'{
-                tag                  : port.request.tag                    ,
-                lane                 : port.request.address as M::DATA_SIZE,
-                size                 : port.request.size                   ,
-                length               : port.request.length                 ,
+            trackers[slots.allocation]  = ReadTracker'{
+                tag                        : port.request.tag                    ,
+                lane                       : port.request.address as M::DATA_SIZE,
+                size                       : port.request.size                   ,
+                length                     : port.request.length                 ,
             };
-            beats[allocation]     = 0;
-            positions[allocation] = L::locate(port.request.address as M::DATA_SIZE, port.request.size, 0);
+            beats[slots.allocation]     = 0;
+            positions[slots.allocation] = L::locate(port.request.address as M::DATA_SIZE, port.request.size, 0);
         }
         if valid && !terminal {
             partial[matched.scratch] = next_result;
         }
-        if take && found && !axi.rlast {
+        if take && slots.found && !axi.rlast {
             // An overdue RLAST must never wrap back to a fresh accumulator.
             if !(&beat) {
-                beats[oldest]     = beat + 1;
-                positions[oldest] = L::locate(head.lane, head.size, (beat as u32) + 1);
+                beats[slots.oldest]     = beat + 1;
+                positions[slots.oldest] = L::locate(head.lane, head.size, (beat as u32) + 1);
             }
         }
     }

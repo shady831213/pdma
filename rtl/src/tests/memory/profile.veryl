@@ -52,6 +52,7 @@ module MemoryWideProfileTest {
         for cycle in 0..100 {
             port.valid            = offered <: 4;
             port.request.write    = 1;
+            port.request.selector = 32'h80000123;
             port.request.tag.slot = (offered + 1) as M::SLOT_BITS;
             port.request.address  = 64'h1000 + offered * 64;
             port.request.size     = 4;
@@ -64,6 +65,7 @@ module MemoryWideProfileTest {
             }
             if axi.awvalid && axi.awready {
                 $assert(axi.awaddr == 64'h1000 + addresses * 64 && axi.awlen == 3, "STREAM_ADDRESS_ORDER");
+                $assert(axi.awuser == 35'h080000123, "WRITE_CONTEXT_HIGH_BIT");
                 addresses += 1;
             }
             if axi.wvalid && axi.wready {

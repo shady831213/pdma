@@ -1,5 +1,13 @@
 # Whole-DMA FSM coverage
 
+## Typed slot ports
+
+The two-channel builds now report 261/486 transitions. Extraction adds one
+`Write → Read` arc per physical row. All 16 new arcs are unhit. The change
+in the denominator comes from how the tool interprets the allocation mux
+after the cursors moved into a separate module. The following section records
+the earlier denominator.
+
 ## Reset during live traffic
 
 The expanded whole-DMA regressions reach **261/470** extracted transitions on
@@ -86,7 +94,22 @@ The [regression results](results.md) identify the immutable designs and seeds.
 
 ## Burst rows
 
-The table accounts for all 14 missing transitions of one row. Each transition
+The [window proof](coverage/window_ownership.py) checks the added
+`Write → Read` arc on the emitted RTL. Its query asks whether any row,
+including one in an unselected channel, can make that transition in one
+edge. The only state assumption is the separately proven owner range.
+The proof checks the Read and Write encodings against the issue masks for
+each selected channel and requires a satisfiable `Write → Writing` control.
+That control demonstrates an allowed step in the extracted model.
+
+A row in Write has data waiting for a write request. Allocation requires
+a free row or the exact retiring head. Only Done and a Writing head with a
+successful receipt can retire. A failed read can restore Read from Reading.
+None of these paths allow a pending Write to become Read. Reset and clear
+put the row in Free.
+
+The table accounts for the 14 missing transitions per row at the original
+baseline. Each transition
 names the state **before and after a clock edge**. The issue selector reads the
 pre-edge state; several assignments can target a row, and head retirement and
 tail allocation have final priority. See [CopyWindow](../../rtl/src/dma/datapath/execution/copy/window.veryl).

@@ -6,6 +6,10 @@ in each test. Shared support must not become a second hardware executor.
 `registers/` covers access, storage and the CSR bridge; `execution/` covers command
 ownership and the burst window; `memory/` covers endpoint transfers and streaming.
 
+The common-cell suite checks the slot protocols, including cursor wrap,
+clear and full-window reuse. DMA tests check the payload lifetime, return
+identity and completion conditions at each integration point.
+
 The DMA register and layout tests cover:
 
 | Test | Observable behavior |
@@ -50,7 +54,7 @@ The configurable-resource tests exercise directional credits, retained rows and 
 
 | Test | Observable behavior |
 | --- | --- |
-| `FetchWindowTest` | Withhold R until two complete descriptors have issued; verify capacity, ordered error delivery and reset |
+| `FetchWindowTest` | Withhold R until two complete descriptors have issued, then check ordered error delivery, reset and next-cycle reuse of a full window |
 | `IndependentFetchTest` | Hold A’s fetch returns while B completes a Fence and reset A between its terminal responses |
 | `FetchArbitrationTest` | Execution wins a free AR; a stalled descriptor AR retains priority and permits an independent write |
 | `MemoryResponseCodesTest` | All RESP and reason combinations on a read, store and AtomicSwap |

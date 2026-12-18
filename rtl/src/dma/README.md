@@ -55,9 +55,12 @@ memory/
   axi/atomic_return.veryl        Atomic old-value assembly and R/B completion
 ```
 
-Both tops instantiate `core: DmaCore`. Its read and write lanes each
-use a `my_common_cell::KeyedSlotPool` to
-retire its physical rows in issue order per ID. `DmaChannels` carries control/engine wires.
+Both tops instantiate `core: DmaCore`. Fetch uses `OrderedSlotPool` for
+descriptor reservations. Copy uses `OrderedSlotCursors` directly because
+each row already tracks its own availability. Each AXI lane uses a
+`KeyedSlotPool` to retire physical rows in issue order per ID. The request
+and response IDs enter on separate sidebands. All three cells live in
+`my_common_cell`. `DmaChannels` carries control/engine wires.
 Each channel's registers remain in `core.control.registers.channels[i].owner` and its
 rings in `command_ring`/`event_ring`. Accepted-command state and retained bytes
 belong to the execution engine. One shared RAM is banked across channels; there

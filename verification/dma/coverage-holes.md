@@ -6,7 +6,7 @@ The [review table](coverage/points.tsv) identifies the channel profile, instance
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
 An entry can record successive locations as
-`original => native top => AXI beat slices => separate execution queues => byte realignment`.
+`original => native top => AXI beat slices => separate execution queues => byte realignment => typed slots`.
 The same rule applies to expressions, outcomes and the profiles selected
 for an exclusion. A new revision can retire an exclusion for one profile
 while retaining the historical review for older snapshots.
@@ -20,9 +20,37 @@ The byte realignment revision moves the common instance from `dma.hardware`
 to `dma.core`. A site marked `retired` contributes no exclusion for that
 revision. The old size selection and response decoding expressions were
 removed from callers. A newly observed hole still needs its own evidence.
+
+The typed-slot revision moves memory width checks into the AXI endpoint
+and checks the channel count in the core. Fetch now presents an offer to
+the pool independently of available capacity. The failure-frontier check
+therefore applies to the offer. A reservation still needs both the offer
+and the pool's ready signal. The writer and reader now check credit and
+return identity through their respective typed ports.
+
+The [slot table](coverage/slot-points.tsv) identifies the additional
+constant-configuration checks, the disabled Fetch bypass and the keyed
+trackers' unreachable clear and unmatched retirement cases. Each AXI
+tracker keeps its tags live through a channel reset. Neither instance
+connects the optional synchronous clear input. Both qualify retirement
+with a lookup hit. The old writer issue-credit exception is retired.
+The [burst-row review](fsm-holes.md#burst-rows) covers the additional
+extracted transition and the proof that checks it.
+
 The retained-row proofs select each channel's actual counter registers
 under `copy.pending[c].transfers`. All previous checks remain required.
-The admission proof also checks upstream offers during global stop.
+For the ordered pool the admission proof retains both
+`fetch.slots.cursors.head_index` and `fetch.slots.reserved.level`.
+The count qualifies the reserved head and the completion bitmap qualifies
+the payload. Cutting the count would let a solver change availability
+independently of a reservation or release. Older snapshots use `fetch.reader` and
+the completion bitmap directly.
+For depths with unused index encodings, the proof checks the fetch head and
+both shared Copy cursors at reset and across each transition. The fetch
+depth comes from the completion bits. The Copy row count comes from the
+snapshot configuration. Checking every partition rules out an out-of-range
+row in one channel aliasing a neighboring channel's retained data.
+The proof also checks upstream offers during global stop.
 For the physical register-port configurations, the checker relocates unchanged
 datapath, memory and bus cells to their elaborated instance paths. The
 [register port table](coverage/register-port-points.tsv) identifies the

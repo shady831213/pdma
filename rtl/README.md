@@ -4,12 +4,12 @@ For code-corresponding block diagrams, state machines and timing, see the
 [implemented microarchitecture](../docs/rtl/microarchitecture.md) and
 [performance report](../docs/rtl/performance.md).
 
-The byte realignment candidate requires
-[my-veryl-cells at a340e1f7](https://github.com/shady831213/my-veryl-cells/tree/a340e1f7ad656c45232946d350ce074580e717ff/my_common_cell).
-The published `my_common_cell` 0.4.0 pin alone cannot build this checkpoint.
+The typed slot candidate requires both packages from
+[my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/tree/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab).
+The published pins alone cannot build this checkpoint.
 For review, generate a temporary project with [configuration.py](flow/configuration.py)
-and add a native `path` override on its `my_common_cell` dependency pointing to
-that checkout's `my_common_cell` directory. Leave the RAM provider unchanged.
+and add native `path` overrides on `my_common_cell` and `my_generic_tech_cell`.
+Point each override at the matching directory in that checkout.
 Update the tracked manifest and lock file together after the shared release.
 
 This directory contains the in-progress core RTL for PDMA, a programmable copy

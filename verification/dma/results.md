@@ -4,6 +4,83 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Typed slot ports, local integration review, 2026-12-18
+
+This review used both packages from
+[my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/commit/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab)
+through local Veryl dependency overrides. The published pins do not supply
+these new interfaces.
+CC and Cranelift each passed 59 DMA tests. The [write profile test](../../rtl/src/tests/memory/profile.veryl)
+now checks that the highest selector bit reaches AWUSER. A separate instance
+with undersized address sidebands failed at time zero.
+
+| Channels × memory width | Fetch depth | Copy slots | Seed 19 | Seed 41 |
+| --- | ---: | ---: | ---: | ---: |
+| 3 × 128 | 3 | 3 | 8 | 8 |
+| 8 × 512 | 2 | 8 | 20 | 19 |
+
+All 55 scenario runs passed. Seed 19 alone included `window_write_replay`.
+Both eight-channel seeds matched the previous 16 KiB descriptor-to-Fence
+measurements of 325 cycles aligned and 365 cycles unaligned.
+
+Admission checks covered these configurations, a two-channel direct
+profile, its depth-one Fetch variant and the standard three-channel profile.
+Window ownership checks covered the standard two-, three- and eight-channel
+profiles. Across these checks, 788 counterexample queries were unsatisfiable
+and 36 reachability witnesses were satisfiable. The non-power-of-two profile
+also checks that each Fetch head and both Copy cursors stay in range.
+
+The inferred register and memory bit counts stayed unchanged on the
+two-channel direct and eight-channel wide profiles.
+
+### Full regression checkpoint
+
+The seven qualification plans matched the previous byte realignment runs
+test for test and seed for seed. All 2,608 runs passed. The checker rejected
+all nine mutations in each build with their expected diagnostics. All four
+proof programs passed on every profile, including the new
+[pending write check](fsm-holes.md#burst-rows).
+
+| Profile | Runs | Coverage review at checkpoint |
+| --- | ---: | --- |
+| Direct 2 × 64 without atomics | 306 | Closed |
+| Direct 2 × 64 with atomics | 290 | Closed |
+| Managed 2 × 64 | 291 | Closed |
+| Managed 3 × 128 | 353 | Closed |
+| Direct 8 × 64 | 451 | Pending |
+| Managed 8 × 64 | 451 | Pending |
+| Managed 8 × 512 | 466 | Pending |
+
+Closure includes functional coverage, selected AXI VIP bins, assertion
+witnesses and reviewed line, branch, condition, FSM and port toggle holes.
+Internal toggles are diagnostic. Mapped timing and area for this change
+remain under review. The results below for the December 16 implementation
+serve as the comparison baseline.
+
+Across the [bandwidth matrix](../../docs/rtl/performance.md), all 105
+cycle counts matched that baseline. The separate unaligned sweep matched
+the expected read and write beat counts for 158 offset pairs. The extra
+four-, five-, six- and seven-channel builds passed four cases each. The
+first five-channel compile timed out before simulation. Two independent
+fresh builds each passed all four cases.
+
+### Crossing review
+
+The seven source-bound [reviews](../../impl/dma/reviews) closed 280 CDC
+and 36,859 RDC findings. The eight-channel 512-bit profile accounted for
+43 CDC and 8,326 RDC findings. Every reviewed count matched its exact
+destinations and reset scopes.
+
+Moving the Fetch head index into the slot pool exposed an additional
+768-bit internal mux output per Fetch instance in the elaborated design.
+For each of the 33 instances across these builds the review resolved all
+768 output pins individually. Each pin had zero loads and no sequential
+endpoint. As a positive control, both stored descriptor rows and the live
+head had consumers on every bit. The exclusion covers only the unused
+output on each identified instance. A changed elaboration, a connected
+sink or a new destination needs another review. The checks do not qualify
+post-route timing or synchronizer MTBF.
+
 ## Byte realignment, 2026-12-16
 
 The seven source-bound crossing reviews accounted for 280 CDC and 25,368 RDC
@@ -88,12 +165,13 @@ The comparison with `030fc85d` holds the profile, target libraries, RAM
 boundary, I/O delays and clocks fixed. The targets are 1 GHz for core
 and memory and 500 MHz for each independent register clock.
 
-The first setup column records the standard synthesis run. Qualification
-requires an independent database reload with matching timing, mapped cell
-identities, RAM inventory and individual crossing slacks. Six profiles
-passed all of these checks. The 512-bit row is provisional. Area is the
-sum of mapped logic cell areas in µm², rounded after calculating the change.
-Crossing slack is the minimum over paths with a 0.5 ns budget.
+All seven profiles passed the December 18 setup review. Four met the
+targets in the standard run shown in the first setup column. The three
+eight-channel profiles required extra optimization. Independent database
+reloads reproduced the timing results, mapped cell identities, RAM inventory
+and individual crossing slacks. Area is the sum of mapped logic cell areas
+in µm², rounded after calculating the change. Crossing slack is the minimum
+over paths with a 0.5 ns budget.
 
 | Ports | Channels | Memory bits | Atomics | First setup (ps) | Core setup after optimization (ps) | Previous area | New area | Change | Crossing slack (ps) |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -103,7 +181,7 @@ Crossing slack is the minimum over paths with a 0.5 ns budget.
 | Work + Admin | 3 | 128 | Off | 0.0 | 0.0 | 80,348 | 80,963 | +0.77% | 165.7 |
 | Direct | 8 | 64 | Both | −21.2 | +0.5 | 97,840 | 99,224 | +1.41% | 196.8 |
 | Work + Admin | 8 | 64 | Both | −10.6 | 0.0 | 98,892 | 99,413 | +0.53% | 198.7 |
-| Work + Admin | 8 | 512 | Both | −36.5 | +0.1 | 281,731 | 281,006 | −0.26% | Pending |
+| Work + Admin | 8 | 512 | Both | −36.5 | +0.1 | 281,731 | 281,006 | −0.26% | 156.0 |
 
 Each eight-channel design underwent another `syn_opt` pass on its saved
 database. This closed the 64-bit Work/Admin build. Direct reached −4.7 ps.
@@ -123,13 +201,18 @@ queues. [Restricting register duplication](../../impl/dma/README.md#eight-channe
 to those bits and continuing optimization reduced the deficit from 7.9 ps
 to 5.0 ps and then 3.4 ps. These passes leave the pipeline depth unchanged.
 
-The last 512-bit pass added 10 ps of setup uncertainty during optimization.
+The 512-bit profile required seven extra passes. The last pass added 10 ps
+of setup uncertainty during optimization.
 After restoring the original constraints, a separate database reload
 reproduced +0.1 ps on core, 0 ps on memory and +307 ps on both register
 ports, with zero violating endpoints. All three eight-channel databases
 reproduced the original timing constraints and crossing endpoint sets
-with no path adjustments. The mapped cell, RAM and per-crossing timing
-audits for the 512-bit build are still pending.
+with no path adjustments.
+
+The 512-bit audit confirmed one 64-row × 4,096-bit Copy RAM boundary
+and no ULVT cells. All 24 crossing checks met the 0.5 ns budget with
+at least 156.0 ps of slack. The 16 local synchronizer stage checks
+retained normal clock timing with a minimum slack of 820.6 ps.
 
 The [RAM model](../../docs/rtl/memory-budget.md) accounts for pin load.
 The estimates exclude physical SRAM area, power and intrinsic timing.

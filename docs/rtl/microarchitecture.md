@@ -60,10 +60,12 @@ DmaConfigured
       │        └─ event_ring: RingRegisters
       ├─ datapath: DmaDatapath                   datapath/datapath.veryl
       │  ├─ producers[c].active.fetch           ChannelFetch，私有描述符 FIFO
+      │  │  └─ slots: OrderedSlotPool           预留行数与消费顺序
       │  └─ execution: DmaExecutionEngine        datapath/execution/engine.veryl
       │     ├─ maintenance: DmaContextMaintenance  context Drain/Abort
       │     ├─ segments: CopySegments            datapath/execution/copy/segments.veryl
       │     └─ copy: CopyWindow                 datapath/execution/copy/window.veryl
+      │        ├─ pending[c].slots: OrderedSlotCursors  每个 channel 的分配与退休游标
       │        └─ buffers: Ram1R1W              按 channel 保留行的共享 RAM
       ├─ transport: DmaMemoryCdc
       │  ├─ fetch_crossing: AsyncQueue          窄描述符读请求
@@ -655,6 +657,21 @@ sequenceDiagram
 | G1（恢复命令） | 原命令重新获得引擎 | 标量写从 WordIssue 重试原值，Copy/Fill 从保留的 burst 窗口继续。consumer 保持原值 |
 
 F0…Fn 可与另一命令执行重叠。各域时钟相位、反压和同一 channel 的前序任务决定实际启动延迟。
+
+[ChannelFetch](../../rtl/src/dma/datapath/fetch.veryl) 的 `OrderedSlotPool` 用
+`SlotPort` 传递分配和退休信号。预留时占用一行，分段回填由独立的 `fill` 游标推进。
+`found` 表示队头已经预留，只有 `complete[oldest]` 同时有效时才能交给执行引擎。
+队满时，即使本拍消费队头，也要到下一拍才能再次预留。
+
+AXI 读写通道各有一个 `KeyedSlotPool`，通过 `SlotPortWith` 传递两份独立的 ID。
+读通道在 AR 握手时用 ARID 分配行，逐拍用 RID 查询，接收对应的 RLAST 后释放。
+写通道在接收写请求时用该请求的 ID 分配行，接收对应 B 响应时用 BID 退休。
+两端 ID 可以不同。槽池只维护行的归属与顺序，传输标签、拍计数和数据由各通道保存。
+
+[CopyWindow](../../rtl/src/dma/datapath/execution/copy/window.veryl) 直接使用
+`OrderedSlotCursors`。尾行状态已经给出容量信息。仅当本拍退休的是这一行时，才允许同拍复用
+已占用的尾行。其他行先完成只更新该行状态。清空时，窗口与预取各自在清除本地行状态的
+同一边沿复位游标。
 
 ### 10.2 一笔 burst 的稳态直通时序
 

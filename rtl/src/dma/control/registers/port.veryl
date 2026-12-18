@@ -12,7 +12,14 @@ module DmaRegisterPort::<R: $std::axi4_lite_prototype> #(
     cfg: modport 'registers $std::axi4_lite_if::<R>::slave,
     operation: modport 'core DmaRegisterOperation::ingress,
 ) {
-    inst source_port: 'registers my_common_cell::RegisterPort;
+    initial {
+        if R::ADDRESS_WIDTH != 32 {
+            $fatal(1, "DMA requires 32-bit register addresses");
+        }
+    }
+    // Use the frontend's exact specialization on the AXI side. The mailbox
+    // carries the fixed DMA register ABI into the core.
+    inst source_port: 'registers my_common_cell::RegisterPort::<R::ADDRESS_WIDTH>;
     inst frontend: my_common_cell::AxiLiteRegisterFrontend::<R> (
         clk: reg_clk, rst_n: reg_rst_n, axi: cfg, core: source_port,
     );

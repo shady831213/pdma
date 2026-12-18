@@ -21,6 +21,14 @@
 从 32 位增至 512 位，这个错位场景的整条任务吞吐提高约 13.1 倍。
 这组结果只覆盖指定的错位模式和零附加延迟，不能代表所有 offset 和存储延迟。
 
+12 月 16 日的 8 通道 × 512 位[映射时序复核](../../verification/dma/results.md#mapped-timing-and-area-with-byte-realignment)
+在 core 和 bus 均为 1 GHz 的约束下通过。该配置的错位任务用时 365 拍，
+按目标频率折算为 44.89 GB/s。综合只计入 RAM 端口负载，实际带宽还需结合
+SRAM 时序、布线和外部存储系统验证。
+
+12 月 18 日引入公共槽位接口后，15 档配置的 105 个周期测量值与上述基线逐项一致。
+新版本的映射时序和面积需单独复核，进展见[回归记录](../../verification/dma/results.md#full-regression-checkpoint)。
+
 与 `030fc85d` 的测量基线相比，15 档配置的对齐短任务、长任务、连续流、SG 和
 两个种子的全通道批量共 90 个周期数逐项相同。[带宽回归](../../verification/dma/README.md#copy-bandwidth-matrix)
 分别检查对齐和错位任务，保留对齐连续流每增加一拍传输一个完整总线字的要求。

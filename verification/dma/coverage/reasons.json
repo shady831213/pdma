@@ -189,6 +189,10 @@
     "reason": "The frontdoor failure-frontier test checks late producer publication and recovery on every channel. FetchWindow drives the harder coincidence directly: one reserved head has both fragments outstanding, there is another free row, and the producer grows on the edge returning the first failed R. The terminal reply drains the remaining debt and the successor never issues.",
     "evidence": "rtl/src/tests/execution/fetch_window.veryl; verification/dma/tests/dut/commands/descriptor.svh"
   },
+  "fetch-no-bypass": {
+    "reason": "Fetch uses the ordered pool with same-edge reuse disabled. A full pool cannot advertise the retiring row until the following cycle. Reuse with slot_ready low is reachable only in the separate Copy cursors, where that option is enabled.",
+    "evidence": "rtl/src/dma/datapath/fetch.veryl; rtl/src/tests/execution/fetch_window.veryl; docs/rtl/organization-review.md#stream-realignment-and-integration-boundaries"
+  },
   "fetch-range": {
     "reason": "Enabling an immutable ring bounds base + capacity * entry_size. The masked slot is below capacity, so a reserved entry cannot overflow. The per-channel range assertion has real reservations.",
     "evidence": "verification/dma/coverage-holes.md#line-and-branch-attribution",
@@ -284,6 +288,14 @@
     "reason": "EventPublicationTest holds publication without credit, verifies the offered address, write direction and stalled producer, and intervenes with reset, disabled geometry or fatal before restoring credit. After credit returns, it checks the suppressed write, unchanged producer and precise channel/device fault scope. The full-device publication/reset test separately checks accepted events and Fence markers.",
     "evidence": "rtl/src/tests/execution/event_publication.veryl; verification/dma/tests/dut/recovery/return_pressure.svh"
   },
+  "live-axi-tags": {
+    "reason": "Both AXI trackers tie the keyed pool clear input low by using its default. Channel reset drains responses and cannot erase the outstanding tags or the sparse per-ID order. The reset branch remains required. Only the synchronous clear terms and clear assignments are unreachable.",
+    "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl; docs/rtl/organization-review.md#stream-realignment-and-integration-boundaries"
+  },
+  "matched-retirement": {
+    "reason": "A reader retires only an accepted last beat with a matching ID. A writer retires only an accepted B with a matching ID. Each retire input is explicitly gated by that pool's found output, excluding retire with no hit even on an orphan response.",
+    "evidence": "rtl/src/dma/memory/axi/read.veryl; rtl/src/dma/memory/axi/write.veryl"
+  },
   "read-burst": {
     "reason": "The read endpoint issues INCR, encoded as 01.",
     "evidence": "rtl/src/dma/memory/axi/read.veryl"
@@ -361,6 +373,10 @@
     "reason": "Only a receipt for a row already in Writing can set Done.",
     "evidence": "verification/dma/fsm-holes.md#burst-rows"
   },
+  "row-write-retained": {
+    "reason": "A pending Write is neither free nor retiring. Allocation can install Read only in a free row or the exact retiring head. A failed read can restore Read only from Reading. The configured window proof excludes a one-step Write to Read transition in any physical row and admits Write to Writing.",
+    "evidence": "verification/dma/coverage/window_ownership.py; verification/dma/fsm-holes.md#burst-rows; rtl/src/dma/datapath/execution/copy/window.veryl"
+  },
   "segmented-copy": {
     "reason": "The segmented predicate explicitly includes opcode == COPY. Starting a segmented non-Copy command cannot satisfy this vector.",
     "evidence": "rtl/src/dma/datapath/execution/engine.veryl"
@@ -422,6 +438,10 @@
   "word-intervention": {
     "reason": "WordAdmissionTest grants a valid Fence then injects an orphan protocol failure before decode; the consumer stays still. It separately holds the scalar request without credit and either asserts channel reset, injects device fatal, or returns credit. Reset and fatal suppress the request and event; the no-error control accepts the specified address/data exactly once and retires on B. These edges are qualified at the actual engine port.",
     "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/datapath/execution/engine.veryl"
+  },
+  "slot-configuration": {
+    "reason": "These are initialization guards on elaboration constants. The resolved builds have positive queue and tracker capacities, legal FIFO depths, matching channel counts, row indices, key and RAM ports, 32-bit register addresses and 64-bit memory addresses. The AXI widths, USER fields and burst bounds are fixed by each profile. No runtime stimulus can change these dimensions.",
+    "evidence": "docs/rtl/configuration.md; rtl/src/dma/core.veryl; rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/control/registers/port.veryl; verification/dma/coverage-holes.md#how-to-read-a-reviewed-point"
   },
   "write-fifo-credit": {
     "reason": "A write reserves one outstanding row and enqueues that same row into both FIFOs. The address FIFO releases it on AW, and the data FIFO on WLAST. The tracker retires a matched B only after both have completed. Both FIFOs have tracker depth, so either full FIFO accounts for every outstanding credit: pool issue_ready must be low. The endpoint test fills the capacity once with AW blocked and once with W blocked, checks that the independent side advances fully and checks every returned slot after B.",

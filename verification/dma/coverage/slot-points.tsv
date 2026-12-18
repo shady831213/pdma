@@ -1,0 +1,75 @@
+profiles	reason	metric	owner	site	outcome	detail
+typed-slots	row-write-retained	fsm	integration.dma.core.datapath.execution.copy	states_{row}	State_Write->State_Read	-
+typed-slots	slot-configuration	branch	integration.dma.{ingress}	14	1	-
+typed-slots	slot-configuration	line	integration.dma.{ingress}	15	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.control	15	1	-
+typed-slots	slot-configuration	line	integration.dma.core.control	16	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution	20	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.execution	21	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution.copy.buffers	17	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.execution.copy.buffers	19	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution.copy.buffers.u_ram	10	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.execution.copy.buffers.u_ram	12	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution.copy.pending[{channel}].slots	16	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.execution.copy.pending[{channel}].slots	17	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution.copy.pending[{channel}].transfers	11	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.execution.copy.pending[{channel}].transfers	12	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.producers[{channel}].active.fetch.pending_reads	11	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.producers[{channel}].active.fetch.pending_reads	12	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.producers[{channel}].active.fetch.slots	10	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.producers[{channel}].active.fetch.slots	11	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.producers[{channel}].active.fetch.slots.cursors	16	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.producers[{channel}].active.fetch.slots.cursors	17	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.datapath.producers[{channel}].active.fetch.slots.reserved	11	1	-
+typed-slots	slot-configuration	line	integration.dma.core.datapath.producers[{channel}].active.fetch.slots.reserved	12	miss	-
+typed-slots	fetch-no-bypass	condition	integration.dma.core.datapath.producers[{channel}].active.fetch.slots.cursors	21	0 1	SUB-EXPRESSION (slot_ready || reuse)
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	18	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	20	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	22	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	26	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	28	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	32	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	34	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	41	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	43	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	46	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint	48	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint	49	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.read_grant	10	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.read_grant	11	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.reader.order	13	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.reader.order	14	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.reader.order	16	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.reader.order	17	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.reader.order.order	17	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.reader.order.order	18	miss	-
+typed-slots	live-axi-tags	condition	integration.dma.core.endpoint.reader.order	22	0 1	EXPRESSION (((!clear)) && ((!(&used))))
+typed-slots	live-axi-tags	condition	integration.dma.core.endpoint.reader.order	23	0 1	EXPRESSION (((!clear)) && hit)
+typed-slots	matched-retirement	condition	integration.dma.core.endpoint.reader.order	25	1 0	EXPRESSION (slots.retire && slots.found)
+typed-slots	live-axi-tags	branch	integration.dma.core.endpoint.reader.order	35	0 1 - -	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.reader.order	38	miss	-
+typed-slots	live-axi-tags	branch	integration.dma.core.endpoint.reader.order.order	42	0 1 - - -	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.reader.order.order	46	miss	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.reader.order.order	47	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.writer.order	13	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.writer.order	14	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.writer.order	16	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.writer.order	17	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.endpoint.writer.order.order	17	1	-
+typed-slots	slot-configuration	line	integration.dma.core.endpoint.writer.order.order	18	miss	-
+typed-slots	live-axi-tags	condition	integration.dma.core.endpoint.writer.order	22	0 1	EXPRESSION (((!clear)) && ((!(&used))))
+typed-slots	live-axi-tags	condition	integration.dma.core.endpoint.writer.order	23	0 1	EXPRESSION (((!clear)) && hit)
+typed-slots	matched-retirement	condition	integration.dma.core.endpoint.writer.order	25	1 0	EXPRESSION (slots.retire && slots.found)
+typed-slots	live-axi-tags	branch	integration.dma.core.endpoint.writer.order	35	0 1 - -	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.writer.order	38	miss	-
+typed-slots	live-axi-tags	branch	integration.dma.core.endpoint.writer.order.order	42	0 1 - - -	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.writer.order.order	46	miss	-
+typed-slots	live-axi-tags	line	integration.dma.core.endpoint.writer.order.order	47	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.transport.fetch_crossing.queue	19	1	-
+typed-slots	slot-configuration	line	integration.dma.core.transport.fetch_crossing.queue	20	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.transport.read_crossing.queue	19	1	-
+typed-slots	slot-configuration	line	integration.dma.core.transport.read_crossing.queue	20	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.transport.write_crossing.queue	19	1	-
+typed-slots	slot-configuration	line	integration.dma.core.transport.write_crossing.queue	20	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.transport.response_crossing.queue	19	1	-
+typed-slots	slot-configuration	line	integration.dma.core.transport.response_crossing.queue	20	miss	-

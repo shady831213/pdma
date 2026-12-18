@@ -37,7 +37,17 @@ ATOMIC_DISABLED = {
 # builds share channel logic but have different SIZE and Compare encodings.
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
+SLOT_PROFILES = {
+    '2cae4603adc6c0a957143716f924a79a5f4f4a3fe312be33cd10dc509bc57966': 'direct-basic-2',
+    '9b5367e0845c26fbdc984176711e5a5a70258e2ccd18444b6328141a28e56a84': 'direct-2',
+    '59ae4facf3c854983442580333f1c37ffe0248e2e008c1bce12e89fe13ed98b9': 'split-2',
+    '5dceb100b57fe3a3384950c398bc977709998952a829b4d6831bbefdae1c21b8': 'split-wide-3',
+    '25f7f4166123af6c2c2e08ee23e31fda6c95c5c9116f709e80f1067fea9952ec': 'direct-8',
+    '0b4806b2122c3949371a50a472f4f152abb73b148a17262adbf6f3a6047f3be8': 'split-8',
+    '929d3c07d370728d9a82f37ce7055b4db00ba1bb1d7377fa834dcf55ff9412cf': 'split-8',
+}
 REALIGNED_PROFILES = {
+    **SLOT_PROFILES,
     '1e4b5a86342b875b82fe11f56bfac7ea2f6ec05c848989cdcc9754fe03d7589c': 'direct-basic-2',
     'f158a6c4303b56b8c77e54122abccbb3904651fb809f2ba4bd7d2abd2a507745': 'direct-2',
     '5fd10eb2ee2ba1045a653c4165d496af1021aabffdb67a141f3536c1eb6629e6': 'split-8',
@@ -172,6 +182,8 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
     revision = 2 if beat_profile else int(native_top or register_ports is not None)
     if digest in DIRECTIONAL_PROFILES:
         revision = 4 if digest in REALIGNED_PROFILES else 3
+    if digest in SLOT_PROFILES:
+        revision = 5
 
     def coordinate(value):
         locations = value.split(' => ')
@@ -195,6 +207,8 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
         tables.append(('admin-work-points.tsv' if admin_work else 'register-port-points.tsv', selectors))
     if disabled:
         tables.append(('atomic-disabled-points.tsv', selectors))
+    if digest in SLOT_PROFILES:
+        tables.append(('slot-points.tsv', {'typed-slots'}))
     for filename, profiles in tables:
         with (REVIEWS / filename).open() as stream:
             table = csv.DictReader(stream, delimiter='\t')

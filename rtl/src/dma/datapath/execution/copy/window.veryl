@@ -5,33 +5,29 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     param CHANNEL_COUNT: u32 = 1                                                                ,
     const ROW_BITS     : u32 = if CHANNEL_COUNT * SLOTS >: 1 ? $clog2(CHANNEL_COUNT * SLOTS) : 1,
 ) (
-    clk                : input   clock                                                                                     ,
-    rst_n              : input   reset_async_low                                                                           ,
-    selected           : input   DmaMemory::Channel                                                                        ,
-    selected_valid     : input   logic                                                                                     ,
-    start              : input   logic                                                  <CHANNEL_COUNT>                    ,
-    cancel             : input   logic                                                  <CHANNEL_COUNT>                    ,
-    clear              : input   logic                                                  <CHANNEL_COUNT>                    ,
-    resume             : input   logic                                                  <CHANNEL_COUNT>                    ,
-    fill               : input   logic                                                                                  = 0,
-    fill_pattern       : input   u64                                                                                    = 0,
-    source             : input   logic                                                  <64>                               ,
-    destination        : input   logic                                                  <64>                               ,
-    length             : input   logic                                                  <64>                               ,
-    source_context     : input   logic                                                  <32>                               ,
-    destination_context: input   logic                                                  <32>                               ,
-    done               : output  logic                                                  <CHANNEL_COUNT>                    ,
-    drained            : output  logic                                                  <CHANNEL_COUNT>                    ,
-    parked             : output  logic                                                  <CHANNEL_COUNT>                    ,
-    error_code         : output  logic                                                  <32>            [CHANNEL_COUNT]    ,
-    error_prefix       : output  logic                                                  <64>            [CHANNEL_COUNT]    ,
-    error_ready        : output  logic                                                  <CHANNEL_COUNT>                    ,
-    protocol_error     : output  logic                                                  <CHANNEL_COUNT>                    ,
-    memory             : modport DmaMemoryPort::<
-        DATA_BYTES ,
-        BURST_BEATS,
-        SLOTS      ,
-    >::master                                   ,
+    clk                : input   clock                                                ,
+    rst_n              : input   reset_async_low                                      ,
+    selected           : input   DmaMemory::Channel                                   ,
+    selected_valid     : input   logic                                                ,
+    start              : input   logic             <CHANNEL_COUNT>                    ,
+    cancel             : input   logic             <CHANNEL_COUNT>                    ,
+    clear              : input   logic             <CHANNEL_COUNT>                    ,
+    resume             : input   logic             <CHANNEL_COUNT>                    ,
+    fill               : input   logic                                             = 0,
+    fill_pattern       : input   u64                                               = 0,
+    source             : input   logic             <64>                               ,
+    destination        : input   logic             <64>                               ,
+    length             : input   logic             <64>                               ,
+    source_context     : input   logic             <32>                               ,
+    destination_context: input   logic             <32>                               ,
+    done               : output  logic             <CHANNEL_COUNT>                    ,
+    drained            : output  logic             <CHANNEL_COUNT>                    ,
+    parked             : output  logic             <CHANNEL_COUNT>                    ,
+    error_code         : output  logic             <32>            [CHANNEL_COUNT]    ,
+    error_prefix       : output  logic             <64>            [CHANNEL_COUNT]    ,
+    error_ready        : output  logic             <CHANNEL_COUNT>                    ,
+    protocol_error     : output  logic             <CHANNEL_COUNT>                    ,
+    memory             : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master,
 ) {
     alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     alias package Seg = my_common_cell::ByteSpan::<DATA_BYTES, BURST_BEATS, 4096>;
@@ -113,35 +109,59 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
         && memory.receipt.tag.slot != 0 && memory.receipt.tag.slot <= SLOTS;
     // Select the forwarding candidate from custody and row state. stop_issue
     // gates valid, so a cancelled or failed receipt cannot launch a write.
-    let forward_read: logic           = receiving && returned_usable && return_channel == selected && !prepared
+    let forward_read: logic                = receiving && returned_usable && return_channel == selected && !prepared
         && !loading && writable == 0 && states[return_row] == State::Reading;
-    let head_row    : logic<ROW_BITS> = base + (head[selected] as ROW_BITS);
-    let tail_row    : logic<ROW_BITS> = base + (tail[selected] as ROW_BITS);
-    let retire      : logic           = active[selected] && !stop_issue
+    let head_row    : logic<ROW_BITS>      = base + (head[selected] as ROW_BITS);
+    let tail_row    : logic<ROW_BITS>      = base + (tail[selected] as ROW_BITS);
+    let retire      : logic                = active[selected] && !stop_issue
         && (states[head_row] == State::Done
             || (receiving && return_channel == selected && states[head_row] == State::Writing && memory.receipt.tag.slot
                 == (head[selected] as M::SLOT_BITS) + 1));
-    let allocate    : logic           = active[selected] && !stop_issue && !recovering[selected] && remaining[selected]
-        != 0 && (states[tail_row] == State::Free || (retire && tail[selected] == head[selected]));
-    let sending     : logic           = memory.valid && memory.ready;
+    let want_row    : logic                = active[selected] && !stop_issue && !recovering[selected]
+        && remaining[selected] != 0;
+    var row_ready   : logic<CHANNEL_COUNT>;
+    let allocate    : logic                = want_row && row_ready[selected];
+    let sending     : logic                = memory.valid && memory.ready;
     // A retained row owns one exact read and one independently strobed write.
     // Neither side crosses a page or consumes more beats than its FIFO can hold.
-    let source_room: Seg::Count = Seg::capacity(next_source[selected] as u32);
-    let dest_room  : Seg::Count = Seg::capacity(next_destination[selected] as u32);
-    let room       : Seg::Count = if fill || dest_room <: source_room ? dest_room : source_room;
-    let limit      : Seg::Count = if remaining[selected] <: room ? remaining[selected] as M::AMOUNT_BITS : room;
-    let span       : Seg::Span  = Seg::prefix(next_source[selected] as M::DATA_SIZE, limit);
-    let amount     : Seg::Count = if fill ? limit : span.bytes;
+    let source_room : Seg::Count                = Seg::capacity(next_source[selected] as u32);
+    let dest_room   : Seg::Count                = Seg::capacity(next_destination[selected] as u32);
+    let room        : Seg::Count                = if fill || dest_room <: source_room ? dest_room : source_room;
+    let limit       : Seg::Count                = if remaining[selected] <: room ?
+        remaining[selected] as M::AMOUNT_BITS
+    :
+        room
+    ;
+    let span        : Seg::Span                 = Seg::prefix(next_source[selected] as M::DATA_SIZE, limit);
+    let amount      : Seg::Count                = if fill ? limit : span.bytes;
+    let reset_window: logic     <CHANNEL_COUNT> = clear | (start & ~cancel);
     for c in 0..CHANNEL_COUNT :pending {
+        // Each channel owns a fixed circular partition. The tail state
+        // already answers the capacity question, even across a parked fault.
+        let slot_ready: logic = states[c * SLOTS + (tail[c] as u32)] == State::Free;
+        inst slots: my_common_cell::OrderedSlotCursors #(
+            DEPTH          : SLOTS,
+            REUSE_ON_RETIRE: true ,
+        ) (
+            clk                                      ,
+            rst_n                                    ,
+            clear         : reset_window[c]          ,
+            slot_ready                               ,
+            allocate_valid: want_row && selected == c,
+            allocate_ready: row_ready[c]             ,
+            allocate_index: tail[c]                  ,
+            retire        : retire && selected == c,
+            head_index    : head[c]                  ,
+        );
         inst transfers: my_common_cell::Occupancy #(
             CAPACITY: SLOTS,
         ) (
-            clk                                        ,
-            rst_n                                      ,
-            clear: clear[c] || (start[c] && !cancel[c]),
+            clk                                    ,
+            rst_n                                  ,
+            clear: reset_window[c]                 ,
             push : sending && selected == c,
             pop  : receiving && return_channel == c,
-            level: debt[c]                             ,
+            level: debt[c]                         ,
         );
     }
     let allocated_source     : logic<64>       = advance_address(next_source[selected], amount);
@@ -283,8 +303,6 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
             recovering        = 0;
             error_ready       = 0;
             protocol_error    = 0;
-            head              = '{default: 0};
-            tail              = '{default: 0};
             next_source       = '{default: 0};
             next_destination  = '{default: 0};
             remaining         = '{default: 0};
@@ -296,12 +314,10 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
             states            = '{default: State::Free};
         } else {
             for channel in 0..CHANNEL_COUNT {
-                if clear[channel] || (start[channel] && !cancel[channel]) {
+                if reset_window[channel] {
                     active[channel]            = start[channel] && !clear[channel];
                     frozen[channel]            = 0;
                     recovering[channel]        = 0;
-                    head[channel]              = 0;
-                    tail[channel]              = 0;
                     next_source[channel]       = source;
                     next_destination[channel]  = destination;
                     remaining[channel]         = length;
@@ -336,18 +352,8 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
                         }
                         if retire {
                             committed[channel] = retired_prefix;
-                            states[head_row]   = State::Free;
-                            head[channel]      = my_common_cell::IndexMath::next(
-                                head[channel] as u32,
-                                SLOTS,
-                            ) as M::INDEX_BITS;
                         }
                         if allocate {
-                            states[tail_row]          = if fill ? State::Write : State::Read;
-                            tail[channel]             = my_common_cell::IndexMath::next(
-                                tail[channel] as u32,
-                                SLOTS,
-                            ) as M::INDEX_BITS;
                             next_source[channel]      = allocated_source;
                             next_destination[channel] = allocated_destination;
                             remaining[channel]        = allocated_remaining;

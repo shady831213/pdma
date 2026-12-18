@@ -13,10 +13,27 @@ can assemble interleaved returns by ID. The writer can replay a faulted row
 from local RAM. Both use stateless lane operations because a packet shifter
 with one stream of private state could not serve these two owners directly.
 
-The prefetch queue reserves a slot before a descriptor arrives. The burst
-window retains payload until in-order retirement even when later writes
-complete first. Both count accepted obligations with `Occupancy`. Allocation,
-fill, consumption, retirement and reset remain local to each owner.
+The common library owns slot reservation and retirement. The two pools
+share handshake signals and use distinct typed ports. Clients own the
+payload, its readiness and the terminal event that releases each row.
+
+* [ChannelFetch](../../rtl/src/dma/datapath/fetch.veryl) uses a plain
+  `SlotPort` with `OrderedSlotPool`. A reservation occupies a FIFO row.
+  The separate fill index advances on the last fragment or a read error.
+  The engine can take only a complete head. A full queue recovers capacity
+  on the cycle after retirement.
+* The [read](../../rtl/src/dma/memory/axi/read.veryl) and
+  [write](../../rtl/src/dma/memory/axi/write.veryl) trackers use
+  `SlotPortWith::<B::id_t, B::id_t>` and `KeyedSlotPool::<B::id_t>`.
+  The two sidebands carry the issuing
+  and returning IDs independently. Each AXI lane owns its completion rules.
+* [CopyWindow](../../rtl/src/dma/datapath/execution/copy/window.veryl) uses
+  `OrderedSlotCursors` directly. The tail row already records availability.
+  Completed younger rows retain their slots until the head retires.
+  Same-edge reuse of an occupied tail requires that exact row to retire.
+  The old payload still counts toward the committed prefix on this edge.
+  The window's `Occupancy` counter tracks memory transactions independently
+  of row lifetime.
 
 ## DMA closeout, 2026-12-16
 

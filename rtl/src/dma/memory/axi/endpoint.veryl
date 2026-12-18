@@ -20,6 +20,27 @@ pub module DmaAxiMaster::<
     axi        : modport $std::axi4_if::<B>::master                                           ,
 ) {
     alias package M = DmaMemory::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
+    initial {
+        if B::ADDRESS_WIDTH != 64 {
+            $fatal(1, "DMA requires 64-bit memory addresses");
+        }
+        if B::AWUSER_LENGTH != M::USER_BITS || B::ARUSER_LENGTH != M::USER_BITS {
+            $fatal(1, "DMA address USER must carry the channel and context selector");
+        }
+        if B::RUSER_LENGTH != 2 || B::BUSER_LENGTH != 2 {
+            $fatal(1, "DMA response USER must carry a two-bit reason");
+        }
+        if B::DATA_WIDTH_BYTES <: 4 || B::DATA_WIDTH_BYTES >: 64
+            || (B::DATA_WIDTH_BYTES & (B::DATA_WIDTH_BYTES - 1)) != 0 {
+            $fatal(1, "DMA requires 32, 64, 128, 256 or 512 data bits");
+        }
+        if BURST_BEATS == 0 || BURST_BEATS >: 256 || M::BURST_BYTES <: (if ATOMIC64 ? 16 : 8) {
+            $fatal(1, "DMA burst must hold a Fence or both atomic operands and fit AXI LEN");
+        }
+        if SLOTS == 0 || READ_OUTSTANDING == 0 || WRITE_OUTSTANDING == 0 {
+            $fatal(1, "DMA requires positive slots and outstanding limits");
+        }
+    }
     inst reads : DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     inst writes: DmaMemoryPort::<B::DATA_WIDTH_BYTES, BURST_BEATS, SLOTS>;
     inst lanes : $std::axi4_if::<B>;

@@ -47,30 +47,28 @@ module DmaAxiWrite::<
         strb: logic    <B::DATA_WIDTH_BYTES>,
         last: logic                         ,
     }
-    var payload_entry: WritePayloadEntry                              ;
-    var address_full : logic                                          ;
-    var data_full    : logic                                          ;
-    var address_empty: logic                                          ;
-    var data_empty   : logic                                          ;
-    var address      : Address                                        ;
-    var payload      : WritePayload                                   ;
-    var beat         : logic            <M::LENGTH_BITS>              ;
-    var addressed    : logic            <OUTSTANDING>                 ;
-    var written      : logic            <OUTSTANDING>                 ;
-    var allocation   : logic            <INDEX_BITS>                  ;
-    var oldest       : logic            <INDEX_BITS>                  ;
-    var address_row  : logic            <INDEX_BITS>                  ;
-    var tags         : M::Tag                            [OUTSTANDING];
-    var issue_ready  : logic                                          ;
-    var found        : logic                                          ;
-    var receipt_ready: logic                                          ;
+    var payload_entry: WritePayloadEntry                ;
+    var address_full : logic                            ;
+    var data_full    : logic                            ;
+    var address_empty: logic                            ;
+    var data_empty   : logic                            ;
+    var address      : Address                          ;
+    var payload      : WritePayload                     ;
+    var beat         : logic            <M::LENGTH_BITS>;
+    var addressed    : logic            <OUTSTANDING>   ;
+    var written      : logic            <OUTSTANDING>   ;
+    inst slots: my_common_cell::SlotPortWith::<B::id_t, B::id_t> #( INDEX_BITS );
+    inst order: my_common_cell::KeyedSlotPool::<B::id_t> #( DEPTH: OUTSTANDING ) ( clk, rst_n, slots );
+    var address_row  : logic <INDEX_BITS>              ;
+    var tags         : M::Tag             [OUTSTANDING];
+    var receipt_ready: logic                           ;
     assign address     = address_entry.value;
     assign address_row = address_entry.row;
     assign payload     = payload_entry.value;
     let accept           : logic            = port.valid && port.ready;
     let status           : DmaAxi::Response = DmaAxi::response(axi.bresp as 2, axi.buser);
     let response_complete: logic            = axi.bvalid && axi.bready;
-    assign port.ready  = !(address_full || data_full) && issue_ready;
+    assign port.ready  = !(address_full || data_full) && slots.issue_ready;
     assign axi.awvalid = !address_empty;
     assign axi.awaddr  = address.address;
     assign axi.awlen   = address.length as 8;
@@ -140,7 +138,7 @@ module DmaAxiWrite::<
     assign axi.wstrb  = outgoing.strb;
     assign axi.wlast  = outgoing.last;
     assign axi.wuser  = 0;
-    assign axi.bready = receipt_ready && (!found || (addressed[oldest] && written[oldest]));
+    assign axi.bready = receipt_ready && (!slots.found || (addressed[slots.oldest] && written[slots.oldest]));
     let compare: logic      = port.request.rmw == MemoryOperation::Rmw::Compare;
     let upper  : logic      = compare && (if word64 ? port.request.address[3] : port.request.address[2]);
     let pair   : logic<128> = port.request.data as 128;
@@ -160,7 +158,7 @@ module DmaAxiWrite::<
         i_pop        : axi.awvalid && axi.awready,
         o_data       : address_entry             ,
         i_data       : AddressEntry'{
-            row     : allocation,
+            row     : slots.allocation,
             value   : Address'{
                 wrap    : upper    ,
                 rmw     : port.request.rmw        ,
@@ -188,7 +186,7 @@ module DmaAxiWrite::<
         i_pop        : advance && last,
         o_data       : payload_entry  ,
         i_data       : WritePayloadEntry'{
-            row     : allocation,
+            row     : slots.allocation,
             value   : WritePayload'{
                 end_lane: port.request.end_lane,
                 data    : if !upper ?
@@ -208,21 +206,10 @@ module DmaAxiWrite::<
             }
         },
     );
-    inst order: my_common_cell::KeyedSlotPool #(
-        DEPTH   : OUTSTANDING ,
-        KEY_BITS: B::ID_LENGTH,
-    ) (
-        clk                                                            ,
-        rst_n                                                          ,
-        issue_valid: accept                                            ,
-        issue_key  : DmaAxi::id(port.request.tag.channel, 1) as B::id_t,
-        issue_ready                                                    ,
-        allocation                                                     ,
-        lookup_key : axi.bid                                           ,
-        found                                                          ,
-        oldest                                                         ,
-        retire     : response_complete && found,
-    );
+    assign slots.issue_valid     = accept;
+    assign slots.issue_sideband  = DmaAxi::id(port.request.tag.channel, 1) as B::id_t;
+    assign slots.lookup_sideband = axi.bid;
+    assign slots.retire          = response_complete && slots.found;
     inst receipt: my_common_cell::ReadyValidSlice #(
         TYPE: M::Receipt                                    ,
         MODE: my_common_cell::ReadyValid::SliceMode::Forward,
@@ -232,12 +219,12 @@ module DmaAxiWrite::<
         s_valid: response_complete,
         s_ready: receipt_ready    ,
         s_data : M::Receipt'{
-            orphan        : !found                         ,
-            tag           : if found ? tags[oldest] : '0,
-            data          : '0                             ,
-            failed        : status.failed                  ,
-            page_fault    : status.page_fault              ,
-            protocol_error: !found || status.protocol_error
+            orphan        : !slots.found                            ,
+            tag           : if slots.found ? tags[slots.oldest] : '0,
+            data          : '0                                      ,
+            failed        : status.failed                           ,
+            page_fault    : status.page_fault                       ,
+            protocol_error: !slots.found || status.protocol_error
         },
         m_valid : port.returned,
         m_ready : port.accepted,
@@ -249,9 +236,9 @@ module DmaAxiWrite::<
             beat = 0;
         } else {
             if accept {
-                tags[allocation]      = port.request.tag;
-                addressed[allocation] = 0;
-                written[allocation]   = 0;
+                tags[slots.allocation]      = port.request.tag;
+                addressed[slots.allocation] = 0;
+                written[slots.allocation]   = 0;
             }
             if axi.awvalid && axi.awready {
                 addressed[address_row] = 1;

@@ -164,7 +164,12 @@ checks; larger values are not unconditionally better.
 
 Register addresses remain 32 bits, memory addresses 64 bits, and selectors 32
 bits. The external address sideband retains the contract's selector plus channel
-identity. Those protocol widths are not free capacity settings. Descriptor and
+identity. The memory endpoint checks 35-bit AWUSER and ARUSER, 2-bit
+BUSER and RUSER, and 64-bit addresses. The register frontend binds its port
+to the AXI-Lite address width and the DMA bridge requires 32-bit addresses.
+These checks also apply to direct instantiation outside the profile flow.
+The asynchronous queue controller checks each depth against its Gray
+pointer requirements before accepting traffic. Descriptor and
 register layout, error/fault behavior and software reset obligations are unchanged.
 Linear and SG Copy use the same memory port and retained Copy rows. SG list
 reads use the descriptor's metadata selector and assemble a 16-byte entry in
@@ -195,8 +200,16 @@ own snapshot and qualification results.
 
 ## Qualification status
 
-See the [realignment measurements](../../verification/dma/results.md#byte-realignment-2026-12-16)
-for the current candidate. The following results apply to earlier revisions.
+The [byte realignment candidate](../../verification/dma/results.md#byte-realignment-2026-12-16)
+passed functional coverage, source-bound CDC/RDC review and mapped setup
+checks on seven profiles. Four met setup in the standard flow. The three
+eight-channel profiles required [extra optimization](../../impl/dma/README.md#reproducing-an-extra-optimization-pass).
+The 8-channel, 512-bit Work/Admin profile reached +0.1 ps on core and
+0 ps on the memory bus. See the [per-profile results](../../verification/dma/results.md#mapped-timing-and-area-with-byte-realignment)
+for the exact snapshots and RAM timing assumptions. Reproducing this
+candidate requires the [shared-cell review revision](../../rtl/README.md).
+
+The following results apply to earlier revisions.
 
 ### Admin write enable
 

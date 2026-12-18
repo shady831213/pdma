@@ -5,9 +5,9 @@ direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-available	con
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-response-credit	condition	integration.dma.{ingress}.target	36	0 0	SUB-EXPRESSION (((!response_valid)) || port.response_ready)
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	bank-response-credit	condition	integration.dma.{ingress}.target	36	1 0	EXPRESSION (accepting && (((!response_valid)) || port.response_ready))
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	configuration	branch	integration.dma.hardware	34	1	-
-beat-reader	configuration	branch	integration.dma.hardware	38	1	-
-direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	configuration	line	integration.dma.hardware	36	miss	-
-beat-reader	configuration	line	integration.dma.hardware	40	miss	-
+beat-reader	configuration	branch	integration.dma.hardware	38 => 38 => 38 => 38 => 38 => 37	1	-
+direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	configuration	line	integration.dma.hardware	36 => 36 => 36 => 36 => 36 => 35	miss	-
+beat-reader	configuration	line	integration.dma.hardware	40 => 40 => 40 => 40 => 40 => 39	miss	-
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	154	0 0 - - - - - 1 0	-
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	branch	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	154	0 0 1 - - 1 0 - -	-
 direct-2,direct-8,split-2,split-8,direct-basic-2,split-wide-3	cursor-owner	line	integration.dma.hardware.control.registers.channels[{channel}].owner.command_ring	170	miss	-

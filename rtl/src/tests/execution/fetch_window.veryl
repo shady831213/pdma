@@ -81,6 +81,31 @@ module FetchWindowTest {
         clk.next();
         clear   = 0;
         $assert(!valid && !pending, "RESET_EMPTIES_WINDOW");
+        // Fill both reservations. The old head remains visible on the take
+        // edge. The fetcher can reserve the third descriptor one edge later.
+        enabled = 1;
+        for beat in 0..4 {
+            if beat % 2 == 0 { clk.next(); }
+            $assert(request, "ISSUE_BOTH_ROWS");
+            clk.next();
+        }
+        returned = 1;
+        for fragment in 0..4 {
+            data = fragment + 1;
+            clk.next();
+        }
+        returned = 0;
+        take = 1;
+        $assert(valid && head.descriptor[31:0] == 1 && !request, "FULL_BEFORE_TAKE");
+        clk.next();
+        take = 0;
+        $assert(valid && head.descriptor[31:0] == 3 && !request, "NO_SAME_EDGE_FETCH_REUSE");
+        clk.next();
+        $assert(request && address == 2 * CommandLayout::EXTENT, "RESERVE_AFTER_TAKE");
+        enabled = 0;
+        clear = 1;
+        clk.next();
+        clear = 0;
         enabled = 1;
         clk.next();
         $assert(request && address == ring.base, "FRESH_FETCH");

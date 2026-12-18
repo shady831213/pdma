@@ -19,6 +19,11 @@ pub module DmaExecutionEngine::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS
     channels       : modport DmaChannels::engine                                                                       ,
     memory         : modport DmaMemoryPort::<DATA_BYTES, BURST_BEATS, SLOTS>::master                                   ,
 ) {
+    initial {
+        if $bits(channels.clear) != CHANNEL_COUNT {
+            $fatal(1, "DmaChannels must match CHANNEL_COUNT");
+        }
+    }
     alias package M = DmaMemory::<DATA_BYTES, BURST_BEATS, SLOTS>;
     alias package Op = CommandEncoding;
     const CONTROL_SIZE: u32 = M::CONTROL_SIZE;

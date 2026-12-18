@@ -14,6 +14,11 @@ pub module DmaControl #(
     fatal_irq      : output  'core      logic                                       ,
     fatal          : output  'core      logic                                       ,
 ) {
+    initial {
+        if $bits(channels.clear) != CHANNEL_COUNT {
+            $fatal(1, "DmaChannels must match CHANNEL_COUNT");
+        }
+    }
     var global_request    : 'core logic               ;
     var global_pending    : 'core logic<CHANNEL_COUNT>;
     var global_irq_enable : 'core logic               ;

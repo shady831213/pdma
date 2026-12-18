@@ -6,24 +6,52 @@ from proof import core_path, inputs, transfer_counters
 from induction import TOP, check_queries, open_snapshot, transition
 
 
-def admission_state(snapshot, output, channels, core, prefix):
+def index_bits(depth):
+    return max(1, (depth - 1).bit_length())
+
+
+def admission_state(snapshot, output, config, core, prefix):
+    channels, slots = config['channels'], config['slots']
     state = [prefix + name for name in ('locked', 'owner', 'contexts', 'closing', 'bug',
                                         'segments.waiting', 'segments.states', 'descriptor',
                                         'copy_start', 'copy.active', 'copy.frozen', 'copy.protocol_error',
                                         'copy.recovering', 'copy.states', 'copy.error_code')]
     state.extend(transfer_counters(core, prefix + 'copy.', channels))
     state.append(core + '.control.global_pending')
+    # Trace the register that actually drives the row number. The slot
+    # port itself is only wiring. Older snapshots predate the library pool.
+    sources = (snapshot / 'design.sha256').read_text().splitlines()
+    pooled = any(row.endswith('/modules/allocation/ordered_slot_pool.veryl') for row in sources)
+    reader = 'slots.cursors.head_index' if pooled else 'reader'
+    fetch_heads = []
+    cursors = {}
     for channel in range(channels):
         state.append(prefix + f'parked_descriptor[{channel}]')
-        state.extend(f'{core}.datapath.producers[{channel}].active.fetch.{name}' for name in ('reader', 'complete'))
+        fetch = f'{core}.datapath.producers[{channel}].active.fetch.'
+        head, complete = fetch + reader, fetch + 'complete'
+        state.extend((head, complete))
+        if pooled:
+            # The reservation count qualifies the head alongside the payload bit.
+            state.append(fetch + 'slots.reserved.level')
+        fetch_heads.append((head, complete))
+        # An unused Copy index could alias the first row of the next channel.
+        # Retain both driving registers when their widths allow such an index.
+        if pooled and slots < 1 << index_bits(slots):
+            for name in ('head', 'allocate'):
+                signal = f'{prefix}copy.pending[{channel}].slots.{name}_index'
+                state.append(signal)
+                cursors[f'copy-{name}-{channel}'] = (signal, slots)
 
     observed = [prefix + name for name in ('current', 'head_valid', 'span_last', 'segmented',
                                            'copy_done', 'copy_cancel', 'copying', 'copy.all_free', 'copy_error',
                                            'payload.valid', 'globally_stopped')]
-    return transition(snapshot, output, 'core_clk', state, observed, memory='*parked_descriptor')
+    widths = transition(snapshot, output, 'core_clk', state, observed, memory='*parked_descriptor')
+    for channel, (head, complete) in enumerate(fetch_heads):
+        cursors[f'fetch-{channel}'] = (head, widths[complete])
+    return widths, cursors
 
 
-def claims(state, channels, widths, core, prefix):
+def claims(state, channels, widths, core, prefix, cursors):
     def net(name):
         return f'(|{TOP}_n {name}| {state})'
 
@@ -43,6 +71,14 @@ def claims(state, channels, widths, core, prefix):
     pending = net(core + '.control.global_pending')
     busy = f'(distinct {pending} (_ bv0 {channels}))'
     result = {'owner-range': f'(bvule {owner} (_ bv{channels-1} {widths[prefix+"owner"]}))'}
+    for label, (name, depth) in cursors.items():
+        bits = widths[name]
+        if bits != index_bits(depth):
+            raise ValueError(f'Unexpected index width for {name}')
+        if depth < 1 << bits:
+            cursor = net(name)
+            bound = f'(not {cursor})' if bits == 1 else f'(bvult {cursor} (_ bv{depth} {bits}))'
+            result['range-' + label] = bound
     for index in range(channels):
         named = f'(= {owner} (_ bv{index} {widths[prefix+"owner"]}))'
         chosen = f'(and {locked} {named})'
@@ -126,17 +162,19 @@ def main():
     channels = config['channels']
     core = core_path(snapshot, config)
     prefix = core + '.datapath.execution.'
-    widths = admission_state(snapshot, output, channels, core, prefix)
-    prior = claims('a', channels, widths, core, prefix)
+    widths, cursors = admission_state(snapshot, output, config, core, prefix)
+    prior = claims('a', channels, widths, core, prefix, cursors)
     queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]
     derived = ('walker-layout-', 'done-owner-', 'completed-copy-')
-    for name, claim in claims('b', channels, widths, core, prefix).items():
-        # Each copy of the property must hold independently. Only assume the
-        # inductive facts about this channel and the shared owner's range.
+    for name, claim in claims('b', channels, widths, core, prefix, cursors).items():
+        # Prove cursor bounds separately. Every partition depends on the other
+        # channels staying within their own rows. All remaining facts are local.
         suffix = '-' + name.rsplit('-', 1)[-1]
-        local = [value for key, value in prior.items() if (key == 'owner-range' or key.endswith(suffix))
-                 and not key.startswith(derived)]
-        if name.startswith('walker-layout-'):
+        local = [value for key, value in prior.items() if not key.startswith(derived)
+                 and (key == 'owner-range' or key.startswith('range-') or key.endswith(suffix))]
+        if name.startswith('range-'):
+            assumptions = [f'(|{TOP}_t| a b)', prior[name], f'(not {claim})']
+        elif name.startswith('walker-layout-'):
             assumptions = [f'(not {prior[name]})']
         elif name.startswith(derived):
             assumptions = [*local, f'(not {prior[name]})']

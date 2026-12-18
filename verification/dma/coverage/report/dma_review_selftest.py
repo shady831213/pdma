@@ -181,7 +181,7 @@ def run(report, snapshot, temporary, proofs):
     review_dir = temporary / 'waivers'
     review_dir.mkdir()
     for name in ('reasons.json', 'points.tsv', 'register-port-points.tsv',
-                 'admin-work-points.tsv', 'atomic-disabled-points.tsv'):
+                 'admin-work-points.tsv', 'atomic-disabled-points.tsv', 'slot-points.tsv'):
         shutil.copyfile(review.REVIEWS / name, review_dir / name)
     reasons = review_dir / 'reasons.json'
     original = reasons.read_text()

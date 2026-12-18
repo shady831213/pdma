@@ -49,7 +49,8 @@ def main():
     state = [window + key for key in ('active', 'states', 'prepared', 'loading', 'prepared_slot', 'cache_owner')]
     state.extend(transfer_counters(core, window, channels))
     state.extend(engine + key for key in ('owner', 'descriptor'))
-    observed = [window + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done', 'writable')]
+    observed = [window + key for key in ('all_free', 'drained', 'fill', 'selected', 'sending', 'done',
+                                         'readable', 'writable')]
     widths = transition(snapshot, output, 'core_clk', state, observed)
     if widths[window+'states'] != 3*channels*slots or widths[window+'selected'] != 3 or slots != 8:
         raise ValueError('Unreviewed burst-row encoding')
@@ -60,18 +61,33 @@ def main():
     queries = [('reset', [f'(not (|{TOP}_n core_rst_n| a))', f"(not (and {' '.join(prior.values())}))"], 'unsat')]
     for key in ('owner-range', 'exclusive', 'cache-owner', 'copy-cache'):
         queries.append((key, [step, *structural, f'(not {after[key]})'], 'unsat'))
+
+    def row(st, channel, slot):
+        # Slang lays out the packed vector with row zero at the high end.
+        low = 3 * (channels * slots - 1 - channel * slots - slot)
+        return f'((_ extract {low+2} {low}) {net(st, "states")})'
+
+    # Check every physical row, including unselected channels. A pending
+    # write may issue, but it cannot turn into a new read in one step.
+    for label, target, expected in [('write-to-read', '#b001', 'unsat'), ('write-issue', '#b100', 'sat')]:
+        edges = [f'(and (= {row("a", c, s)} #b011) (= {row("b", c, s)} {target}))'
+                 for c in range(channels) for s in range(slots)]
+        queries.append((label, [step, prior['owner-range'], f"(or {' '.join(edges)})"], expected))
+
     for channel in range(channels):
         chosen = f'(= {net("a", "selected")} (_ bv{channel} 3))'
         no_send = f'(=> {bit("a", "done", channel)} (not (and {net("a", "sending")} {chosen})))'
         queries.append((f'done-excludes-send-{channel}', [*structural, f'(not {no_send})'], 'unsat'))
 
         def free_row(st, slot):
-            # Slang lays out the packed vector with row zero at the high end.
-            low = 3*(channels*slots-1-channel*slots-slot)
-            return f'(= ((_ extract {low+2} {low}) {net(st, "states")}) #b000)'
+            return f'(= {row(st, channel, slot)} #b000)'
 
         rows = ' '.join(free_row('a', slot) for slot in range(slots))
         queries.append((f'row-layout-{channel}', [f'(distinct {bit("a", "all_free", channel)} (and {rows}))'], 'unsat'))
+        # Bind the two encodings used above to the actual issue masks.
+        mismatches = [f'(distinct {bit("a", mask, slot)} (= {row("a", channel, slot)} {code}))'
+                      for slot in range(slots) for mask, code in [('readable', '#b001'), ('writable', '#b011')]]
+        queries.append((f'row-masks-{channel}', [chosen, f"(or {' '.join(mismatches)})"], 'unsat'))
         for slot in range(slots):
             selection = [f'(= {net("b", "selected")} (_ bv{channel} 3))',
                          f'(= {net("b", "prepared_slot")} (_ bv{slot} 3))']

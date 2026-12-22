@@ -166,6 +166,28 @@ set_db iopt_sequential_duplication true
 set_db iopt_sequential_resynthesis false
 ```
 
+#### Typed slot checkpoint
+
+The [typed slot measurements](../../verification/dma/results.md#mapped-timing-and-area-with-typed-slot-ports)
+use the same input and readback checks. The eight-channel Direct design
+needed one nominal pass. For eight-channel Work/Admin with 64-bit memory,
+apply these passes in order. Each pass inherits the saved settings, with
+the extra margin removed before saving.
+
+| Pass | Extra core setup margin (ps) | Settings applied before `syn_opt` |
+| ---: | ---: | --- |
+| 1, 2 | 0 | Nominal passes |
+| 3 | 5 | `iopt_ultra_optimization true`, `partition_based_synthesis false`, `syn_opt_effort extreme` |
+| 4 | 4 | Restrict duplication to the three execution selector bits as above |
+| 5 | 9 | `iopt_sequential_duplication false`, `iopt_sequential_resynthesis false`, `syn_opt_effort high`, `opt_area_recovery default`, `control_logic_optimization basic` |
+
+For eight-channel Work/Admin with 512-bit memory, replay the
+[seven-pass sequence](#eight-channel-512-bit-checkpoint) from the new
+initial map. Check each input slack against the preceding **new** database.
+The [side-by-side results](../../verification/dma/results.md#managed-eight-channel-512-bit-setup)
+record the matched passes separately from the best diagnostic result.
+Both missed setup.
+
 ## Private configuration and reproducibility
 
 See [the flow guide](../../tools/rtl-flow/flows.md) for environment injection.

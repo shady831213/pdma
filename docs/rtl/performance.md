@@ -27,7 +27,9 @@
 SRAM 时序、布线和外部存储系统验证。
 
 12 月 18 日引入公共槽位接口后，15 档配置的 105 个周期测量值与上述基线逐项一致。
-新版本的映射时序和面积需单独复核，进展见[回归记录](../../verification/dma/results.md#full-regression-checkpoint)。
+七档映射中六档达到时序目标。双口 8 通道 × 512 位的核心仍差 4.9 ps，
+所以这版的 44.89 B/周期还不能当作已达到 44.89 GB/s 的证据。
+各配置的面积和时序见[同条件对比](../../verification/dma/results.md#mapped-timing-and-area-with-typed-slot-ports)。
 
 与 `030fc85d` 的测量基线相比，15 档配置的对齐短任务、长任务、连续流、SG 和
 两个种子的全通道批量共 90 个周期数逐项相同。[带宽回归](../../verification/dma/README.md#copy-bandwidth-matrix)

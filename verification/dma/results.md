@@ -6,7 +6,7 @@ so that the generated hierarchy, testbench bindings and reviewed points match.
 
 ## Typed slot ports, local integration review, 2026-12-18
 
-This review used both packages from
+The RTL checkpoint is PDMA `6a84c1e8`. It uses both packages from
 [my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/commit/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab)
 through local Veryl dependency overrides. The published pins do not supply
 these new interfaces.
@@ -41,21 +41,33 @@ all nine mutations in each build with their expected diagnostics. All four
 proof programs passed on every profile, including the new
 [pending write check](fsm-holes.md#burst-rows).
 
-| Profile | Runs | Coverage review at checkpoint |
-| --- | ---: | --- |
-| Direct 2 × 64 without atomics | 306 | Closed |
-| Direct 2 × 64 with atomics | 290 | Closed |
-| Managed 2 × 64 | 291 | Closed |
-| Managed 3 × 128 | 353 | Closed |
-| Direct 8 × 64 | 451 | Pending |
-| Managed 8 × 64 | 451 | Pending |
-| Managed 8 × 512 | 466 | Pending |
+All seven builds passed coverage review. The snapshot column gives the
+first twelve digits of the hardware fingerprint. Counts are per build.
 
-Closure includes functional coverage, selected AXI VIP bins, assertion
-witnesses and reviewed line, branch, condition, FSM and port toggle holes.
-Internal toggles are diagnostic. Mapped timing and area for this change
-remain under review. The results below for the December 16 implementation
-serve as the comparison baseline.
+| Profile | Snapshot | Runs | Functional | Selected AXI VIP | Nonvacuous assertions | Reviewed points |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | `2cae4603adc6` | 306 | 121/121 | 68/68 | 58/63 | 810 |
+| Direct 2 × 64 with atomics | `9b5367e0845c` | 290 | 125/125 | 80/80 | 58/63 | 716 |
+| Managed 2 × 64 | `59ae4facf3c8` | 291 | 125/125 | 108/108 | 69/78 | 761 |
+| Managed 3 × 128 | `5dceb100b57f` | 353 | 138/138 | 96/96 | 81/90 | 1,007 |
+| Direct 8 × 64 | `25f7f4166123` | 451 | 233/233 | 80/80 | 130/135 | 1,700 |
+| Managed 8 × 64 | `0b4806b2122c` | 451 | 233/233 | 108/108 | 141/150 | 1,708 |
+| Managed 8 × 512 | `929d3c07d370` | 466 | 233/233 | 110/110 | 141/150 | 1,693 |
+
+All 1,208 functional bins and 650 selected AXI VIP bins were hit across
+the seven builds. Each of the 51 stall checks without a triggering stall
+had a nonvacuous companion witness on the same interface. The coverage
+review found no open line, branch, condition, FSM or port toggle point.
+Internal toggles remain diagnostic.
+
+At 512 bits the raw counts were 4,358/4,523 lines, 4,386/4,745 conditions,
+1,875/2,035 branches, 1,005/1,902 FSM points and 3,770/3,882 external
+port transitions. The [slot review](coverage-holes.md#how-to-read-a-reviewed-point)
+retains the raw denominators. Across all builds the changes add 712
+constant-configuration points, 98 unused clear cases, 14 unmatched
+retirement cases, 33 disabled Fetch bypass cases and 264 proven
+[row transitions](fsm-holes.md#typed-slot-ports). Three former writer
+issue-credit exceptions were removed.
 
 Across the [bandwidth matrix](../../docs/rtl/performance.md), all 105
 cycle counts matched that baseline. The separate unaligned sweep matched
@@ -80,6 +92,101 @@ head had consumers on every bit. The exclusion covers only the unused
 output on each identified instance. A changed elaboration, a connected
 sink or a new destination needs another review. The checks do not qualify
 post-route timing or synchronizer MTBF.
+
+### Mapped timing and area with typed slot ports
+
+Six of seven profiles meet setup. Managed 8 × 512 remains open. Its
+previously qualified configuration and the typed slot candidate have
+identical simulation cycle counts, but only the earlier implementation
+met the 1 GHz target.
+
+The comparison uses the [byte realignment checkpoint](#mapped-timing-and-area-with-byte-realignment)
+as the baseline. The seven profiles have the same clock targets, I/O
+delays, 0.5 ns crossing budgets, cell restrictions and RAM loads in both
+runs. Core and memory run at a target of 1 GHz and register ports at
+500 MHz. The areas below are mapped logic in µm². The RAM model omits
+macro area and intrinsic delays. These measurements exclude routing.
+
+First-pass results compare the same synthesis settings before any extra
+optimization. Only the core missed setup on the eight-channel builds.
+
+| Profile | Previous core slack (ps) | New core slack (ps) | Previous area | New area | Change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | 0.0 | 0.0 | 43,267 | 43,687 | +0.97% |
+| Direct 2 × 64 with atomics | 0.0 | 0.0 | 44,035 | 43,975 | −0.14% |
+| Managed 2 × 64 | 0.0 | 0.0 | 46,397 | 44,988 | −3.04% |
+| Managed 3 × 128 | 0.0 | 0.0 | 80,963 | 81,459 | +0.61% |
+| Direct 8 × 64 | −21.2 | −7.3 | 99,192 | 100,141 | +0.96% |
+| Managed 8 × 64 | −10.6 | −20.2 | 99,939 | 104,673 | +4.74% |
+| Managed 8 × 512 | −36.5 | −43.1 | 288,457 | 291,781 | +1.15% |
+
+The largest relative increase occurred on Managed 8 × 64. The mapped
+Copy hierarchy accounted for 3,978 of the 4,734 µm² increase. The design
+retained 65,251 sequential cells and gained 9,724 combinational cells.
+Hierarchy optimization can move logic across module boundaries, so these
+figures cannot isolate the cost of the cursor module itself.
+
+The [extra optimization passes](../../impl/dma/README.md#typed-slot-checkpoint)
+used the saved eight-channel databases. The two 64-bit builds met setup.
+A fresh process reloaded each database and checked the clock groups, RAM
+model, permitted cells and crossing paths under the original constraints.
+
+| Profile | Final core slack (ps) | Final bus slack (ps) | Previous closed area | New closed area | Change | Minimum crossing slack (ps) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct 8 × 64 | 0.0 | 0.0 | 99,224 | 98,875 | −0.35% | 189.7 |
+| Managed 8 × 64 | +1.1 | 0.0 | 99,413 | 101,972 | +2.57% | 168.5 |
+
+For Managed 8 × 64, two nominal passes improved core slack to −9.2 ps
+and −4.2 ps. Two branches started from the latter checkpoint. The first
+met setup at 103,628 µm². The second reached −0.7 ps with all 20 worst
+paths starting at one execution channel selector bit. Further optimization
+brought it to +1.1 ps and saved 1,656 µm² relative to the first branch.
+The selected design still has 65,251 sequential cells. Compared with the
+previous closed design, the Copy hierarchy grew by 3,073 µm² and the
+rest of the design shrank by 514 µm².
+
+#### Managed eight-channel 512-bit setup
+
+Replaying the [same seven passes](../../impl/dma/README.md#eight-channel-512-bit-checkpoint)
+on both revisions gave a 16.0 ps loss of core setup slack. The previous
+revision met setup at 281,006 µm². The candidate used 283,584 µm²
+(+0.92%) with 949 violating endpoints. Both runs started with 200,559
+sequential cells. Pass 5 added three on the previous design and one on
+the candidate. Both runs allowed duplication on the same three selector
+bits. This observation alone does not explain the slack difference.
+
+| Core slack (ps) | Initial | Pass 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Byte realignment | −36.5 | −23.2 | −14.6 | −12.4 | −7.9 | −5.0 | −3.4 | +0.1 |
+| Typed slots | −43.1 | −35.7 | −29.2 | −26.5 | −22.1 | −18.9 | −17.3 | −15.9 |
+
+A separate search over optimization settings reached
+−4.9 ps with 501 violating endpoints and −1,315 ps total negative slack.
+An independent reload reproduced those figures, with 0 ps on the memory
+bus, +307 ps on each register clock and all 30,649 constraint statements
+preserved. The minimum slack under the 0.5 ns crossing budgets was
+163.6 ps. The diagnostic area of 280,818 µm² is 0.07% below the previous
+closed area of 281,006 µm². This comparison does not establish area at
+equal timing.
+
+#### Isolated Copy window experiment
+
+The 20 worst paths in the −4.9 ps database all started at the execution
+channel selector. In a separate build, each channel computed its local
+limit from the source and destination capacities, Fill mode and remaining
+length. Selection then picked a limit before the shared prefix calculation.
+Only the generated Copy window changed. No register stage was added.
+
+| Matched step | Candidate core slack | Experiment core slack | Violating endpoints, candidate → experiment | Logic area change |
+| --- | ---: | ---: | ---: | ---: |
+| Initial map | −43.1 ps | −33.3 ps | 45,526 → 23,456 | +0.47% |
+| One nominal pass | −35.7 ps | −16.1 ps | 4,872 → 3,651 | +0.48% |
+
+After the first map, 17 of the 20 worst paths started at the Admin write
+enable. After one nominal pass, eight started at a source cursor bit.
+Moving the calculation changes which paths dominate. The experiment still
+missed timing. Both native simulators passed 59 tests each. The experiment
+is excluded from the seven-profile qualification above.
 
 ## Byte realignment, 2026-12-16
 

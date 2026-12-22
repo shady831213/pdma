@@ -200,6 +200,16 @@ own snapshot and qualification results.
 
 ## Qualification status
 
+The [typed slot candidate](../../verification/dma/results.md#full-regression-checkpoint)
+passed the seven functional, coverage and CDC/RDC reviews. Six profiles
+also met mapped setup. **Managed 8 × 512 still misses core setup by
+4.9 ps** at 1 GHz. The cycle counts are unchanged, but that configuration
+has no timing qualification on this revision. See the
+[matched timing and area comparison](../../verification/dma/results.md#mapped-timing-and-area-with-typed-slot-ports)
+and [shared-cell dependency instructions](../../rtl/README.md).
+
+### Previous byte realignment checkpoint
+
 The [byte realignment candidate](../../verification/dma/results.md#byte-realignment-2026-12-16)
 passed functional coverage, source-bound CDC/RDC review and mapped setup
 checks on seven profiles. Four met setup in the standard flow. The three
@@ -207,7 +217,7 @@ eight-channel profiles required [extra optimization](../../impl/dma/README.md#re
 The 8-channel, 512-bit Work/Admin profile reached +0.1 ps on core and
 0 ps on the memory bus. See the [per-profile results](../../verification/dma/results.md#mapped-timing-and-area-with-byte-realignment)
 for the exact snapshots and RAM timing assumptions. Reproducing this
-candidate requires the [shared-cell review revision](../../rtl/README.md).
+candidate requires [my-veryl-cells at a340e1f7](https://github.com/shady831213/my-veryl-cells/tree/a340e1f7ad656c45232946d350ce074580e717ff).
 
 The following results apply to earlier revisions.
 

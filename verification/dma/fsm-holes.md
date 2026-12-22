@@ -2,11 +2,20 @@
 
 ## Typed slot ports
 
-The two-channel builds now report 261/486 transitions. Extraction adds one
-`Write → Read` arc per physical row. All 16 new arcs are unhit. The change
-in the denominator comes from how the tool interprets the allocation mux
-after the cursors moved into a separate module. The following section records
-the earlier denominator.
+After the cursors moved into a separate module, the coverage tool extracted
+one additional `Write → Read` arc per physical row. The number of observed
+transitions stayed the same. The [window proof](#burst-rows) excludes that
+arc on every row of each of the seven builds.
+
+| Channels | Rows | Observed / extracted | Previously reviewed misses | Additional proven misses |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 16 | 261/486 | 209 | 16 |
+| 3 | 24 | 385/722 | 313 | 24 |
+| 8 | 64 | 1,005/1,902 | 833 | 64 |
+
+The earlier review accounts for thirteen missed transitions per row and
+one admission-only maintenance transition per build. Its original counts
+are retained below.
 
 ## Reset during live traffic
 

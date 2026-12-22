@@ -37,7 +37,17 @@ ATOMIC_DISABLED = {
 # builds share channel logic but have different SIZE and Compare encodings.
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
+CHANNEL_LIMIT_PROFILES = {
+    '2f626e976408a5282c5c8e54981787a500f3b5c54992e909e42cf822ad5a373b': 'direct-basic-2',
+    'b98e3a8eed1402ff6d38f4cc5baa9366803a695c8bd3a14425edb94f15fd7241': 'direct-2',
+    '2a217de76005cfef8bd87acdca39f596bcea0488715233a77ae4af136715d037': 'split-2',
+    'b118f7adc3a725cb373307508a8aa959f824c75d6cf74360dccfa59a9b2e80ca': 'split-wide-3',
+    '89ade5dfc63ef4f95e63415474b3ddbb27c5b0ebf4e1d16b8f4344b9f81ccf9a': 'direct-8',
+    '3662f5de805b8293d9a5cd712b2abd8f3a76d1c112dfc0a62a255c27abd2681e': 'split-8',
+    '44cbb86f2e110dd0d9ee5a8349e214619d1d0b5b07671ee9c485916faecc0b98': 'split-8',
+}
 SLOT_PROFILES = {
+    **CHANNEL_LIMIT_PROFILES,
     '2cae4603adc6c0a957143716f924a79a5f4f4a3fe312be33cd10dc509bc57966': 'direct-basic-2',
     '9b5367e0845c26fbdc984176711e5a5a70258e2ccd18444b6328141a28e56a84': 'direct-2',
     '59ae4facf3c854983442580333f1c37ffe0248e2e008c1bce12e89fe13ed98b9': 'split-2',
@@ -183,7 +193,7 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
     if digest in DIRECTIONAL_PROFILES:
         revision = 4 if digest in REALIGNED_PROFILES else 3
     if digest in SLOT_PROFILES:
-        revision = 5
+        revision = 6 if digest in CHANNEL_LIMIT_PROFILES else 5
 
     def coordinate(value):
         locations = value.split(' => ')

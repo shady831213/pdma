@@ -124,14 +124,14 @@ module CopyWindow::<DATA_BYTES: u32 = 8, BURST_BEATS: u32 = 8, SLOTS: u32 = 8> #
     let sending     : logic                = memory.valid && memory.ready;
     // A retained row owns one exact read and one independently strobed write.
     // Neither side crosses a page or consumes more beats than its FIFO can hold.
-    let source_room : Seg::Count                = Seg::capacity(next_source[selected] as u32);
-    let dest_room   : Seg::Count                = Seg::capacity(next_destination[selected] as u32);
-    let room        : Seg::Count                = if fill || dest_room <: source_room ? dest_room : source_room;
-    let limit       : Seg::Count                = if remaining[selected] <: room ?
-        remaining[selected] as M::AMOUNT_BITS
-    :
-        room
-    ;
+    var limits: Seg::Count [CHANNEL_COUNT];
+    for c in 0..CHANNEL_COUNT :bounds {
+        let source_room: Seg::Count = Seg::capacity(next_source[c] as u32);
+        let dest_room  : Seg::Count = Seg::capacity(next_destination[c] as u32);
+        let room       : Seg::Count = if fill || dest_room <: source_room ? dest_room : source_room;
+        assign limits[c] = if remaining[c] <: room ? remaining[c] as M::AMOUNT_BITS : room;
+    }
+    let limit       : Seg::Count                = limits[selected];
     let span        : Seg::Span                 = Seg::prefix(next_source[selected] as M::DATA_SIZE, limit);
     let amount      : Seg::Count                = if fill ? limit : span.bytes;
     let reset_window: logic     <CHANNEL_COUNT> = clear | (start & ~cancel);

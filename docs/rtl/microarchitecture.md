@@ -379,11 +379,15 @@ memory 的 Fence64 因而是两个 beat。更宽的总线上，控制读写按�
 
 ### 6.1 分段与 row 分配
 
-每次分配只处理当前 selected channel：
+`CopyWindow` 用各 channel 保留的地址和余量并行计算候选长度上限。
+当前命令的 Copy/Fill 选择由引擎提供，只有持有 grant 的 channel 使用计算结果。
+通道选择器位于边界比较之后，读尺寸选择和地址推进仍由所有通道共享。
 
 ```text
 capacity(a) = min(4096 - a%4096, BURST_BYTES - a%DATA_BYTES)
-limit       = min(remaining, capacity(src), capacity(dst))
+limits[c]   = min(remaining[c], capacity(src[c]), capacity(dst[c]))  // Copy
+limits[c]   = min(remaining[c], capacity(dst[c]))                    // Fill
+limit       = limits[selected]
 unit        = 最大的 2 的幂，满足 unit <= DATA_BYTES 且 floor((src+limit)/unit)*unit > src
 amount      = floor((src+limit)/unit)*unit - src
 row         = channel*SLOTS + tail
@@ -392,7 +396,8 @@ row         = channel*SLOTS + tail
 这里的地址运算表示逻辑上的半开区间，硬件只需要低位和进位。
 `ByteSpan` 分别计算两个端点的可用空间，再选择最大的可精确结束的读尺寸。
 首拍允许部分有效。若尾部不满一拍，后续行按更小的自然尺寸读取余数，禁止越过源范围。
-Fill 无源读，直接取 `min(remaining, capacity(dst))`。
+Fill 无源读，跳过读尺寸选择，直接取 `amount = limit`。
+候选值都是组合信号。分配被反压时游标保持不动，也不需要缓存或撤销候选值。
 
 每行保存 `{read_size, source_or_pattern, destination, length}`。
 Copy 记录读尺寸和源地址，Fill

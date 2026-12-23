@@ -200,8 +200,10 @@ own snapshot and qualification results.
 
 ## Qualification status
 
+The [published cell comparison](../../verification/dma/results.md#published-slot-and-stream-cells-2026-12-23)
+identifies the current dependency pins and the measured configurations.
 The [per-channel burst limit checkpoint](../../verification/dma/results.md#per-channel-burst-limits-2026-12-23)
-uses the [shared-cell review revision](../../rtl/README.md). All seven
+used the local review revision of those cells. All seven
 profiles passed functional, coverage and CDC/RDC review. The
 [mapped setup results](../../verification/dma/results.md#mapped-setup-with-per-channel-limits)
 cover 1 GHz core and memory clocks and 500 MHz register clocks. The two

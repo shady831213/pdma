@@ -38,6 +38,15 @@ ATOMIC_DISABLED = {
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
 CHANNEL_LIMIT_PROFILES = {
+    # Released dependencies. Veryl orders independent files by source path.
+    'ea94ad315e0263be659e81a10769e92687c131524843f1eacefdbcd0f46c6116': 'direct-basic-2',
+    '077d8c9ebc428e55306c94d77d9fcc1cd3091f10618fe345307e7662f7ac31b8': 'direct-2',
+    '27b45e2afdac188aaf87f6f33bc4abacc09221609c79c23ae1b6f7598aada9a2': 'split-2',
+    '652e200e3454f7c62ba147d93490ab7ffe1ac9e70dd690e07efc1ebe64a8d1f6': 'split-wide-3',
+    '171686358488f0ef4f33545298d67d215d7d665c5df521614f274572d856b07e': 'direct-8',
+    '9feb9006bc44bcc613f24957cdf8f349f49fdb84d2d3490553c9157193fc3eee': 'split-8',
+    'd9f19df73f11c170deaf2e967d7b3524ac144e76defee1af6fb9e55ba6e98ab2': 'split-8',
+    # The same modules from the original local package overrides.
     '2f626e976408a5282c5c8e54981787a500f3b5c54992e909e42cf822ad5a373b': 'direct-basic-2',
     'b98e3a8eed1402ff6d38f4cc5baa9366803a695c8bd3a14425edb94f15fd7241': 'direct-2',
     '2a217de76005cfef8bd87acdca39f596bcea0488715233a77ae4af136715d037': 'split-2',

@@ -4,6 +4,57 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Published slot and stream cells, 2026-12-23
+
+The [Veryl lock file](../../rtl/Veryl.lock) now selects
+[my_common_cell 0.5.0](https://github.com/shady831213/my-veryl-cells/tree/7a03d12f90b8fd46e14987e73749de4641b54ccd/my_common_cell)
+and [my_generic_tech_cell 0.3.0](https://github.com/shady831213/my-veryl-cells/tree/3e0f9682e3938599f089cdd8d6fc8edec7e9db54/my_generic_tech_cell).
+Resolving the published packages from an empty cache reproduced this
+lock file. The RAM provider and PDMA resolve the same common cell revision.
+None of the seven profiles needs a local package override.
+
+Each profile reproduced all 76 synthesizable SystemVerilog files and all
+seven package constraint and checker files from the
+[burst limit checkpoint](#per-channel-burst-limits-2026-12-23) byte for byte.
+The comparison used full project-relative output paths to distinguish
+files that share a name. The compiler, configuration and DUT bindings
+also matched. Veryl ordered independent files differently after the
+dependency paths changed. The table records the fingerprints from the
+native file lists in the release builds.
+
+| Profile | Published hardware fingerprint | Previous hardware fingerprint |
+| --- | --- | --- |
+| Direct 2 × 64 without atomics | `ea94ad315e02` | `2f626e976408` |
+| Direct 2 × 64 with atomics | `077d8c9ebc42` | `b98e3a8eed14` |
+| Managed 2 × 64 | `27b45e2afdac` | `2a217de76005` |
+| Managed 3 × 128 | `652e200e3454` | `b118f7adc3a7` |
+| Direct 8 × 64 | `171686358488` | `89ade5dfc63e` |
+| Managed 8 × 64 | `9feb9006bc44` | `3662f5de805b` |
+| Managed 8 × 512 | `d9f19df73f11` | `44cbb86f2e11` |
+
+The default and Managed 8 × 512 profiles each passed 59 native tests
+on each of the two simulator backends. On all seven profiles the full
+qualification plans retained the same tests and seeds. A focused rerun
+at seed 19 exercised 13 scenarios per profile, including reset, replay,
+unaligned transfers and zero-delay throughput. All 91 runs passed and
+the checkers rejected all 63 mutations with the expected diagnostics.
+
+All four proof programs passed on each new snapshot. Fresh CDC and RDC
+checks accounted for all 280 CDC and 36,859 RDC findings with zero
+unresolved. Only the RTL and design digests changed in the seven
+[endpoint reviews](../../impl/dma/reviews). The [coverage review](coverage/report/review_dma.py)
+retained the same decisions for all 8,395 points across the seven profiles.
+The new fingerprints introduce no additional exclusions.
+
+Two source checks still return a nonzero exit status. On the default
+profile, `veryl check` reported zero errors and the same 529 warnings
+with both dependency sets. `veryl fmt --check` reported the same diffs
+in 61 files before and after the pin change.
+
+The full 2,608-run coverage campaign and mapped timing measurements below
+belong to their original snapshots. This comparison did not repeat those
+measurements with the new file order.
+
 ## Per-channel burst limits, 2026-12-23
 
 PDMA `c775d220` uses the same two local package overrides from
@@ -132,8 +183,8 @@ is part of the seven-profile review.
 
 The RTL checkpoint is PDMA `6a84c1e8`. It uses both packages from
 [my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/commit/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab)
-through local Veryl dependency overrides. The published pins do not supply
-these new interfaces.
+through local Veryl dependency overrides. The package versions pinned
+at that checkpoint predated the [published slot interfaces](#published-slot-and-stream-cells-2026-12-23).
 CC and Cranelift each passed 59 DMA tests. The [write profile test](../../rtl/src/tests/memory/profile.veryl)
 now checks that the highest selector bit reaches AWUSER. A separate instance
 with undersized address sidebands failed at time zero.

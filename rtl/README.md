@@ -4,13 +4,10 @@ For code-corresponding block diagrams, state machines and timing, see the
 [implemented microarchitecture](../docs/rtl/microarchitecture.md) and
 [performance report](../docs/rtl/performance.md).
 
-The typed slot candidate requires both packages from
-[my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/tree/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab).
-The published pins alone cannot build this checkpoint.
-For review, generate a temporary project with [configuration.py](flow/configuration.py)
-and add native `path` overrides on `my_common_cell` and `my_generic_tech_cell`.
-Point each override at the matching directory in that checkout.
-Update the tracked manifest and lock file together after the shared release.
+The checked-in Veryl manifest and lock file resolve the published slot,
+stream and RAM interfaces. A clean build needs no local cell checkout.
+See the [release comparison](../verification/dma/results.md#published-slot-and-stream-cells-2026-12-23)
+for the relationship to the original timing and coverage measurements.
 
 This directory contains the in-progress core RTL for PDMA, a programmable copy
 engine for virtualized systems. The managed resource-control and platform-integration layers remain
@@ -72,12 +69,12 @@ mapped logic from excluded SRAM cost; the generic array mode remains available.
 | `src/dma/memory/` | Typed memory port, CDC queues and DMA-to-bus attribute mapping |
 | `src/hw_components/` | Deferred placeholder for managed peripheral hardware; outside the first RTL phase |
 | `src/tests/` | Native Veryl block tests and their local support |
-| [`my_common_cell 0.4.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_common_cell/0.4.0/) | Storage and transport primitives, AXI4-Lite register frontend, constraints and passive checkers from my-veryl-cells |
-| [`my_generic_tech_cell 0.2.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_generic_tech_cell/0.2.0/) | Generic RAM providers from my-veryl-cells |
+| [`my_common_cell 0.5.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_common_cell/0.5.0/) | Typed slot pools, byte streams, AXI4-Lite register frontend, CDC, constraints and passive checkers |
+| [`my_generic_tech_cell 0.3.0`](https://github.com/shady831213/my-veryl-cells/tree/3e0f9682e3938599f089cdd8d6fc8edec7e9db54/my_generic_tech_cell) | Generic RAM providers with port dimension checks |
 
 Keep DMA in one native project, with reusable cells in their own library project;
 the Rust module tree is not a prescribed RTL hierarchy.
-The registry indexes both releases. Veryl resolves their exact versions in
+Veryl resolves their exact versions in
 `Veryl.toml` and fetches the revisions in `Veryl.lock` from
 [my-veryl-cells](https://github.com/shady831213/my-veryl-cells). Compiler recipes
 come from the pinned `external/my-veryl` submodule; see [tool setup](../tools/rtl-flow/README.md).

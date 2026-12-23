@@ -190,7 +190,7 @@ Both missed setup.
 
 #### Per-channel burst limit checkpoint
 
-For PDMA `c775d220`, use the [reviewed shared packages](../../rtl/README.md)
+For PDMA `c775d220`, use the [original package overrides](../../verification/dma/results.md#per-channel-burst-limits-2026-12-23)
 and the same nominal clocks, RAM loads and crossing budgets. Start each
 profile from its own initial map. The two- and three-channel builds need
 no extra passes. Direct 8 × 64 needs one nominal pass.

@@ -78,7 +78,7 @@ snapshot identities.
 
 ## Shared cells
 
-`rtl/Veryl.toml` selects `my_common_cell` version `=0.4.0` and `my_generic_tech_cell` version `=0.2.0`
+`rtl/Veryl.toml` selects `my_common_cell` version `=0.5.0` and `my_generic_tech_cell` version `=0.3.0`
 from [my-veryl-cells](https://github.com/shady831213/my-veryl-cells).
 `rtl/Veryl.lock` pins both published source revisions. Veryl resolves their source
 and package-owned constraints/checkers through native metadata. There is no
@@ -94,6 +94,12 @@ The raw manifest retains invocation provenance. Coverage and waiver proofs use a
 location-independent digest of ordered HDL, compiler identity, configuration and
 package resources. Updating a dependency or compiler pin requires downstream qualification;
 old source-bound reviews cannot silently cover new inputs.
+
+Veryl breaks ties between ready files by source path. Changing from a
+local override to a Git dependency, or moving the cache relative to the
+checkout, can change compilation order. Compare files by their full
+project-relative output paths when diagnosing a difference. Preserve the
+native file list and check its order separately before reusing evidence.
 
 ## Contract layout
 

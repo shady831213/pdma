@@ -6,7 +6,7 @@ The [review table](coverage/points.tsv) identifies the channel profile, instance
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
 An entry can record successive locations as
-`original => native top => AXI beat slices => separate execution queues => byte realignment => typed slots`.
+`original => native top => AXI beat slices => separate execution queues => byte realignment => typed slots => per-channel burst limits`.
 The same rule applies to expressions, outcomes and the profiles selected
 for an exclusion. A new revision can retire an exclusion for one profile
 while retaining the historical review for older snapshots.
@@ -27,6 +27,12 @@ the pool independently of available capacity. The failure-frontier check
 therefore applies to the offer. A reservation still needs both the offer
 and the pool's ready signal. The writer and reader now check credit and
 return identity through their respective typed ports.
+
+The per-channel limit calculation moves seven existing sites in the
+generated Copy window down three lines. The twelve affected table rows
+retain the same expressions, outcomes and reasons. Comparing the raw
+missing points before and after the move gives the same set for each
+of the seven profiles, excluding diagnostic internal toggles.
 
 The [slot table](coverage/slot-points.tsv) identifies the additional
 constant-configuration checks, the disabled Fetch bypass and the keyed

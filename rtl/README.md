@@ -24,8 +24,10 @@ this path to one shared execution engine. All nine command families in the
 The AXI5 profile can enable 32- and 64-bit Atomic and Semaphore independently.
 Fence32/64 writes a software-observable marker after prior channel work.
 The [bandwidth matrix](../docs/rtl/performance.md) measures aligned and
-misaligned copies across 32–512-bit ports. The misaligned sweep covers one
-pair of lane offsets per width. Physical closure remains open. Configuration-specific
+misaligned copies across 32–512-bit ports. The main matrix uses one pair
+of lane offsets per width. A separate [two-channel sweep](../docs/rtl/performance.md#不同起点的影响)
+checks 158 source and destination offset pairs across the five widths.
+Physical closure remains open. Configuration-specific
 functional and implementation results are recorded in the
 [verification checkpoints](../verification/dma/results.md). The retained burst window and asynchronous
 queues are described in the slice document; measured results are in the

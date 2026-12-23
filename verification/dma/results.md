@@ -4,6 +4,130 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Per-channel burst limits, 2026-12-23
+
+PDMA `c775d220` uses the same two local package overrides from
+[my-veryl-cells at a7fc52e9](https://github.com/shady831213/my-veryl-cells/commit/a7fc52e9d3be9bbd3b9afabcb55b51876fc10eab)
+as the [typed slot checkpoint](#typed-slot-ports-local-integration-review-2026-12-18).
+The [Copy window](../../rtl/src/dma/datapath/execution/copy/window.veryl)
+computes the capacity and remaining-length minimum for each channel
+before selecting the owner. Prefix selection, cursor updates and issue
+remain shared. Only the granted channel advances on allocation. This
+keeps the same storage, backpressure and pipeline latency.
+
+### Regression and crossing checks
+
+Both native backends passed 59 DMA tests each. The seven plans matched
+the previous test and seed lists. All 2,608 runs passed and the checkers
+rejected all 63 mutations with the expected diagnostics. All four proof
+programs passed on each profile.
+
+| Profile | Hardware fingerprint | Runs | CDC reviewed | RDC reviewed |
+| --- | --- | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | `2f626e976408` | 306 | 36 | 2,640 |
+| Direct 2 × 64 with atomics | `b98e3a8eed14` | 290 | 36 | 3,107 |
+| Managed 2 × 64 | `2a217de76005` | 291 | 43 | 3,113 |
+| Managed 3 × 128 | `b118f7adc3a7` | 353 | 43 | 3,159 |
+| Direct 8 × 64 | `89ade5dfc63e` | 451 | 36 | 8,254 |
+| Managed 8 × 64 | `3662f5de805b` | 451 | 43 | 8,260 |
+| Managed 8 × 512 | `44cbb86f2e11` | 466 | 43 | 8,326 |
+
+The [source-bound checks](../../impl/dma/reviews) accounted for 280 CDC
+and 36,859 RDC findings with zero unresolved. Only the source identities
+changed in those reviews. All 1,208 functional bins and 650 selected AXI
+VIP bins were hit. Of 729 assertions, 678 triggered directly and the
+51 remaining stall checks had nonvacuous companion witnesses.
+
+All new line, condition and branch points were exercised. The 8 × 512
+build hit 4,387/4,552 lines, 4,435/4,794 conditions, 1,903/2,063 branches,
+1,005/1,902 FSM points and 3,770/3,882 port transitions before review.
+No [new exclusions](coverage-holes.md#how-to-read-a-reviewed-point) were
+needed. Internal toggles remain diagnostic.
+
+All 105 [bandwidth measurements](../../docs/rtl/performance.md) and all
+158 unaligned offset records matched the previous results. The 4, 5, 6
+and 7 channel builds passed four cases each. Additional traffic checks
+covered 15 randomized copies, ten multichannel runs and ten resets with
+reordered write responses. The 8 × 512 build also passed 14 runs with
+extra synchronizer latency.
+
+### Mapped setup with per-channel limits
+
+The logic area comparison uses the last
+[byte realignment checkpoint](#mapped-timing-and-area-with-byte-realignment)
+that met setup on all seven profiles. Both revisions use the same clock
+targets, I/O constraints, 0.5 ns crossing budgets, cell restrictions and
+RAM loads. The area columns compare each design at its own passing
+checkpoint. The [optimization sequences](../../impl/dma/README.md#per-channel-burst-limit-checkpoint)
+differ between profiles.
+
+| Profile | Initial core slack (ps) | Extra passes | Final core slack (ps) | Previous area (µm²) | Final area (µm²) | Change |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | 0.0 | 0 | 0.0 | 43,267 | 43,463 | +0.45% |
+| Direct 2 × 64 with atomics | 0.0 | 0 | 0.0 | 44,035 | 44,008 | −0.06% |
+| Managed 2 × 64 | 0.0 | 0 | 0.0 | 46,397 | 44,816 | −3.41% |
+| Managed 3 × 128 | 0.0 | 0 | 0.0 | 80,963 | 81,289 | +0.40% |
+| Direct 8 × 64 | −4.9 | 1 | 0.0 | 99,224 | 99,741 | +0.52% |
+| Managed 8 × 64 | −15.2 | 3 | +3.9 | 99,413 | 100,033 | +0.62% |
+| Managed 8 × 512 | −33.3 | 3 | +1.3 | 281,006 | 286,655 | +2.01% |
+
+All seven maps met setup at 1 GHz for the core and memory bus and
+500 MHz for the register ports. The memory bus reported 0.0 ps slack in
+each map and the register clocks reported +307 ps. Across the seven maps,
+the smallest slack was +160.1 ps on paths with a 0.5 ns crossing budget
+and +820.6 ps between local synchronizer stages.
+
+On Managed 8 × 64, the two nominal passes left −2.0 ps and −1.8 ps of
+core slack. The third pass brought it to +3.9 ps. Reloading the saved
+database confirmed zero violating endpoints and all 5,881 original
+constraint statements without path adjustments.
+
+The RAM estimate includes port loading only. SRAM macro area, intrinsic
+timing, routed delays and synchronizer MTBF still require physical
+implementation data.
+
+### Wide Copy window timing
+
+Moving the per-channel limit ahead of owner selection removes that
+selection from the input of both boundary comparisons. The selected limit
+still feeds one read prefix calculation. For the 8 × 512 build, the
+isolated experiment and the rebuilt working tree had identical generated
+HDL, configuration, compiler and IP inputs. Both produced hardware
+fingerprint `44cbb86f2e11`.
+
+The two revisions used the same [first three optimization passes](../../impl/dma/README.md#eight-channel-512-bit-checkpoint).
+These are core setup results at 1 GHz after restoring the original constraints.
+
+| Step | Typed slots, core slack (ps) | Per-channel limits, core slack (ps) | Violating endpoints before → after | Logic area before → after (µm²) |
+| --- | ---: | ---: | ---: | ---: |
+| Initial map | −43.1 | −33.3 | 45,526 → 23,456 | 291,781 → 293,157 |
+| 1 | −35.7 | −16.1 | 4,872 → 3,651 | 287,776 → 289,168 |
+| 2 | −29.2 | −3.3 | 2,924 → 548 | 287,410 → 287,856 |
+| 3 | −26.5 | +1.3 | 1,965 → 0 | 286,624 → 286,655 |
+
+At pass 3 the core gained 27.8 ps for 31 µm² of additional logic.
+Both designs still had 200,559 sequential cells. The 20 worst paths after
+pass 2 ended in ring state on the new design. Independent database reload
+confirmed all 30,649 original constraint statements, no path adjustments,
+0.0 ps bus slack and +307 ps on both register clocks.
+
+### Alternative slot selection experiment
+
+Two additional 8 × 512 trials calculated the complete read prefix per
+channel. One retained the shared slot selector. The other also selected a
+read and write slot in each channel before multiplexing the winning offer.
+After two nominal passes the first missed setup by 13.9 ps. The second met
+setup at 0.0 ps with 269,165 µm² of logic. Neither trial changed pipeline
+latency. Each passed the same 466 scenarios and rejected all nine mutations.
+
+The parallel selector trial merits a separate area study. In the initial
+maps, the transport hierarchy occupied 97,865 µm² versus 116,197 µm² for
+per-channel limits alone. The Copy hierarchy differed by only 2 µm².
+Both mappings retained 68,256 queue storage bits. Their register and mux
+implementations differed. The result does not establish a portable area
+saving from duplicating the selector. Only the per-channel limit change
+is part of the seven-profile review.
+
 ## Typed slot ports, local integration review, 2026-12-18
 
 The RTL checkpoint is PDMA `6a84c1e8`. It uses both packages from

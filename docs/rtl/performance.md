@@ -26,10 +26,11 @@
 按目标频率折算为 44.89 GB/s。综合只计入 RAM 端口负载，实际带宽还需结合
 SRAM 时序、布线和外部存储系统验证。
 
-12 月 18 日引入公共槽位接口后，15 档配置的 105 个周期测量值与上述基线逐项一致。
-七档映射中六档达到时序目标。双口 8 通道 × 512 位的核心仍差 4.9 ps，
-所以这版的 44.89 B/周期还不能当作已达到 44.89 GB/s 的证据。
-各配置的面积和时序见[同条件对比](../../verification/dma/results.md#mapped-timing-and-area-with-typed-slot-ports)。
+12 月 18 日引入公共槽位接口后，双口 8 通道 × 512 位的[原始版本](../../verification/dma/results.md#managed-eight-channel-512-bit-setup)
+在多轮优化后仍差 4.9 ps。12 月 23 日复核的版本把每通道的长度上限计算移到通道选择之前，
+读传输尺寸选择和地址推进仍然共享。两版都经过相同的三轮优化后，核心最差裕量
+由 −26.5 ps 提高到 +1.3 ps，总线为 0.0 ps，详见[同条件对比](../../verification/dma/results.md#wide-copy-window-timing)。
+15 档配置的 105 个周期测量值和 158 组错位传输记录均保持不变。
 
 与 `030fc85d` 的测量基线相比，15 档配置的对齐短任务、长任务、连续流、SG 和
 两个种子的全通道批量共 90 个周期数逐项相同。[带宽回归](../../verification/dma/README.md#copy-bandwidth-matrix)

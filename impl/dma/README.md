@@ -188,6 +188,22 @@ The [side-by-side results](../../verification/dma/results.md#managed-eight-chann
 record the matched passes separately from the best diagnostic result.
 Both missed setup.
 
+#### Per-channel burst limit checkpoint
+
+For PDMA `c775d220`, use the [reviewed shared packages](../../rtl/README.md)
+and the same nominal clocks, RAM loads and crossing budgets. Start each
+profile from its own initial map. The two- and three-channel builds need
+no extra passes. Direct 8 × 64 needs one nominal pass.
+
+Both eight-channel Work/Admin profiles use two nominal passes followed by
+one additional pass. For 64-bit memory use pass 3 of the
+[typed slot sequence](#typed-slot-checkpoint) with 5 ps extra setup margin.
+For 512-bit memory use pass 3 of the
+[512-bit sequence](#eight-channel-512-bit-checkpoint) with 2 ps extra margin.
+Restore nominal uncertainty before saving each database and verify it again
+on reload. The [measured results](../../verification/dma/results.md#mapped-setup-with-per-channel-limits)
+use no path adjustments or targeted register duplication.
+
 ## Private configuration and reproducibility
 
 See [the flow guide](../../tools/rtl-flow/flows.md) for environment injection.

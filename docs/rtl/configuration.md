@@ -200,13 +200,21 @@ own snapshot and qualification results.
 
 ## Qualification status
 
-The [typed slot candidate](../../verification/dma/results.md#full-regression-checkpoint)
-passed the seven functional, coverage and CDC/RDC reviews. Six profiles
-also met mapped setup. **Managed 8 × 512 still misses core setup by
-4.9 ps** at 1 GHz. The cycle counts are unchanged, but that configuration
-has no timing qualification on this revision. See the
-[matched timing and area comparison](../../verification/dma/results.md#mapped-timing-and-area-with-typed-slot-ports)
-and [shared-cell dependency instructions](../../rtl/README.md).
+The [per-channel burst limit checkpoint](../../verification/dma/results.md#per-channel-burst-limits-2026-12-23)
+uses the [shared-cell review revision](../../rtl/README.md). All seven
+profiles passed functional, coverage and CDC/RDC review. The
+[mapped setup results](../../verification/dma/results.md#mapped-setup-with-per-channel-limits)
+cover 1 GHz core and memory clocks and 500 MHz register clocks. The two
+eight-channel Work/Admin profiles reached +3.9 ps core slack at 64 bits
+and +1.3 ps at 512 bits. RAM macro timing and routing remain open.
+
+### Previous typed slot checkpoint
+
+The [typed slot checkpoint](../../verification/dma/results.md#full-regression-checkpoint)
+passed the same functional, coverage and CDC/RDC reviews. Six profiles
+met mapped setup. Managed 8 × 512 missed core setup by
+[4.9 ps](../../verification/dma/results.md#managed-eight-channel-512-bit-setup)
+before the burst limit calculation moved ahead of channel selection.
 
 ### Previous byte realignment checkpoint
 

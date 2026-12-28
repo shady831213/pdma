@@ -5,7 +5,15 @@ pub fn run(
     help: &str,
     generate: impl FnOnce() -> Result<String, Box<dyn Error>>,
 ) -> Result<(), Box<dyn Error>> {
-    let mut args = std::env::args_os().skip(1);
+    publish(help, std::env::args_os().skip(1), generate)
+}
+
+/// Publishes after a generator has consumed its own leading options.
+pub fn publish(
+    help: &str,
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+    generate: impl FnOnce() -> Result<String, Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
     let action = args.next();
     let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidInput, help);
     if action.as_deref() == Some(OsStr::new("--help")) && args.next().is_none() {
@@ -39,4 +47,18 @@ pub fn run(
         std::io::stdout().lock().write_all(text.as_bytes())?;
     }
     Ok(())
+}
+
+/// Selects either the standalone DMA or the independent subsystem projection.
+pub fn select(
+    help: &str,
+    dma: impl FnOnce() -> Result<String, Box<dyn Error>>,
+    subsystem: impl FnOnce() -> Result<String, Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.next_if(|arg| arg == "--subsystem").is_some() {
+        publish(help, args, subsystem)
+    } else {
+        publish(help, args, dma)
+    }
 }

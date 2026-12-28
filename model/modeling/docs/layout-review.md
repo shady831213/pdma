@@ -177,7 +177,7 @@ Sources: [contexts](../crates/contract/src/hw_components/context.rs),
 | ControlRegisters | 36 / 8 | Config holds bootstrap at 0, attributes at 8, enable at 16; request at 20, notifications at 24 |
 | ControlNotificationRegisters | 12 / 4 | Response doorbell, event doorbell, event error; already cohesive |
 | ChannelWindowBlock | 12 / 4 | Open, owner, ready; whole-block bank stride is 12 |
-| FirmwareRegisters | 4 / 4 | One atomic boot-state/error word; retain independent lifetime |
+| FirmwareRegisters | 4 / 4 | Boot report at 0 and Admin Work write enable at 4 now occupy 8 bytes. Both survive DMA reset. |
 
 The context-management change removes the gap before the atomic 64-bit request.
 For `K` entries, entries begin at 16 rather than 20, and the failed bitmap

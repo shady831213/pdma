@@ -1,0 +1,41 @@
+/// One core-clock MMIO port. A register commits only when its response
+/// has storage. The caller supplies a separate instance per access domain.
+module ManagementEndpoint::<B: $std::axi4_lite_prototype> (
+    clk    : input   clock                               ,
+    rst_n  : input   reset_async_low                     ,
+    axi    : modport $std::axi4_lite_if::<B>::slave      ,
+    request: output  my_common_cell::RegisterBus::Request,
+    result : input   pdma_rtl::RegisterAccess::Result    ,
+    commit : output  logic                               ,
+) {
+    initial {
+        if B::ADDRESS_WIDTH != 32 || B::DATA_WIDTH_BYTES != 4 {
+            $fatal(1, "Management requires 32-bit addresses and data");
+        }
+    }
+    inst port    : my_common_cell::RegisterPort::<B::ADDRESS_WIDTH>;
+    inst frontend: my_common_cell::AxiLiteRegisterFrontend::<B> (
+        clk        ,
+        rst_n      ,
+        axi        ,
+        core : port,
+    );
+    assign request = port.request;
+    assign commit  = port.request_valid && port.request_ready;
+    var reply: my_common_cell::RegisterBus::Response;
+    assign reply.status = result.status;
+    assign reply.data   = result.data;
+    inst response: my_common_cell::ReadyValidSlice #(
+        TYPE: my_common_cell::RegisterBus::Response         ,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
+    ) (
+        clk                         ,
+        rst_n                       ,
+        s_valid: port.request_valid ,
+        s_ready: port.request_ready ,
+        s_data : reply              ,
+        m_valid: port.response_valid,
+        m_ready: port.response_ready,
+        m_data : port.response      ,
+    );
+}

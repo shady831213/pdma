@@ -5,8 +5,9 @@
 PDMA is a programmable copy engine for virtualized systems. Keep the direct
 configuration usable without firmware. Managed allocation/lifecycle policy belongs
 to firmware, Function/context enforcement to peripheral hardware, and memory
-translation/requester identity to the integration platform. Current RTL work stays
-DMA-core-only. Do not describe modeled isolation as complete SR-IOV, FLR, ATS/PRI
+translation/requester identity to the integration platform. Keep standalone DMA usable
+independently of the managed subsystem. Do not describe modeled isolation as
+complete SR-IOV, FLR, ATS/PRI
 or logical-channel oversubscription support, and do not rename existing DMA APIs
 merely to match the project tagline.
 
@@ -57,10 +58,14 @@ Do not restore their compatibility interfaces without a user request.
 
 The executable model is under `model/modeling`; read its `AGENTS.md` for model work.
 RTL preparation is under `rtl`, `verification/dma`, `impl/dma` and `tools/rtl-flow`.
-The first RTL phase is DMA only (confirmed 2026-10-29). CPU, peripheral
-hw-components, firmware execution and subsystem integration wait until DMA RTL
-converges. Keep their future interface boundaries, but do not implement them or
-make their register redesign prerequisites for this phase.
+The next phase (2026-12-28) adds a separately composable managed subsystem.
+Keep CPU implementation, boot storage, platform address decoding and interrupt
+delivery outside PDMA RTL. See `docs/rtl/subsystem.md` for the boundary.
+`rtl/` remains the DMA package. `subsystem/` consumes it as a native dependency.
+Physical application tops live in `integration/{dma,subsystem}` so a dependency
+does not acquire mutually exclusive tops. `firmware/` contains the bare-metal
+library and reference board. The Terminus host adapter and system testbench
+belong in `verification/subsystem/`. Never require firmware for DirectDma.
 `docs/rtl/architecture.md` records confirmed inputs and unresolved design choices;
 it does not supersede the system specification under `model/modeling/docs`.
 The DMA register-access slice has native tests: a 32/64-bit AXI4-Lite frontend,
@@ -280,7 +285,13 @@ decisions. HSA is a semantic reference; AQL compatibility is not a current goal.
   checks and main/ISR scheduling belong to runtime; queue ownership is not CPU identity.
 - Keep memory ownership and backend selection outside hardware behavior.
 - Keep Rust files below 250 pure LOC and use the workspace lint configuration.
-- Do not add unsafe code or weaken tests to pass validation.
+- Do not weaken tests to pass validation. Keep Rust safe except at the embedded
+  platform boundary in `firmware/reference/`. Use narrow, locally documented
+  unsafe operations for the startup ABI, MMIO and trap registration only.
+  Keep firmware policy, model and verification adapters free of unsafe Rust.
+  The only verification exception is the Rust 2024 export attribute
+  `#[unsafe(no_mangle)]` on integer-only DPI-C functions in
+  `verification/subsystem/dpi`. No pointer arguments or unsafe blocks.
 - Do not stage build caches or incidental agent state.
 - Do not add local-machine details or commercial EDA deployment information to
   tracked files: server identities, installation paths, license settings,

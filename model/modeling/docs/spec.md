@@ -74,9 +74,12 @@ The evolving RTL architecture inputs, clock/domain ownership, register-bus
 compatibility questions and performance criteria are recorded in
 [RTL architecture preparation](../../../docs/rtl/architecture.md). That draft does not override
 the normative chapters or claim completed RTL qualification.
-The first RTL implementation phase covers DMA only. CPU, peripheral hardware and
-full subsystem integration follow DMA convergence; their future interface obligations
-remain relevant but are not prerequisites for implementing the DMA core.
+The DMA core remains independently integrable. The separate
+[managed reference](../../../docs/rtl/subsystem.md) exercises the firmware
+and peripheral boundary with an external CPU, including PF control rings,
+doorbell delivery and channel acquisition. The
+[managed subsystem reset contract](reset.md#managed-subsystem-reset)
+also covers integration obligations beyond the managed reference.
 
 Contract schemas define relative register placement, field access, wire encodings
 and instance-sized banks. Generated Host and firmware headers are projections of
@@ -85,8 +88,9 @@ the same contract, not independent ABI definitions. Platform bases remain inputs
 RTL must preserve the specified ordering of descriptor acceptance, memory side
 effects, completion/event publication, notifications and reset completion. A Rust memory
 call completes within one model step; an RTL port may have multiple outstanding
-transactions. Before reporting reset/drain complete it must retire **all** affected
-transactions and retained work, not only the currently visible request. Neither
+transactions. Channel and DMA reset must retire **all** affected transactions and retained
+work. Physical subsystem reset has a separate quiesce boundary. It must settle
+all external obligations, and may discard work with no remaining external effects. Neither
 reset nor fatal implies rollback of externally completed writes.
 
 Reset completion has no minimum latency. Software requests reset and observes

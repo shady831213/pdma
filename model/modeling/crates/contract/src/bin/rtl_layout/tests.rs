@@ -81,3 +81,21 @@ fn cross_domain_name_conflict_fails_before_any_write() -> Result<(), Box<dyn Err
     assert!(bytes.is_empty());
     Ok(())
 }
+
+#[test]
+fn subsystem_describes_both_control_peers_without_extending_the_dma() -> Result<(), Box<dyn Error>>
+{
+    let peripheral = subsystem()?;
+    let standalone = generate()?;
+    for name in [
+        "ControlRegisters",
+        "ControlConfiguration",
+        "ControlNotificationRegisters",
+        "Doorbell",
+    ] {
+        let declaration = format!("pub package {name}Layout");
+        assert!(peripheral.contains(&declaration), "missing {name}");
+        assert!(!standalone.contains(&declaration));
+    }
+    Ok(())
+}

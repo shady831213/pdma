@@ -101,7 +101,7 @@ the shared return FIFO, including during channel reset.
 The [native Veryl manifest](../../rtl/Veryl.toml) defines the default integration
 using project properties and one AXI top source root. Both protocol variants
 export `pdma_rtl_DmaConfigured`. The AXI version selects a physical port list,
-so selecting `top/axi4` removes AWATOP even at the SV module boundary. The
+so selecting `integration/dma/axi4` removes AWATOP even at the SV module boundary. The
 snapshot flow accepts a JSON override for any subset of the inputs below.
 An empty object uses the native defaults. None is software writable.
 

@@ -12,3 +12,9 @@
 /tools/rtl-flow/.run/
 /tools/rtl-flow/local.env
 __pycache__/
+/subsystem/.build/
+/subsystem/target/
+/subsystem/dependencies/
+/subsystem/*.f
+/firmware/target/
+/verification/subsystem/target/

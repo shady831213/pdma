@@ -1,0 +1,153 @@
+/// Core-clock firmware and PF apertures. The platform routes only the PF to
+/// the observation port. Permission outputs belong to the channel gate.
+/// Reset with the subsystem, independently of DMA and channel reset.
+pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
+    param CHANNELS     : u32 = 2       ,
+    param PF_ID        : u32 = 0       ,
+    param FIRMWARE_BASE: u32 = 0       ,
+    param CONTROL_BASE : u32 = 32'h2000,
+    param WINDOW_BASE  : u32 = 32'h1000,
+) (
+    clk                    : input   clock                                              ,
+    rst_n                  : input   reset_async_low                                    ,
+    firmware               : modport $std::axi4_lite_if::<B>::slave                     ,
+    pf                     : modport $std::axi4_lite_if::<B>::slave                     ,
+    admin_work_write_enable: output  logic                                              ,
+    request_irq            : output  logic                                              ,
+    response_irq           : output  logic                                              ,
+    event_irq              : output  logic                                              ,
+    control_enabled        : output  logic                                              ,
+    address_space          : output  u32                                                ,
+    pasid                  : output  u32                                                ,
+    opened                 : output  logic                         <CHANNELS>           ,
+    owner                  : output  u32                                      [CHANNELS],
+) {
+    alias package Access = pdma_rtl::RegisterAccess;
+    alias package L = FirmwareRegistersLayout;
+    alias package W = ChannelWindowRegistersLayout;
+    const FIRST       : u32 = WINDOW_BASE + W::windows_offset(CHANNELS as u64) as u32;
+    const STRIDE      : u32 = W::windows_stride(CHANNELS as u64) as u32;
+    const WINDOWS_END : u64 = WINDOW_BASE as u64 + W::extent(CHANNELS as u64);
+    const FIRMWARE_END: u64 = FIRMWARE_BASE as u64 + L::EXTENT;
+    const CONTROL_END : u64 = CONTROL_BASE as u64 + ControlRegistersLayout::EXTENT;
+    initial {
+        if CHANNELS == 0 || CHANNELS >: 8 || FIRMWARE_BASE % L::ALIGNMENT != 0 || WINDOW_BASE % W::ALIGNMENT != 0
+            || CONTROL_BASE % ControlRegistersLayout::ALIGNMENT != 0 || CONTROL_END >: 64'h100000000
+            || (CONTROL_BASE <: WINDOWS_END && WINDOW_BASE <: CONTROL_END)
+            || (CONTROL_BASE <: FIRMWARE_END && FIRMWARE_BASE <: CONTROL_END) || WINDOWS_END >: 64'h100000000
+            || FIRMWARE_END >: 64'h100000000 || (WINDOW_BASE <: FIRMWARE_END && FIRMWARE_BASE <: WINDOWS_END) {
+            $fatal(1, "Invalid management register geometry");
+        }
+    }
+    var fw_request: my_common_cell::RegisterBus::Request;
+    var pf_request: my_common_cell::RegisterBus::Request;
+    var fw_result : Access::Result                      ;
+    var pf_result : Access::Result                      ;
+    var commit    : logic                               ;
+    var pf_commit : logic                               ;
+    var fw_control: Access::Result                      ;
+    var pf_control: Access::Result                      ;
+    inst writer: ManagementEndpoint::<B> (
+        clk                ,
+        rst_n              ,
+        axi    : firmware  ,
+        request: fw_request,
+        result : fw_result ,
+        commit             ,
+    );
+    inst observer: ManagementEndpoint::<B> (
+        clk                ,
+        rst_n              ,
+        axi    : pf        ,
+        request: pf_request,
+        result : pf_result ,
+        commit : pf_commit ,
+    );
+
+    inst control: ControlRegisters #(
+        BASE: CONTROL_BASE,
+    ) (
+        clk                             ,
+        rst_n                           ,
+        firmware       : fw_request     ,
+        pf             : pf_request     ,
+        firmware_commit: commit         ,
+        pf_commit                       ,
+        firmware_result: fw_control     ,
+        pf_result      : pf_control     ,
+        request_irq                     ,
+        response_irq                    ,
+        event_irq                       ,
+        enabled        : control_enabled,
+        address_space                   ,
+        pasid                           ,
+    );
+
+    var boot  : u32           ;
+    let report: Access::Result = Access::leaf(
+        fw_request,
+        FIRMWARE_BASE + L::BOOT_OFFSET,
+        L::BOOT_BYTES,
+        boot as u64,
+        L::BOOT_READ,
+        L::BOOT_WRITE,
+        L::BOOT_WRITABLE,
+    );
+    let gate  : Access::Result = Access::leaf(
+        fw_request,
+        FIRMWARE_BASE + L::WORK_WRITE_ENABLE_OFFSET,
+        L::WORK_WRITE_ENABLE_BYTES,
+        admin_work_write_enable as u64,
+        L::WORK_WRITE_ENABLE_READ,
+        L::WORK_WRITE_ENABLE_WRITE,
+        L::WORK_WRITE_ENABLE_WRITABLE,
+    );
+    always_ff (clk, rst_n) {
+        if_reset {
+            boot                    = L::BOOT_RESET[31:0];
+            admin_work_write_enable = L::WORK_WRITE_ENABLE_RESET[0];
+        } else if commit {
+            if report.write {
+                boot = report.value[31:0];
+            }
+            if gate.write {
+                admin_work_write_enable = gate.value[0];
+            }
+        }
+    }
+
+    var fw_windows: Access::Result [CHANNELS];
+    var pf_windows: Access::Result [CHANNELS];
+    for i in 0..CHANNELS :channels {
+        inst window: ChannelWindow #(
+            BASE : FIRST + i * STRIDE,
+            PF_ID                    ,
+        ) (
+            clk                           ,
+            rst_n                         ,
+            firmware       : fw_request   ,
+            pf             : pf_request   ,
+            commit                        ,
+            firmware_result: fw_windows[i],
+            pf_result      : pf_windows[i],
+            opened         : opened[i]    ,
+            owner          : owner[i]     ,
+        );
+    }
+    always_comb {
+        fw_result = if fw_control.matched ? fw_control : if report.matched ? report : gate;
+        pf_result = if pf_control.matched ?
+            pf_control
+        :
+            Access::leaf(pf_request, FIRMWARE_BASE + L::BOOT_OFFSET, L::BOOT_BYTES, boot as u64, L::BOOT_READ, false, 0)
+        ;
+        for i in 0..CHANNELS {
+            if fw_windows[i].matched {
+                fw_result = fw_windows[i];
+            }
+            if pf_windows[i].matched {
+                pf_result = pf_windows[i];
+            }
+        }
+    }
+}

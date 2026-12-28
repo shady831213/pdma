@@ -1,0 +1,12 @@
+[project]
+name = "pdma_subsystem"
+version = "0.1.0"
+
+[build]
+sources = ["src", "../integration/subsystem"]
+target = {type = "directory", path = "target"}
+
+[dependencies]
+my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.5.0"}
+pdma_rtl = {path = "../rtl"}
+my_generic_tech_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.3.0"}

@@ -142,7 +142,7 @@ Contract schemas are authoritative; these are relative offsets, not platform bas
 | --- | --- | --- |
 | ControlEvent | 8/4 bytes | kind u32 at 0 (`DmaFatal=0`); DMA code u32 at 4 |
 | ControlQueue | 72/8 bytes | command state at 0; response at 24; event at 48 |
-| ControlRegisters | extent 36, alignment 8 | bootstrap at 0, enable at 8, attributes at 12, request at 20; notification block at 24 |
+| ControlRegisters | extent 36, alignment 8 | bootstrap at 0, mode at 8, PASID at 12, enable at 16, request at 20, notification block at 24 |
 | ControlNotificationRegisters | extent 12, alignment 4 | child-relative response at 0, event at 4, event error at 8; firmware owns writes, PF reads event error only |
 | ControlRequest | unchanged 32/8 bytes | `ResetDma=7`, `ResetEvents=8` |
 | ControlResponse | unchanged 24/8 bytes | `DeviceFailed=10`, `InvalidState=11` |

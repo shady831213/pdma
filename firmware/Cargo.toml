@@ -1,0 +1,17 @@
+[workspace]
+members = ["reference"]
+default-members = ["."]
+resolver = "3"
+
+[package]
+name = "pdma-firmware"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dev-dependencies]
+pdma-model-contract = { path = "../model/modeling/crates/contract" }
+
+[profile.release]
+panic = "abort"

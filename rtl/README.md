@@ -9,9 +9,9 @@ stream and RAM interfaces. A clean build needs no local cell checkout.
 See the [release comparison](../verification/dma/results.md#published-slot-and-stream-cells-2026-12-23)
 for the relationship to the original timing and coverage measurements.
 
-This directory contains the in-progress core RTL for PDMA, a programmable copy
-engine for virtualized systems. The managed resource-control and platform-integration layers remain
-outside the first RTL phase; see the [project overview](../README.md).
+This directory contains the independently integrable DMA core. The managed
+resource-control and platform layers live outside the core. See the
+[project overview](../README.md).
 
 The first implemented slice is the DMA register-access path: AXI4-Lite 32/64,
 independent register-to-core CDC and channel/ring register owners. The standalone top exposes one unrestricted `cfg`. The two-port top gives Host a Work aperture and firmware an Admin aperture; each AXI-Lite port has its own clock, mailbox and response credit. DMA integration tests cover it alongside the standalone frontend test in `my_common_cell/tests`.
@@ -32,10 +32,13 @@ queues are described in the slice document; measured results are in the
 The subsequent [organization review](../docs/rtl/organization-review.md) records
 source ownership, package resource loading and flow/test cleanup.
 
-The first RTL phase is **DMA only**, confirmed 2026-10-29. CPU implementation,
-managed peripheral hardware, firmware execution and full subsystem integration
-are deferred until DMA RTL converges. Keep external control/memory/notification
-interfaces suitable for that integration; do not build those external owners now.
+This package also serves as a native dependency of the separate
+[managed reference](../docs/rtl/subsystem.md). Keep its reusable modules
+under `src/`. The pinned compiler scans dependency directories recursively,
+including all Veryl sources regardless of which application top the standalone
+manifest selected. The four mutually exclusive `DmaConfigured` tops therefore
+live outside this package in [integration/dma](../integration/dma).
+The standalone profile continues to select exactly one top.
 
 The [system specification](../model/modeling/docs/spec.md) defines observable
 hardware, firmware, Host and platform behavior. The
@@ -126,9 +129,9 @@ The helper owns the compiler regression tests; PDMA qualifies the generated DMA 
 
 Run `veryl build` from `rtl/` to build the default `pdma_rtl_DmaConfigured`
 top. The native [manifest](Veryl.toml) owns the independent properties and
-selects one physical port declaration in `build.sources`: `top/axi5` exposes
-AWATOP and `top/axi4` omits it. Each instantiates `DirectDma` as `dma`.
-The corresponding `top/axi5_managed` and `top/axi4_managed` roots instantiate
+selects one physical port declaration in `build.sources`: `integration/dma/axi5` exposes
+AWATOP and `integration/dma/axi4` omits it. Each instantiates `DirectDma` as `dma`.
+The corresponding `integration/dma/axi5_managed` and `integration/dma/axi4_managed` roots instantiate
 `ManagedDma` with two independently clocked register ports. To build another configuration natively, select its top source root and
 set its properties in the manifest.
 

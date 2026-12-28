@@ -1,0 +1,86 @@
+/// Two-channel reference for control-plane verification. CPU, memory, address
+/// routing and host are external. Work is tied idle until there is a real
+/// Function gate. Only the two management apertures and DMA Admin are live.
+pub module ManagedReference (
+    clk            : input   clock                                                                      ,
+    rst_n          : input   reset_async_low                                                            ,
+    admin          : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    firmware       : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    pf             : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    memory         : modport $std::axi4_if::<$std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>>::master       ,
+    request_irq    : output  logic                                                                      ,
+    response_irq   : output  logic                                                                      ,
+    event_irq      : output  logic                                                                      ,
+    control_enabled: output  logic                                                                      ,
+    address_space  : output  u32                                                                        ,
+    pasid          : output  u32                                                                        ,
+    gate           : output  logic                                                                      ,
+    opened         : output  logic                                                               <2>    ,
+    owner          : output  u32                                                                     [2],
+    irq            : output  logic                                                               <2>    ,
+    fatal_irq      : output  logic                                                                      ,
+    fatal          : output  logic                                                                      ,
+) {
+    alias package Reg = $std::axi4_lite_pkg::<32, 4, 1>;
+    alias package Mem = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
+    inst registers: ManagementRegisters::<Reg> #(
+        CHANNELS: 2,
+    ) (
+        clk                          ,
+        rst_n                        ,
+        firmware                     ,
+        pf                           ,
+        request_irq                  ,
+        response_irq                 ,
+        event_irq                    ,
+        control_enabled              ,
+        address_space                ,
+        pasid                        ,
+        admin_work_write_enable: gate,
+        opened                       ,
+        owner                        ,
+    );
+    inst work     : $std::axi4_lite_if::<Reg>;
+    assign work.arvalid = 0;
+    assign work.araddr  = 0;
+    assign work.arprot  = 0;
+    assign work.arid    = 0;
+    assign work.rready  = 1;
+    assign work.awvalid = 0;
+    assign work.awaddr  = 0;
+    assign work.awprot  = 0;
+    assign work.awid    = 0;
+    assign work.wvalid  = 0;
+    assign work.wdata   = 0;
+    assign work.wstrb   = 0;
+    assign work.bready  = 1;
+    inst dma: pdma_rtl::ManagedDma::<Reg, Mem, 8, 8> #(
+        CHANNEL_COUNT: 2,
+    ) (
+        work_clk               : clk  ,
+        work_rst_n             : rst_n,
+        admin_clk              : clk  ,
+        admin_rst_n            : rst_n,
+        bus_clk                : clk  ,
+        bus_rst_n              : rst_n,
+        core_clk               : clk  ,
+        core_rst_n             : rst_n,
+        work_cfg               : work ,
+        admin_cfg              : admin,
+        admin_work_write_enable: gate ,
+        memory                        ,
+        timer_available        : 1'b0 ,
+        timer_value            : 64'd0,
+        maint_valid            : 1'b0 ,
+        maint_abort            : 1'b0 ,
+        maint_context          : 32'd0,
+        maint_channels         : 2'd0 ,
+        maint_ready            : _    ,
+        maint_status           : _    ,
+        maint_failed           : _    ,
+        irq                           ,
+        fatal                         ,
+        fatal_irq                     ,
+        awatop                 : _    ,
+    );
+}

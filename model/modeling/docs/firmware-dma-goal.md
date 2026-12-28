@@ -1,7 +1,7 @@
 # PDMA Copy Engine and virtualization roadmap
 
 Recorded: 2026-09-15.
-Updated: 2026-11-05.
+Updated: 2026-12-28.
 Status: the architecture MVP, Function-scoped channel management, context selection
 and maintenance, and managed fatal/event recovery are implemented in the functional
 model. Actual PCIe/IOMMU integration and Function-level reset remain unimplemented.
@@ -37,20 +37,17 @@ and their documented software lifetime obligations. Complete SR-IOV, PCIe FLR,
 ATS/PRI and logical-channel oversubscription remain unimplemented. Virtualization
 must not make the direct configuration depend on firmware or PCIe machinery.
 
-The current phase is DMA-only RTL convergence against the implemented system
-contract. [RTL design inputs](../../../docs/rtl/architecture.md) records the agreed AXI5 master,
-32/64-bit AXI4-Lite slave, three clock domains, configurable geometry and current
-physical targets. The [minimal Copy/Fence loop](../../../docs/rtl/minimal-loop-review.md)
-now has scenario verification and implementation-flow results; reviewed CDC/RDC
-dispositions and remaining proof/physical-signoff limits remain explicit. This does not start a
-toolchain split or add model features. Full command/multichannel execution still
-needs implementation. RTL transaction retirement and reset/drain must be verified
-at their own boundaries. Broader subsystem integration follows DMA RTL convergence.
+The first RTL phase scoped on 2026-10-29 delivered a standalone DMA package.
+The [verification results](../../../verification/dma/results.md) apply to the
+measured DMA configurations. They do not qualify additional peripheral hardware.
 
-On 2026-10-29 the first RTL phase was scoped to DMA only. CPU, managed peripherals
-and subsystem integration follow DMA convergence. Existing DMA-maintenance behavior
-is retained, but peripheral ContextRequest register redesign is not a prerequisite.
-The same day's overlap clarification restates software ownership: no hardware
+The [managed reference](../../../docs/rtl/subsystem.md) runs RV32 firmware
+against the DMA discovery and permission registers. A PF can acquire channels
+through the shared control rings and interrupt path. Next enforce Work
+access and verify a managed grant, Copy, Fence and release. Validate integration reset separately at transaction level.
+The platform continues to supply the CPU and its memory system.
+
+The 2026-10-29 overlap clarification restates software ownership: no hardware
 overlap detection/rejection or portable within-Copy overlap result is promised;
 see [HOST-CE-5](copy-engine.md#software-owned-overlap-policy).
 
@@ -704,8 +701,7 @@ and speculative collections of policy generics.
   in the [context contract](context-contract.md), not open alternatives.
 - Exact management access permissions, stop/rebind interlocks and ownership of
   local-completion, external-drain and release observations.
-- Recovery when firmware or the management transport itself is unavailable remains
-  deferred; see the low-priority TBD below. PF events and firmware-mediated DMA/event
+- Recovery when firmware is unavailable follows the integration contract below. PF events and firmware-mediated DMA/event
   recovery are implemented in [fatal and events](fatal-events.md).
 - Synchronization follows the agreed command families and Fence/Trap/error-event
   protocol above; field semantics, wire format and Timestamp's external clock
@@ -715,31 +711,14 @@ and speculative collections of policy generics.
   remain specified in the page-fault chapter.
 - Which features are instance configuration and which have software enable bits.
 
-## Deferred TBD: subsystem recovery without working firmware
+## Recovery without working firmware
 
-Recorded: 2026-09-28. Priority: low. Status: design unresolved; no implementation
-scheduled. The user considers this important but not a current architectural blocker.
-It is not a missing part of the completed DMA fatal/event recovery feature.
-
-The potential scope is recovery when firmware has stopped responding or the
-management command/response transport cannot operate. Existing `ResetDma` and
-`ResetEvents` depend on functioning firmware and management transport; they retain
-their documented behavior.
-
-Before implementing, decide:
-
-- The recovery trigger and authority: external platform reset, independent MMIO,
-  or another integration mechanism; no watchdog or new register interface is agreed.
-- Reset domains and retained state, including firmware execution, DMA pipeline,
-  windows, context bindings, management queues and platform-pending notifications.
-- Completion and memory-lifetime guarantees for old accesses, followed by firmware
-  startup, Host re-bootstrap and coordination of affected Functions.
-
-An external reset input and full subsystem reinitialization were discussed as a
-candidate, not an approved design. Do not add a reset controller, runtime framework,
-or mandatory RTL requirement from this note alone. Revisit the design explicitly
-when this item is prioritized; keep hardware, firmware, Host and platform ownership
-clear in the resulting specification.
+The [managed subsystem reset contract](reset.md#managed-subsystem-reset)
+defines a platform-controlled quiesce handshake followed by physical reset.
+It also applies when the platform includes the CPU in a larger reset.
+The managed reference checks cold initialization. A complete quiesce controller
+and its bus-level verification remain future work. The existing firmware
+commands retain their scopes as defined in [fatal and events](fatal-events.md).
 
 ## Future acceptance focus
 

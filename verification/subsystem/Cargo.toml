@@ -1,0 +1,3 @@
+[workspace]
+members = ["dpi", "flow", "iss", "link"]
+resolver = "3"

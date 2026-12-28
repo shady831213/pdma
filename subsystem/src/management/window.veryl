@@ -1,0 +1,60 @@
+/// A channel binding survives a close. Firmware must close and drain the
+/// channel before rebinding it. Only the owner can observe the ready bit.
+module ChannelWindow #(
+    param BASE : u32 = 0,
+    param PF_ID: u32 = 0,
+) (
+    clk            : input  clock                               ,
+    rst_n          : input  reset_async_low                     ,
+    firmware       : input  my_common_cell::RegisterBus::Request,
+    pf             : input  my_common_cell::RegisterBus::Request,
+    commit         : input  logic                               ,
+    firmware_result: output pdma_rtl::RegisterAccess::Result    ,
+    pf_result      : output pdma_rtl::RegisterAccess::Result    ,
+    opened         : output logic                               ,
+    owner          : output u32                                 ,
+) {
+    alias package L = ChannelWindowBlockLayout;
+    alias package Access = pdma_rtl::RegisterAccess;
+    let control: Access::Result = Access::leaf(
+        firmware,
+        BASE + L::CONTROL_OPEN_OFFSET,
+        L::CONTROL_OPEN_BYTES,
+        opened as u64,
+        L::CONTROL_OPEN_READ,
+        L::CONTROL_OPEN_WRITE,
+        L::CONTROL_OPEN_WRITABLE,
+    );
+    let binding: Access::Result = Access::leaf(
+        firmware,
+        BASE + L::CONTROL_OWNER_OFFSET,
+        L::CONTROL_OWNER_BYTES,
+        owner as u64,
+        L::CONTROL_OWNER_READ,
+        !opened && L::CONTROL_OWNER_WRITE,
+        L::CONTROL_OWNER_WRITABLE,
+    );
+    assign firmware_result = if control.matched ? control : binding;
+    assign pf_result       = Access::leaf(
+        pf,
+        BASE + L::STATUS_READY_OFFSET,
+        L::STATUS_READY_BYTES,
+        opened as u64,
+        owner == PF_ID && L::STATUS_READY_READ,
+        false,
+        0,
+    );
+    always_ff (clk, rst_n) {
+        if_reset {
+            opened = L::CONTROL_OPEN_RESET[0];
+            owner  = L::CONTROL_OWNER_RESET[31:0];
+        } else if commit {
+            if control.write {
+                opened = control.value[0];
+            }
+            if binding.write {
+                owner = binding.value[31:0];
+            }
+        }
+    }
+}

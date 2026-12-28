@@ -16,7 +16,7 @@ except ModuleNotFoundError:  # Python 3.10
     tomllib = None
 
 ROOT = Path(__file__).resolve().parents[2]
-TOPS = {(axi, ports): f'top/axi{axi}' + ('_managed' if ports == 2 else '')
+TOPS = {(axi, ports): f'../integration/dma/axi{axi}' + ('_managed' if ports == 2 else '')
         for axi in (4, 5) for ports in (1, 2)}
 
 

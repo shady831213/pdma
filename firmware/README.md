@@ -1,0 +1,63 @@
+# Bare-metal firmware
+
+The [boot policy](src/lib.rs) is a safe, allocation-free `no_std` library.
+Boards supply a `ManagementPort` and register bases. The port must preserve
+program order and complete each aligned device transaction before reporting
+success. Boot discovers channels, closes windows and publishes readiness after
+the reference board installs its external interrupt handler.
+
+The [Rust generator](../model/modeling/crates/contract/src/bin/fw_layout)
+shares the [management schema roots](../model/modeling/crates/contract/src/bin/subsystem)
+with the Veryl and SystemVerilog exporters. It also includes DMA discovery.
+The [register values and offsets](src/layout/registers.rs) describe physical
+layout. The board supplies base addresses and enforces access rules.
+
+The [control records](src/layout/records.rs) use little-endian 32-bit words.
+Use `from_words` and `into_words` for complete entries. They preserve unknown
+enum codes for firmware to handle and zero output padding.
+Only access live ring cursors individually using their generated offsets.
+Writing a whole queue descriptor can overwrite a peer update.
+
+The [control task](src/control.rs) supports AcquireChannel for PF 0. It
+validates and retains the three ring geometries on attachment. It checks
+response space before taking a request, notifies the PF of command space,
+binds and opens a free window, then publishes and notifies the response.
+Invalid Functions and resource exhaustion receive ordinary error responses.
+All memory accesses use aligned words. The board must provide an uncached,
+ordered control aperture or implement equivalent ordering and cache management.
+
+[The reference interrupt handler](reference/src/interrupt.rs) claims the PF
+request interrupt, sets a work flag and completes the claim. Main waits at
+WFI with local external interrupts enabled and global dispatch masked across
+the last flag check. The ISR wakes the task. Only main touches the rings.
+This reference supports Default control memory in the board's low-address
+aperture. Invalid geometry, unsupported operations or transport errors stop
+the reference service. There is no live recovery or channel release yet. The [model firmware](../model/modeling/crates/firmware)
+remains the behavioral reference for subsequent management services.
+
+The [reference board](reference/src/board.rs) uses the upstream
+[vfw_core](https://github.com/shady831213/vfw_rs) startup ABI, a single RV32IMAC
+hart and 256 KiB of local RAM. Its linker script binds vfw regions to this
+RAM. A different board can replace the memory map, early initialization,
+MMIO access, trap handling and idle policy. Unsafe code is confined to the
+reference board and its entry ABI. Unexpected traps stop the hart. A failed
+register operation reported by a port is distinct from a CPU that cannot
+publish its report. The PF must bound its wait.
+
+Run the [subsystem tests](../verification/subsystem/README.md) to build and execute
+the ELF. The generator uses `rustfmt` from the active Rust toolchain. Run
+the following commands from the repository root after a schema change.
+The contract tests and subsystem preparation check both Rust outputs for drift.
+
+```bash
+contract=model/modeling/crates/contract/Cargo.toml
+for view in registers records; do
+    cargo run --locked --manifest-path "$contract" --bin pdma-fw-layout -- \
+        "--$view" --write "firmware/src/layout/$view.rs"
+done
+cargo run --locked --manifest-path "$contract" --features export-rtl-layout --bin pdma-rtl-layout -- --subsystem --write subsystem/src/generated/contract.veryl
+```
+
+The model contract is a development dependency for ABI checks only. Its
+standard-library implementation and the asynchronous model runtime are absent
+from the target image.

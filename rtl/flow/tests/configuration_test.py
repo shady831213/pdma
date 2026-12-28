@@ -114,7 +114,7 @@ class ConfigurationTest(unittest.TestCase):
             (rtl / 'Veryl.lock').touch()
             source = configuration.ROOT / 'rtl/Veryl.toml'
             native = tomlkit.loads(source.read_text())
-            native['build']['sources'] = ['src', '../shared cells', str(root / 'external'), str(rtl / 'top/axi5')]
+            native['build']['sources'] = ['src', '../shared cells', str(root / 'external'), str(root / 'integration/dma/axi5')]
             native['metadata'] = {'fixture': {'sources': ['leave here']}}
             (rtl / 'Veryl.toml').write_text(tomlkit.dumps(native))
             with patch.object(configuration, 'ROOT', root):
@@ -122,7 +122,7 @@ class ConfigurationTest(unittest.TestCase):
                 configuration.project(dst, configuration.resolve({'memory_axi_version': 4}))
                 generated = tomlkit.loads((dst / 'Veryl.toml').read_text())
                 self.assertEqual(list(map(Path, generated['build']['sources'])), [
-                    rtl / 'src', root / 'shared cells', root / 'external', rtl / 'top/axi4'])
+                    rtl / 'src', root / 'shared cells', root / 'external', root / 'integration/dma/axi4'])
                 self.assertEqual(generated['metadata']['fixture']['sources'], ['leave here'])
 
     def test_manifest_selects_real_sources_and_types(self):
@@ -160,7 +160,7 @@ class ConfigurationTest(unittest.TestCase):
         self.assertEqual(common_ports[4], common_ports[5])
 
     def test_requires_one_native_top_source(self):
-        for roots in ('top/axi5', [], ['src'], ['top/axi4', 'top/axi5'], ['top/axi4', 'top/axi4']):
+        for roots in ('../integration/dma/axi5', [], ['src'], ['../integration/dma/axi4', '../integration/dma/axi5'], ['../integration/dma/axi4', '../integration/dma/axi4']):
             with self.subTest(roots=roots), self.assertRaises(ValueError):
                 configuration.top_configuration(roots)
 

@@ -3,14 +3,13 @@
 当前 DMA 执行通路 RTL 的逐模块、状态机、流水和时序说明见 [已实现微架构](microarchitecture.md)，
 最新吞吐/延迟测量见 [性能说明](performance.md)。本文件的目标设计条目不自动代表已实现。
 
-状态：微架构设计草案，2026-11-12 更新。寄存器访问和最小 Linear Copy/Fence32/64 切片已有实现，
-完整 DMA、参数范围和性能目标仍需收敛。
-本文区分已经确认的目标、已有体系结构约定和
-尚待评审的微架构选择；不宣称完整 Copy Engine RTL 已实现或已经满足时序。规范入口仍是
-[system specification](../../model/modeling/docs/spec.md)。
+本文保留第一阶段 DMA 的设计输入与取舍。DMA 已实现九类命令，具体配置的
+验收结果与限制见[验证记录](../../verification/dma/results.md)。
+2026-12-28 启动的[管理子系统阶段](subsystem.md)独立组合已有的 DMA，不改变直连模式。
+软硬件约定以[系统规范](../../model/modeling/docs/spec.md)为准。
 涉及寄存器提交协议的变化，必须先同步 contract、Host/Firmware 和 model 测试，不能只改 RTL。
 
-项目定位为面向虚拟化系统的可编程 Copy Engine。当前 RTL 仍只实现 DMA core；
+项目定位为面向虚拟化系统的可编程 Copy Engine。本文件只描述 DMA core。
 Function/context 外围、firmware 资源管理与 PCIe/SoC 集成保持既定职责划分，
 不因定位调整而扩大本阶段范围，也不把模型能力描述为已经完成的硬件虚拟化支持。
 
@@ -58,8 +57,8 @@ Genus 建立首个 12nm 评估结果，见 [最小闭环评审](minimal-loop-rev
 通用流程和设计约束进入仓库；商业工具部署、工艺库输入与原始报告留在私有配置和
 输出目录。当前流程能力及待完成的资格验证见 [实现检查](../../impl/dma/README.md)。
 
-2026-10-29 用户明确：**先只做 DMA RTL，收敛后再考虑 CPU、外围组件和子系统**。
-当前范围是 DMA 自有寄存器、channel、共享执行、内存端口、通知及 reset/维护边界。
+2026-10-29 确定了独立 DMA 的实现边界。
+该范围是 DMA 自有寄存器、channel、共享执行、内存端口、通知及 reset/维护边界。
 现有 DMA 内部 Drain/Abort 语义保留，用 testbench 驱动它的控制接口；不实现外围的
 ContextRequest MMIO、context table、Function/window 路由、PF control channel 或 CPU。
 
@@ -344,7 +343,7 @@ VIP，也不能用 DUT 自己报告的值生成同一项检查的 expected。
 
 建议先实现的验证切片仍包含两个 channel 共享执行能力，贯通 Copy、Fence/Trap 和
 reset；这是验证顺序建议，不删除其余 DMA 命令。managed 模式仅保留接口边界，
-CPU/外围/子系统实现与资格验证在 DMA 收敛后另行开展。
+外围硬件、固件和系统验证的进展见[子系统设计](subsystem.md)。CPU 实现由集成方提供。
 目录、原生 Veryl manifest 和寄存器切片已有设计源文件及可执行测试，见
 [RTL 入口](../../rtl/README.md)。[最小 Copy 切片](minimal-copy.md) 接入了一个有界
 普通内存端点和执行/reset owner，已加入有界 burst window、读写重叠与异步队列；

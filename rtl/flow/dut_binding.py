@@ -6,6 +6,17 @@ import shutil
 import sys
 
 
+def interface_defines(header, ports):
+    """Expose only the concrete interface names selected by the native top."""
+    defines = []
+    for port, modport, macro in ports:
+        names = re.findall(rf'\b(\w+)\.{modport}\s+{port}\b', header)
+        if len(names) != 1:
+            raise ValueError(f'missing unique native interface type for {port}')
+        defines.append(f'`define PDMA_{macro}_INTERFACE {names[0]}\n')
+    return defines
+
+
 def binding(snapshot):
     tops = list(snapshot.glob('*_configured.sv'))
     if len(tops) != 1:
@@ -20,15 +31,10 @@ def binding(snapshot):
     if bool(re.search(r'\bawatop\b', header)) != axi5:
         raise ValueError('AXI top port list disagrees with the snapshot configuration')
     # Define types at the use site. SV requires concrete interface names here.
-    defines = []
     ports = [('work_cfg' if split else 'cfg', 'slave', 'CFG'), ('memory', 'master', 'MEMORY')]
     if split:
         ports.append(('admin_cfg', 'slave', 'ADMIN_CFG'))
-    for port, modport, macro in ports:
-        names = re.findall(rf'\b(\w+)\.{modport}\s+{port}\b', header)
-        if len(names) != 1:
-            raise ValueError(f'missing unique native interface type for {port}')
-        defines.append(f'`define PDMA_{macro}_INTERFACE {names[0]}\n')
+    defines = interface_defines(header, ports)
     if axi5:
         defines.append('`define PDMA_HAS_AWATOP\n')
     template = Path(__file__).resolve().parents[2] / 'verification/dma/tb/bindings/configured.svh'
@@ -40,5 +46,19 @@ def binding(snapshot):
             output.write(f'`undef {define.split()[1]}\n')
 
 
+def subsystem_binding(snapshot):
+    top, = snapshot.glob('*_managed_reference.sv')
+    header, = re.findall(r'^module pdma_subsystem_ManagedReference\s*\((.*?)\);',
+                         top.read_text(), re.S | re.M)
+    registers = {interface_defines(header, [(port, 'slave', 'REGISTER')])[0]
+                 for port in ('firmware', 'pf', 'admin')}
+    register, = registers
+    memory, = interface_defines(header, [('memory', 'master', 'MEMORY')])
+    return register + memory
+
+
 if __name__ == '__main__':
-    binding(Path(sys.argv[1]))
+    if sys.argv[1:2] == ['--subsystem']:
+        print(subsystem_binding(Path(sys.argv[2])), end='')
+    else:
+        binding(Path(sys.argv[1]))

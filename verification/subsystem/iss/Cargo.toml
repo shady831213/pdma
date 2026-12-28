@@ -1,0 +1,11 @@
+[package]
+name = "pdma-iss"
+edition = "2024"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+pdma-cosim-link = { path = "../link" }
+terminus = { git = "https://github.com/shady831213/terminus", rev = "e5907041e829940cd9826f7fe1fed489218b14e4" }
+xmas-elf = "0.7"

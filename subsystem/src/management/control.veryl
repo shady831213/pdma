@@ -1,0 +1,178 @@
+/// PF publishes an immutable bootstrap before ringing firmware. The CPU
+/// interrupt controller and the PF capture pulses. Queue cursors live in RAM.
+module ControlRegisters #(
+    param BASE: u32 = 0,
+) (
+    clk            : input  clock                               ,
+    rst_n          : input  reset_async_low                     ,
+    firmware       : input  my_common_cell::RegisterBus::Request,
+    pf             : input  my_common_cell::RegisterBus::Request,
+    firmware_commit: input  logic                               ,
+    pf_commit      : input  logic                               ,
+    firmware_result: output pdma_rtl::RegisterAccess::Result    ,
+    pf_result      : output pdma_rtl::RegisterAccess::Result    ,
+    request_irq    : output logic                               ,
+    response_irq   : output logic                               ,
+    event_irq      : output logic                               ,
+    enabled        : output logic                               ,
+    address_space  : output u32                                 ,
+    pasid          : output u32                                 ,
+) {
+    alias package L = ControlRegistersLayout;
+    alias package Access = pdma_rtl::RegisterAccess;
+    var bootstrap: u64;
+    var failure  : u32;
+
+    // Both peers may observe the published configuration. PF owns its
+    // writes, firmware owns event-error updates. A failed enable is inert.
+    function decode (
+        request: input my_common_cell::RegisterBus::Request,
+        host   : input bbool                               ,
+        address: input u64                                 ,
+        mode   : input u32                                 ,
+        id     : input u32                                 ,
+        active : input logic                               ,
+        error  : input u32                                 ,
+    ) -> Access::Result {
+        let base      : Access::Result = Access::leaf(
+            request,
+            BASE + L::CONFIG_BOOTSTRAP_OFFSET,
+            L::CONFIG_BOOTSTRAP_BYTES,
+            address,
+            true,
+            host,
+            L::CONFIG_BOOTSTRAP_WRITABLE,
+        );
+        let space     : Access::Result = Access::leaf(
+            request,
+            BASE + L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_OFFSET,
+            L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_BYTES,
+            mode as u64,
+            true,
+            host,
+            L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_WRITABLE,
+        );
+        let pas       : Access::Result = Access::leaf(
+            request,
+            BASE + L::CONFIG_ATTRIBUTES_PASID_OFFSET,
+            L::CONFIG_ATTRIBUTES_PASID_BYTES,
+            id as u64,
+            true,
+            host,
+            L::CONFIG_ATTRIBUTES_PASID_WRITABLE,
+        );
+        let enable    : Access::Result = Access::leaf(
+            request,
+            BASE + L::CONFIG_ENABLE_OFFSET,
+            L::CONFIG_ENABLE_BYTES,
+            active as u64,
+            true,
+            host,
+            L::CONFIG_ENABLE_WRITABLE,
+        );
+        let bell      : Access::Result = Access::leaf(
+            request,
+            BASE + L::REQUEST_OFFSET,
+            L::REQUEST_BYTES,
+            0,
+            false,
+            host,
+            L::REQUEST_WRITABLE,
+        );
+        let response  : Access::Result = Access::leaf(
+            request,
+            BASE + L::NOTIFICATION_RESPONSE_OFFSET,
+            L::NOTIFICATION_RESPONSE_BYTES,
+            0,
+            false,
+            !host,
+            L::NOTIFICATION_RESPONSE_WRITABLE,
+        );
+        let event_bell: Access::Result = Access::leaf(
+            request,
+            BASE + L::NOTIFICATION_EVENT_OFFSET,
+            L::NOTIFICATION_EVENT_BYTES,
+            0,
+            false,
+            !host,
+            L::NOTIFICATION_EVENT_WRITABLE,
+        );
+        let status    : Access::Result = Access::leaf(
+            request,
+            BASE + L::NOTIFICATION_EVENT_ERROR_OFFSET,
+            L::NOTIFICATION_EVENT_ERROR_BYTES,
+            error as u64,
+            true,
+            !host,
+            L::NOTIFICATION_EVENT_ERROR_WRITABLE,
+        );
+        let valid     : logic          = (mode == 0 && id == 0) || (mode == 1 && id[31:20] == 0);
+        let changing  : logic          = (base.write && base.value != address)
+            || (space.write && space.value[31:0] != mode) || (pas.write && pas.value[31:0] != id)
+            || (enable.write && !enable.value[0]);
+        var result    : Access::Result;
+        result     = if base.matched ?
+            base
+        : if space.matched ?
+            space
+        : if pas.matched ?
+            pas
+        : if enable.matched ?
+            enable
+        : if bell.matched ?
+            bell
+        : if response.matched ?
+            response
+        : if event_bell.matched ?
+            event_bell
+        :
+            status
+        ;
+        if (active && changing) || (enable.write && enable.value[0] && !valid) {
+            result.write  = 0;
+            result.status = my_common_cell::RegisterBus::ACCESS_ERROR;
+        }
+        return result;
+    }
+
+    assign firmware_result = decode(firmware, false, bootstrap, address_space, pasid, enabled, failure);
+    assign pf_result       = decode(pf, true, bootstrap, address_space, pasid, enabled, failure);
+    let host_write: logic = pf_commit && pf_result.write;
+    let fw_write  : logic = firmware_commit && firmware_result.write;
+    always_ff (clk, rst_n) {
+        if_reset {
+            bootstrap     = L::CONFIG_BOOTSTRAP_RESET;
+            enabled       = L::CONFIG_ENABLE_RESET[0];
+            address_space = L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_RESET[31:0];
+            pasid         = L::CONFIG_ATTRIBUTES_PASID_RESET[31:0];
+            failure       = L::NOTIFICATION_EVENT_ERROR_RESET[31:0];
+            request_irq   = 0;
+            response_irq  = 0;
+            event_irq     = 0;
+        } else {
+            request_irq  = host_write && pf.address == BASE + L::REQUEST_OFFSET && pf_result.value[0];
+            response_irq = fw_write && firmware.address == BASE + L::NOTIFICATION_RESPONSE_OFFSET
+                && firmware_result.value[0];
+            event_irq    = fw_write && firmware.address == BASE + L::NOTIFICATION_EVENT_OFFSET
+                && firmware_result.value[0];
+            if host_write {
+                if pf.address == BASE + L::CONFIG_BOOTSTRAP_OFFSET || pf.address == BASE + L::CONFIG_BOOTSTRAP_OFFSET
+                    + 4 {
+                    bootstrap = pf_result.value;
+                }
+                if pf.address == BASE + L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_OFFSET {
+                    address_space = pf_result.value[31:0];
+                }
+                if pf.address == BASE + L::CONFIG_ATTRIBUTES_PASID_OFFSET {
+                    pasid = pf_result.value[31:0];
+                }
+                if pf.address == BASE + L::CONFIG_ENABLE_OFFSET {
+                    enabled = pf_result.value[0];
+                }
+            }
+            if fw_write && firmware.address == BASE + L::NOTIFICATION_EVENT_ERROR_OFFSET {
+                failure = firmware_result.value[31:0];
+            }
+        }
+    }
+}

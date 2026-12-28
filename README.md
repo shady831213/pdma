@@ -12,7 +12,7 @@ outside the data path.
 | Layer | Responsibility | Current status |
 | --- | --- | --- |
 | Copy Engine core | Channel arbitration, command execution, completion, fault/resume and independent channel reset | Rust functional model and DMA RTL for nine command families, plus context Drain/Abort |
-| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Executable managed model implemented; corresponding RTL/subsystem integration deferred |
+| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Managed model implemented. The [control-plane reference](docs/rtl/subsystem.md) runs RV32 firmware against real DMA Admin and management registers |
 | Integration platform | Trusted requester identity, memory backing/translation, interconnect and interrupt transport | Injected model capabilities; actual PCIe/IOMMU integration unimplemented |
 
 Function/context isolation and Default/PASID bindings are modeled under the
@@ -44,7 +44,9 @@ between a Work port for channel operations and an Admin port for lifecycle
 control. Each port has its own clock and can read immutable discovery information.
 AXI5 profiles can enable native Atomic and Semaphore independently for
 32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
-CPU, peripheral hardware and firmware integration remain future RTL work.
+The managed reference leaves the CPU outside PDMA. PF control rings and
+doorbell interrupts drive real firmware acquisition on the reference board.
+The Work port stays idle pending Function enforcement and data-path integration.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 [verification results](verification/dma/results.md).
 
@@ -53,7 +55,11 @@ See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 | Directory | Responsibility |
 | --- | --- |
 | `model/modeling/` | Executable Rust model, firmware, Host software, contract and system specification |
-| `rtl/` | Veryl design and native block tests |
+| `rtl/` | Reusable DMA RTL and native block tests |
+| `subsystem/` | Managed peripheral RTL consuming the DMA package |
+| `integration/` | Concrete DMA profiles and managed reference composition |
+| `firmware/` | Bare-metal control firmware and reference RISC-V board |
+| [`verification/subsystem/`](verification/subsystem/README.md) | Terminus and UVM boot, control and permissions tests |
 | `verification/dma/` | System-level RTL testbench, VIP integration and scenarios |
 | `impl/dma/` | Synthesis, timing constraints and CDC/RDC analysis |
 | `tools/rtl-flow/` | Toolchain and shared flow integration |
@@ -66,7 +72,7 @@ See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 - [Generated ABI header](model/modeling/include/README.md): generation and consistency checks.
 - [System scenarios](model/modeling/crates/scenarios/README.md).
 - [System specification](model/modeling/docs/spec.md): hardware, firmware, software and platform obligations, with the model-to-RTL boundary.
-- [Roadmap and decisions](model/modeling/docs/firmware-dma-goal.md): implemented firmware-managed channels, Function/context isolation and copy-engine commands, plus deferred integration/recovery directions. Actual PCIe, IOMMU, FLR and logical-channel oversubscription remain outside the current implementation; ordinary DMA still runs without firmware.
+- [Roadmap and decisions](model/modeling/docs/firmware-dma-goal.md): implemented firmware-managed channels, Function/context isolation and copy-engine commands, plus planned subsystem recovery. Actual PCIe, IOMMU, FLR and logical-channel oversubscription remain outside the current implementation; ordinary DMA still runs without firmware.
 - [First milestone: architecture MVP](model/modeling/docs/firmware-dma-mvp.md): implemented firmware-opened Host window and IRQ-driven DMA copy, with separate hardware, firmware and runtime responsibilities. Broader PCIe features remain future work.
 
 ## Historical background and references

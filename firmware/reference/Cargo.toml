@@ -1,0 +1,16 @@
+[package]
+name = "pdma-reference"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "pdma-reference"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+pdma-firmware = { path = ".." }
+vfw_core = { git = "https://github.com/shady831213/vfw_rs", rev = "e849da8343194083caa69c4aed27343b41927f90", features = ["max_cores_1"] }

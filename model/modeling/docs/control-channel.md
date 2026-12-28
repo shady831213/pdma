@@ -33,7 +33,7 @@ business flow in CPU scopes. Ordinary shared drivers impose no additional CPU
 affinity: register capability checks, where explicitly configured, remain authoritative.
 
 The always-on `ControlRegisters` map has a platform-selected base and contains
-bootstrap at offset 0 (eight bytes), enable at 8, address-space attributes at 12,
+bootstrap at offset 0 (eight bytes), address-space mode at 8, PASID at 12, enable at 16,
 and request doorbell at 20. Its `notification: ControlNotificationRegisters` block
 starts at 24: response doorbell at child offset 0, event doorbell at 4 and event
 error at 8 (absolute offsets 24/28/32). The complete map has an extent of 36 bytes.

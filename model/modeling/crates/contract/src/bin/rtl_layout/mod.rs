@@ -20,6 +20,15 @@ pub fn generate() -> Result<String, Box<dyn Error>> {
     definitions.add::<Event>();
     definitions.add::<Segment>();
     definitions.add::<DmaRegisters>();
+    render(definitions)
+}
+
+/// Keep the peripheral layouts out of standalone DMA builds.
+pub fn subsystem() -> Result<String, Box<dyn Error>> {
+    render(crate::subsystem::registers())
+}
+
+fn render(definitions: SchemaSet) -> Result<String, Box<dyn Error>> {
     let schema = AnalyzedSchema::analyze(definitions, &Bindings::new())?;
     let mut bytes = Vec::new();
     emit_schema(&schema, &mut bytes)?;

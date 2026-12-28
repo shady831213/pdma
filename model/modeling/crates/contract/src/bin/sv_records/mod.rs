@@ -16,6 +16,11 @@ pub fn generate() -> Result<String, Box<dyn Error>> {
     render(definitions)
 }
 
+/// Host control rings are software records. They do not enter the RTL package.
+pub fn subsystem() -> Result<String, Box<dyn Error>> {
+    render(crate::subsystem::records())
+}
+
 fn render(definitions: SchemaSet) -> Result<String, Box<dyn Error>> {
     let schema = AnalyzedSchema::analyze(definitions, &Bindings::new())?;
     let mut backend = SvRecordBackend::new();

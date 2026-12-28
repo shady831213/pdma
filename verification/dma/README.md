@@ -1,7 +1,7 @@
 # DMA RTL verification
 
 The first phase owns a DMA-only DUT testbench, VCS/UVM/VIP integration and
-DMA scenarios. CPU, peripheral RTL and complete subsystem scenarios are deferred.
+DMA scenarios. CPU and peripheral tests live in the [subsystem suite](../subsystem/README.md).
 `tests/minimal_copy.sv` directly exercises emitted RTL with continuously running
 register/core/bus clocks, real MMIO, independent memory handshakes, Copy/Fence64
 completion and reset during a delayed write. It constructs descriptors with the

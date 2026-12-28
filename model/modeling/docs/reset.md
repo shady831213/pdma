@@ -205,6 +205,79 @@ is no automatic precondition check or cleanup fallback. See the
 [VF pre-FLR contract](function-isolation.md#agreed-vf-pre-flr-integration-contract).
 PCIe FLR remains unimplemented; this decision changes no current reset behavior.
 
+## Managed subsystem reset
+
+This is the integration contract for the next RTL phase. Only cold reset is
+exercised by the current managed reference. It applies independently of the CPU
+implementation and of the management transport being operational.
+
+| Operation | Authority and completion | State after completion |
+| --- | --- | --- |
+| Power-on | Platform asserts reset with no live old traffic and releases it synchronously in each clock domain | Booting, permissions closed, Admin work writes disabled |
+| ResetChannel / ResetDma | Existing firmware service waits for the corresponding DMA hardware completion | Management session survives. ResetDma keeps bindings and closes work windows |
+| Managed partial reset | External controller isolates requesters, obtains quiesce acknowledgement and applies physical reset | A fresh management session is required |
+| CPU and managed partial reset | The platform coordinates CPU isolation and the same managed handshake before resetting both | PDMA gives the managed guarantees. The CPU supplier defines CPU restart guarantees |
+
+### Managed partial reset sequence
+
+1. An external controller owns the request through reset. Firmware may ask that
+   controller to initiate a reset. The controller and its control access must
+   remain usable outside the domain being reset. Recovery does not depend on
+   firmware running, a PF control response or a working interrupt path.
+2. Prevent new accesses by all Functions and by the CPU. Coordinate each peer
+   so it can still complete old transfers and accept responses. Stop admission
+   of new tasks, control requests and bus operations. Retain the routing,
+   context, clocks, memory mappings and response capacity needed by old traffic.
+3. Hold `quiesce_req` asserted. Each affected port must account for all traffic
+   it accepted or offered up to its local stop boundary, including a handshake
+   concurrent with that boundary. Capture any such liability before reporting
+   idle across a clock domain. A quiet cycle or one empty queue is insufficient.
+4. Assert `quiesce_ack` only when all affected ports are stopped and no old
+   transaction can still issue, need data, return a response or reach a new
+   owner. Keep the boundary closed through physical reset. Acknowledgement
+   cannot be used to resume the old session.
+5. Apply reset asynchronously and release it synchronously in each affected
+   domain. Clear the old request and acknowledgement as part of the coordinated
+   reset sequence before admitting a fresh session. Discard grants, bindings,
+   queue state, pending notification state and control-memory configuration.
+   Reinitialize firmware, windows and PF bootstrap. The platform must retire
+   or isolate any stale external events, traffic and handlers before reuse.
+
+### Obligations during drain
+
+A master must preserve a stalled VALID and its payload. Finish accepted writes
+including all remaining data beats, consume B and drain reads through RLAST.
+Atomic commands can require both R and B. Keep the necessary response sinks
+live even for discarded work. On register slaves, complete both halves of
+partially accepted writes in either arrival order and return accepted reads
+and writes to the peer. The initiator must supply any missing half and accept
+responses. Include CDC queues, mailboxes and traffic in bridges at the agreed
+boundary. No outstanding counter may ignore a locally held request.
+
+Internal data that cannot cause another external effect can be discarded.
+There is no obligation to finish a Copy, satisfy a Wait, resume a page fault,
+report each abandoned task or preserve usable internal state. Already visible
+writes stand. Software must treat affected work as interrupted. It may release
+resources only after the platform confirms that all old users, including CPU
+accesses outside PDMA, are retired or isolated.
+
+The controller can reset the CPU separately after securing these obligations.
+If the CPU survives, it must stop using stale software state and restart the
+management session. Its own cache flushing, boot, interrupt-controller reset
+and other system traffic are platform responsibilities. PDMA cannot certify
+that the external CPU reset cleanly.
+
+Progress requires running clocks, completing peers, fair service and a drain
+path independent of ordinary command progress. Missing W data, permanent
+backpressure, a stopped clock or an internal circular wait can each prevent
+completion. A platform watchdog may escalate to a wider coordinated recovery.
+A timeout must never fabricate an acknowledgement or authorize memory reuse.
+No watchdog interrupt, software polling register or fixed latency is required.
+
+The semantic model starts a fresh assembly for this boundary. It has no AXI
+channel timing or half-transactions. Check protocol obligations and liveness
+in RTL and system verification.
+
 ## Real hardware comparison
 
 In a bus implementation, the corresponding contract is to stop issuing new logical

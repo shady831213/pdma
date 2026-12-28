@@ -1,0 +1,114 @@
+# Managed PDMA 子系统
+
+2026-12-28。本文区分目标接口和参考配置下已验证的控制通路。软硬件可见行为以
+[系统规范](../../model/modeling/docs/spec.md)为准。
+
+## 集成边界
+
+CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片内存储、
+启动介质或中断控制器。参考软件先支持单核 RISC-V。换用另一颗 CPU 时，
+集成方只需落实启动、地址可达性、设备内存属性、中断和复位约束。
+直连模式仍只集成 `DirectDma`，不依赖管理硬件或固件。
+
+```text
+                     集成平台
+  ┌───────────────────────────────────────────────────┐
+  │ CPU 子系统                                          │
+  │   Peripheral AXI4/5 ── 地址路由、协议转换 ──┐          │
+  │   System AXI4/5 ──┬── 本地及系统资源        │          │
+  │                   └── PF 控制内存访问       │          │
+  │   中断控制器 ◀── 请求 doorbell、DMA fatal   │          │
+  └───────────────────────────────────────────┼───────┘
+                                              │
+                  Managed PDMA                │
+  PF ── 管理访问 ────▶ 管理寄存器 ◀──────────────┤
+                         │                  └──▶ DMA Admin
+  PF/VF ── Work ────▶ 权限窗口 ────────────────▶ ManagedDma
+                         │                        │
+                    owner / context ─────────▶ 访问身份解析
+                                                  │
+  PF ◀── 响应、事件通知     所有者 ◀── channel IRQ     ▼
+                                       平台内存接口
+```
+
+- CPU 的两条 AXI 通路是逻辑分工，物理互连可共享。寄存器端由集成方将
+  AXI4/5 访问转换为设备支持的 AXI4-Lite 事务。禁止用缓存或推测读改变
+  寄存器副作用。访问者身份由可信端口或平台提供。
+- CPU 访问 PF 控制环时使用独立的控制内存配置，保持 PF + Default/PASID
+  的身份。启用时冻结配置。CPU 取指、栈、普通系统访问不自动继承 PF 身份。
+  DMA 数据通路按 channel 和 context 查找身份。地址翻译仍归平台。
+- RV32 参考板可以使用低 4 GiB 内的控制内存。访问高地址时，平台提供
+  可达映射并保持映射生命周期。禁止截断地址。发布环条目、更新指针、
+  敲 doorbell 及消费端读取之间的顺序见[控制通道](../../model/modeling/docs/control-channel.md)。
+  两条总线共享时钟或共用 fabric 都不能替代排序和必要的缓存维护。
+- CPU 子系统接收控制请求和 DMA fatal 中断。普通数据中断交付给对应的
+  channel owner，控制响应和异步事件分别通知 PF。CPU 厂商的中断编号、
+  控制器与向量注册放在板级代码。参考板已接入请求脉冲和响应通知，DMA fatal 中断接入留待后续。
+- 平台负责上电及独立复位控制。Managed partial reset 先停止接收新工作并
+  排空外部协议义务，再由平台执行物理复位。已经给出的 VALID、拆开的
+  AW/W、跨域队列、读写返回以及原子操作所需的两条返回都要纳入证明。
+  不能等待 Wait 条件成立或依赖存活的固件。CPU 一同复位时另需平台
+  处理 CPU 自身的流量。细节见[复位约定](../../model/modeling/docs/reset.md#managed-subsystem-reset)。
+
+## 可运行的管理通路
+
+[ManagedReference](../../integration/subsystem/managed_reference.veryl) 把两通道 `ManagedDma`
+和 [ManagementRegisters](../../subsystem/src/management/registers.veryl)
+接在一起。参考实例的寄存器、core 和 bus 使用同一时钟，CPU 在验证环境内。
+原 DMA 的独立时钟端口保留。参考顶层没有向外开放未受保护的 Work 端口。
+
+| 使用者 | 参考板字节地址 | 实际访问 |
+| --- | --- | --- |
+| Firmware | `0x1000_0000` 起 | DMA Admin 口的 discovery，读取通道数 |
+| Firmware | `0x1100_0000` 起 | 启动状态与 Admin 对 Work 的写权限 |
+| Firmware | `0x1100_1000` 起 | 各通道的 open 与 owner |
+| Firmware | `0x1100_2000` 起 | 读取控制通道配置，写响应和事件 doorbell |
+| Firmware | `0x4000_0000` 起的 1 MiB | 映射 PF 共享内存，仅支持 Default |
+| Host PF | 管理口局部偏移 `0x2000` 起 | 配置 bootstrap、内存属性和 enable，写请求 doorbell |
+| Host PF | 管理口局部偏移 `0`、`0x1000` 起 | 读取启动状态和自身窗口的 ready |
+
+主机和固件各用一个 32 位 AXI4-Lite 前端。两个前端分别保存响应，读数据在
+请求被接受时采样。同一拍写入与观察同一字段时读到旧值。接受写入的边沿
+更新寄存器，响应被阻塞时不重复提交。窗口保存 owner 和 open，关闭只清 open。
+写 owner 前固件还须保证旧流量已排空。硬件只能检查窗口是否关闭。
+启用 Admin 写入后，软件必须自行串行化对同一 Work 状态的修改。
+
+参考板由 Terminus 加载 ELF，在 CPU 本地 RAM 启动。固件读取真实 DMA discovery，
+按 schema 给出的 stride 逐个关闭窗口，再发布 Ready。PF 在独立端口观察启动状态。
+Ready 不授权任何 channel。参考镜像随后进入 WFI 等待 PF 发起请求。
+启动策略能上报 WindowSetup 失败。若 CPU 本身陷入异常或无法写回报告，
+Host 必须对等待设置上限。启动路径和权限验证见[复现步骤](../../verification/subsystem/README.md)。
+
+## 控制环与通知
+
+1. PF 在共享内存分配描述符和三组环条目。PF 在 enable 前写完 bootstrap
+   的低、高两个字以及地址属性。硬件在接受 enable 时检查属性，失败时配置仍可改。
+   一旦启用，只有子系统复位能解除冻结。RTL 暴露 mode 和 PASID。
+   参考 CPU 平台只接入 PF 0 的 Default 地址空间。
+2. PF 先写请求，再发布 producer，最后敲请求 doorbell。每个写一操作产生
+   一个时钟周期的脉冲。独立的中断接收器必须锁存请求。多个通知可合并，
+   接收端依据环游标确定实际工作量。DMA 数据通道 IRQ 保持原有电平语义。
+3. Terminus 的 PLIC 把请求交给固件。ISR 执行 claim、置待处理标志、complete。
+   主程序首次唤醒时验证队列，后续沿用已接受的几何配置。检查工作标志和
+   执行 WFI 之间关闭全局中断分派，保持外部中断局部使能，防止丢失唤醒。
+4. 响应环有空位时，固件读取一条 AcquireChannel 请求，推进命令 consumer，
+   再通知 PF 命令空间已释放。固件分配一个空闲 channel，先写 owner 再打开
+   window。写完整条响应后发布响应 producer，随后通知 PF。PF 因此可能
+   在有响应之前先收到一次空间通知，收到通知后必须检查游标。
+5. 响应环满时保留尚未接受的请求。PF 释放响应槽后再次敲请求 doorbell。
+   固件可以只靠这次唤醒继续处理积压请求。错误的 Function 和资源耗尽分别
+   返回 InvalidFunction、NoResources。参考镜像目前只处理 AcquireChannel，
+   不支持的操作或非法内存配置会停止服务，需要平台超时处理。
+
+RTL 只处理配置和通知。固件与 PF 各自拥有对应的游标和队列操作。
+验证环境用一个 JarvisUK 内存对象同时承载 PF 和固件所见的控制环。
+两边独立运行，ISS 的 WFI 或阻塞式访存不会暂停 RTL 时钟。
+[验证说明](../../verification/subsystem/README.md)记录了接口、检查点和复现命令。
+该联合仿真不建立 CPU 指令和总线周期的定量关系。
+
+## 下一步验收
+
+1. 接入受保护的 Work、IRQ 和 DMA 访存身份通路，跑通一次申请、Copy、Fence、
+   释放，并验证越权访问、错误事件和回收。引入独立时钟后单独验证 CDC/RDC。
+2. 验证独立于固件的 quiesce 和再次启动。覆盖半笔寄存器写、背压、乱序返回、
+   原子操作和外部停顿。任何旧事务都不能借用重启后的 owner 或映射。

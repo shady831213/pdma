@@ -3,6 +3,7 @@
 pub mod support;
 
 use hw_model_io::register::RegisterAccess;
+use hw_model_pipeline::Device as _;
 use hw_model_pipeline::{AsyncInteractionBackend, StepOutcome};
 use hw_model_swenv::SoftwareEnv;
 use pdma_model_contract::dma::{ChannelId, DmaControl};
@@ -103,9 +104,7 @@ async fn reset_wait_can_migrate_but_still_requires_hardware_completion()
         );
         for _ in 0..128 {
             assert!(matches!(
-                model
-                    .interact(|dma| fixture.driver.step(&mut fixture.hardware, dma))
-                    .await?,
+                model.interact(|dma| fixture.driver.step(dma)).await?,
                 Ok(StepOutcome::InProgress)
             ));
         }
@@ -182,9 +181,7 @@ async fn reset_completes_only_after_hardware_clears_its_scope()
         // When: the retained pipeline advances and cleans up its accepted work.
         for _ in 0..128 {
             assert!(matches!(
-                model
-                    .interact(|dma| fixture.driver.step(&mut fixture.hardware, dma))
-                    .await?,
+                model.interact(|dma| fixture.driver.step(dma)).await?,
                 Ok(StepOutcome::InProgress)
             ));
         }

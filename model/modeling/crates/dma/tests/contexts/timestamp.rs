@@ -59,11 +59,10 @@ fn timestamp_uses_target_context_not_ring_or_default_context() -> TestResult {
         ] {
             dma.write(base + offset, &1_u32.to_le_bytes())?;
         }
-        let mut hardware = dma.hardware();
-        let mut driver = hw_model_pipeline::HardwareDriver::new();
+        let mut driver = hw_model_pipeline::device(dma.hardware());
         // When: Timestamp writes using the command's selector, or that selector is rejected.
         for _ in 0..128 {
-            let _ = driver.step(&mut hardware, &mut dma)?;
+            let _ = driver.step(&mut dma)?;
         }
         // Then: no fallback to ring/default context can hide an invalid target selector.
         for context in 0..5 {

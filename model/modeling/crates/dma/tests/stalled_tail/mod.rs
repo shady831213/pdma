@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelConfiguration, ChannelRegisters, CommandRegisters,
     CopyCommandDestinationValues, CopyCommandSourceValues, EventRegisters, LinearEndpoint,
@@ -126,10 +127,9 @@ fn reset_after_committed_chunk_retires_hardware_while_custom_tail_is_pending() -
         Then::new(PrepareChunk::default(), ReadCopy::default()),
         sink,
     ));
-    let mut hardware = device.hardware_with(pipeline);
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware_with(pipeline));
     for _ in 0..256 {
-        if let StepOutcome::Complete(result) = operation.step(&mut hardware, &mut device)? {
+        if let StepOutcome::Complete(result) = operation.step(&mut device)? {
             result?;
         }
         if entered.get() {
@@ -144,7 +144,7 @@ fn reset_after_committed_chunk_retires_hardware_while_custom_tail_is_pending() -
     assert_eq!(read_word(&mut device, reset)?, 1);
     assert!(!dropped.get());
     for _ in 0..12 {
-        if let StepOutcome::Complete(result) = operation.step(&mut hardware, &mut device)? {
+        if let StepOutcome::Complete(result) = operation.step(&mut device)? {
             result?;
         }
         if read_word(&mut device, reset)? == 0 {
@@ -159,20 +159,17 @@ fn reset_after_committed_chunk_retires_hardware_while_custom_tail_is_pending() -
     assert!(!release.get());
     release.set(true);
     for _ in 0..128 {
-        assert_eq!(
-            operation.step(&mut hardware, &mut device)?,
-            StepOutcome::InProgress
-        );
+        assert_eq!(operation.step(&mut device)?, StepOutcome::InProgress);
     }
     // Then: generic tail completion cannot publish or resurrect the retired command.
     assert_eq!(completed.get(), 0);
-    assert!(!operation.is_complete());
+    assert!(!operation.is_stopped());
     assert_eq!(read_word(&mut device, reset)?, 0);
     assert_eq!(read_word(&mut device, PRODUCER)?, 0);
     reconfigure(&mut device)?;
     submit(&mut device, &memory, command())?;
     for _ in 0..128 {
-        if let StepOutcome::Complete(result) = operation.step(&mut hardware, &mut device)? {
+        if let StepOutcome::Complete(result) = operation.step(&mut device)? {
             result?;
         }
         if completed.get() == 1 {

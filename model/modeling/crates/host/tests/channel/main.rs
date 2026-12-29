@@ -10,7 +10,7 @@ use pdma_model_contract::dma::{
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{SharedMemory, SharedMemoryAllocator};
 use hw_model_irq::InterruptSource;
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use hw_model_swenv::SoftwareEnv;
 use pdma_model_dma::Dma;
 use pdma_model_host::{Channel, ChannelConfig, RingConfig, Rings, runtime::Model};
@@ -45,7 +45,7 @@ async fn malformed_event_is_not_consumed_before_explicit_decode_succeeds()
     };
     let memory = allocator.memory_access();
     let device = Dma::new(memory.clone(), 1)?;
-    let mut hardware = device.hardware();
+    let hardware = device.hardware();
     let model = Model::new(device);
     let cpu = SoftwareEnv::new();
     let mut channel = cpu
@@ -75,7 +75,7 @@ async fn malformed_event_is_not_consumed_before_explicit_decode_succeeds()
         })),
     )
     .await?;
-    until_irq(model.clone(), &mut hardware).await?;
+    until_irq(model.clone(), hardware).await?;
     let expected = Event {
         id: 13,
         code: EventCode::ReadError,
@@ -140,7 +140,7 @@ async fn copy_fence_then_trap_exposes_completion_and_payload()
     let memory = allocator.memory_access();
     memory.write(source, alignment, b"dma-copy")?;
     let device = Dma::new(memory.clone(), 1)?;
-    let mut hardware = device.hardware();
+    let hardware = device.hardware();
     let mut model = Model::new(device);
     let cpu = SoftwareEnv::new();
     let mut channel = cpu
@@ -194,7 +194,7 @@ async fn copy_fence_then_trap_exposes_completion_and_payload()
         id: 9,
     })))
     .await?;
-    until_irq(model.clone(), &mut hardware).await?;
+    until_irq(model.clone(), hardware).await?;
     model.wait_ready().await?;
     assert!(model.claim(()).await?.is_some());
     let event = cpu.run_main(channel.event()).await?;
@@ -217,12 +217,12 @@ mod faults;
 
 async fn until_irq(
     model: Model<hw_model_io::memory::SharedMemoryAccess<(), MemoryAccessError>>,
-    hardware: &mut pdma_model_dma::Hardware,
+    hardware: pdma_model_dma::Hardware,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let executor = AsyncExecutor::new(model.clone());
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(hardware);
     tokio::select! {
-        result = executor.drive(hardware, &mut driver) => {
+        result = executor.drive(&mut driver) => {
             Err(format!("hardware stopped: {result:?}").into())
         }
         result = async {

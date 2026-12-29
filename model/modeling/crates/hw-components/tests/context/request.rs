@@ -1,4 +1,5 @@
 //! Atomic selector/action submission at the hardware access boundary.
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::ChannelConfiguration;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRegisters, CommandRegisters, EventRegisters,
@@ -133,10 +134,9 @@ fn pending_request_cannot_be_replaced_or_have_its_binding_invalidated() {
     );
     assert_eq!(read(&mut table, valid), 1);
     dma.signal_fatal();
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..8 {
-        let _ = operation.step(&mut pipeline, &mut dma);
+        let _ = operation.step(&mut dma);
     }
     table.step(&dma);
     assert_eq!(

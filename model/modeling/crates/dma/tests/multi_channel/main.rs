@@ -2,6 +2,7 @@
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
+use hw_model_pipeline::Device as _;
 use hw_model_pipeline::StepOutcome;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, CommandRegisters, DmaControl, DmaRegisters, EventRegisters,
@@ -64,10 +65,9 @@ fn device_reset_subsumes_a_busy_channel_reset_and_cleans_idle_peers() -> TestRes
     submit(&mut device, 0, 7)?;
     let base = ChannelId::new(0).register_offset(3).ok_or("offset")?;
     let consumer = base + ChannelBlock::COMMAND.offset() + CommandRegisters::CONSUMER.offset();
-    let mut hardware = device.hardware();
-    let mut driver = hw_model_pipeline::HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(device.hardware());
     for _ in 0..64 {
-        let _ = driver.step(&mut hardware, &mut device)?;
+        let _ = driver.step(&mut device)?;
         if word(&mut device, consumer)? == 1 {
             break;
         }
@@ -85,7 +85,7 @@ fn device_reset_subsumes_a_busy_channel_reset_and_cleans_idle_peers() -> TestRes
     assert_eq!(word(&mut device, device_reset)?, 1);
     assert_eq!(word(&mut device, channel_reset)?, 1);
     for _ in 0..64 {
-        let _ = driver.step(&mut hardware, &mut device)?;
+        let _ = driver.step(&mut device)?;
         if word(&mut device, device_reset)? == 0 {
             break;
         }
@@ -141,11 +141,10 @@ fn reset_during_copy_does_not_restart_or_stop_other_channels() -> TestResult {
         )?;
         submit(&mut device, index, u64::try_from(index)?)?;
     }
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let mut committed = false;
     for _ in 0..256 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         if memory.read_buffer::<[u8; 1]>(MemoryAddress::new(0x1400), MemoryAlignment::ONE)? == [7] {
             committed = true;
             break;
@@ -161,7 +160,7 @@ fn reset_during_copy_does_not_restart_or_stop_other_channels() -> TestResult {
     assert_eq!(word(&mut device, reset)?, 1);
     for _ in 0..512 {
         assert!(!matches!(
-            operation.step(&mut hardware, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::Complete(Err(_))
         ));
     }
@@ -203,7 +202,7 @@ fn reset_during_copy_does_not_restart_or_stop_other_channels() -> TestResult {
     configure(&mut device, 0)?;
     submit(&mut device, 0, 99)?;
     for _ in 0..512 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
     }
     assert_eq!(
         word(

@@ -3,7 +3,7 @@
 use crate::{harness::TestResult, software};
 use hw_model_io::memory::MemoryAddress;
 use hw_model_io::memory::{SharedMemory, SharedMemoryAllocator};
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use hw_model_swenv::{InterruptRuntime, SoftwareEnv};
 use pdma_model_host::runtime::Model;
 use std::sync::Arc;
@@ -16,15 +16,14 @@ async fn assembled_hardware_remains_running_after_a_copy() -> TestResult {
     let allocator = SharedMemoryAllocator::new(storage, MemoryAddress::new(0x1000), 64 * 1024)
         .expect("valid test heap");
     let memory = allocator.memory_access();
-    let (device, mut hardware) = super::assemble(memory.clone())?;
+    let (device, hardware) = super::assemble(memory.clone())?;
     let model = Model::new(device);
     let executor = AsyncExecutor::new(model.clone());
     let runtime = InterruptRuntime::new(Arc::new(SoftwareEnv::new()), model.clone());
     let mut workers = JoinSet::new();
     workers.spawn(async move {
-        executor
-            .drive(&mut hardware, &mut HardwareDriver::new())
-            .await
+        let mut dma = hw_model_pipeline::device(hardware);
+        executor.drive(&mut dma).await
     });
     // When: software completes one command within a finite scheduling budget.
     let execution = runtime.run_main(async |interrupts| {

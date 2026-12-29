@@ -9,7 +9,7 @@ use pdma_model_contract::dma::{
 use hw_model_io::memory::{MemoryAddress, MemoryAlignment, SharedMemoryAccess};
 use hw_model_io::memory::{SharedMemory, SharedMemoryAllocator};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{AsyncExecutor, AsyncInteractionBackend, HardwareDriver, StepOutcome};
+use hw_model_pipeline::{AsyncExecutor, AsyncInteractionBackend, StepOutcome};
 use hw_model_swenv::SoftwareEnv;
 use pdma_model_dma::Dma;
 use pdma_model_host::{Channel, ChannelConfig, RingConfig, Rings, runtime::Model};
@@ -124,7 +124,7 @@ async fn software_explicitly_enables_device_and_channel_interrupts()
 async fn unmask_delivers_a_retained_trap_cause() -> Result<(), Box<dyn std::error::Error>> {
     // Given: both routine notification sources are masked.
     let (device, memory, rings) = fixture()?;
-    let mut hardware = device.hardware();
+    let hardware = device.hardware();
     let model = Model::new(device);
     let cpu = SoftwareEnv::new();
     let mut channel = cpu
@@ -148,9 +148,9 @@ async fn unmask_delivers_a_retained_trap_cause() -> Result<(), Box<dyn std::erro
     .await?;
     // When: hardware publishes a masked Trap and software unmasks.
     let executor = AsyncExecutor::new(model.clone());
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(hardware);
     tokio::select! {
-        result = executor.drive(&mut hardware, &mut driver) => {
+        result = executor.drive(&mut driver) => {
             return Err(format!("hardware stopped: {result:?}").into());
         }
         result = async {

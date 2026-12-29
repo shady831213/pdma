@@ -1,9 +1,10 @@
 //! Reset isolation while an opaque execution stage retains command state.
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::ChannelConfiguration;
 /// Shared raw-bus fixtures.
 pub mod support;
 
-use hw_model_pipeline::{HardwareDriver, Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRegisters, CommandRegisters, DmaAdmin, DmaDiscovery, EventRegisters,
 };
@@ -75,10 +76,10 @@ fn unrelated_idle_reset_completes_without_stepping_stalled_pipeline() -> TestRes
     }
     submit(&mut dma, &memory, command())?;
     let entered = Rc::new(Cell::new(false));
-    let mut hardware = dma.hardware_with(Stalled(Rc::clone(&entered), None));
-    let mut driver = HardwareDriver::new();
+    let mut driver =
+        hw_model_pipeline::device(dma.hardware_with(Stalled(Rc::clone(&entered), None)));
     for _ in 0..128 {
-        let _ = driver.step(&mut hardware, &mut dma)?;
+        let _ = driver.step(&mut dma)?;
         if entered.get() {
             break;
         }
@@ -107,7 +108,7 @@ fn unrelated_idle_reset_completes_without_stepping_stalled_pipeline() -> TestRes
         Err(Error::ResetInProgress)
     );
     for _ in 0..128 {
-        let _ = driver.step(&mut hardware, &mut dma)?;
+        let _ = driver.step(&mut dma)?;
         if support::read_word(&mut dma, device_reset)? == 0 {
             break;
         }

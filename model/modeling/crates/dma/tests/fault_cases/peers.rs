@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelConfiguration, ChannelId, CommandHeader, CopyCommandDestinationValues,
     CopyCommandSourceValues, FenceCommand, LinearEndpoint, Opcode,
@@ -94,12 +95,11 @@ pub(super) fn pair() -> TestResult<(Dma<Paged>, usize, Command)> {
 fn peer_channel_completes_while_faulted_channel_stays_parked() -> TestResult {
     // Given: two physical channels with independent rings and one missing source page.
     let (mut device, peer_event, peer) = pair()?;
-    let mut pipeline = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     // When: the shared engine runs both channels with the page still absent.
     for _ in 0..512 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if u64::from_le_bytes(
@@ -152,11 +152,10 @@ fn parked_reset_finishes_while_an_accepted_peer_is_disabled() -> TestResult {
         + ChannelRegisters::CONFIG.offset()
         + ChannelConfiguration::ENABLE.offset();
     let reset = ChannelId::new(0).admin_offset(2).ok_or("reset")?;
-    let mut pipeline = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     for _ in 0..256 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, peer + CommandRegisters::CONSUMER.offset())? == 1 {
@@ -173,7 +172,7 @@ fn parked_reset_finishes_while_an_accepted_peer_is_disabled() -> TestResult {
     device.write(reset, &1_u32.to_le_bytes())?;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, reset)? == 0 {
@@ -190,7 +189,7 @@ fn parked_reset_finishes_while_an_accepted_peer_is_disabled() -> TestResult {
     device.write(enable, &1_u32.to_le_bytes())?;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if u64::from_le_bytes(

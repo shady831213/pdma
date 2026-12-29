@@ -156,8 +156,7 @@ fn with_channels(count: usize) -> TestResult<Fixture> {
     let pipeline = dma.hardware();
     Ok(Fixture {
         dma,
-        pipeline,
-        operation: hw_model_pipeline::HardwareDriver::new(),
+        operation: hw_model_pipeline::device(pipeline),
     })
 }
 

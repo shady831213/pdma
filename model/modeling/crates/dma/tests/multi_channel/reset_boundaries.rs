@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, CommandRegisters, CopyCommandDestinationValues,
     CopyCommandSourceValues, EventRegisters, LinearEndpoint,
@@ -93,12 +94,11 @@ fn reset_at_each_interaction_boundary_preserves_only_valid_work() -> TestResult 
         for selected in [true, false] {
             // Given: A owns the shared engine and B/C are queued, at an observed interaction boundary.
             let mut device = setup()?;
-            let mut hardware = device.hardware();
-            let mut operation = hw_model_pipeline::HardwareDriver::new();
+            let mut operation = hw_model_pipeline::device(device.hardware());
             let mut ready = false;
             for _ in 0..128 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
                 if reached(&mut device, boundary)? {
@@ -145,7 +145,7 @@ fn reset_at_each_interaction_boundary_preserves_only_valid_work() -> TestResult 
             assert_eq!(word(&mut device, reset)?, u32::from(selected));
             for _ in 0..32 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
                 if word(&mut device, reset)? == 0 {
@@ -156,7 +156,7 @@ fn reset_at_each_interaction_boundary_preserves_only_valid_work() -> TestResult 
             let memory_base = replace(&mut device, reset_index)?;
             for _ in 0..512 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
             }

@@ -71,8 +71,8 @@ reset does not retract them.
 
 ## How the current model reaches completion
 
-`Dma::hardware()` returns one connected data pipeline. An ordinary external
-HardwareDriver advances it; runtime does not schedule separate lifecycle stages.
+`Dma::hardware()` returns one connected data pipeline. A persistent
+`Resident` advances it through `Device::step` or `AsyncExecutor::drive`.
 Reset is an out-of-band request to the owning hardware state, not a data item
 waiting for downstream readiness. IRQ causes update at their source mutations.
 

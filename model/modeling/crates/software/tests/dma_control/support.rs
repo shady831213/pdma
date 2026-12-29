@@ -1,6 +1,7 @@
 //! Register buses and resident DMA fixtures for control tests.
 
 use hw_model_io::memory::MemoryAccessError;
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelConfiguration, ChannelId, ChannelRegisters, Command, CommandRegisters,
     CopyCommandDestinationValues, CopyCommandSourceValues, EventRegisters, LinearEndpoint,
@@ -9,11 +10,11 @@ use pdma_model_contract::dma::{
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment, SharedMemoryAccess};
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{HardwareDriver, StepOutcome};
+use hw_model_pipeline::StepOutcome;
 use pdma_model_dma::{Dma, Hardware};
 use std::sync::{Arc, Mutex};
 
-type Driver = HardwareDriver<Hardware, Dma<SharedMemoryAccess<(), MemoryAccessError>>>;
+type Driver = hw_model_pipeline::Resident<Hardware, Dma<SharedMemoryAccess<(), MemoryAccessError>>>;
 pub(super) struct Bus(pub(super) Mutex<Dma<SharedMemoryAccess<(), MemoryAccessError>>>);
 pub(super) struct Relocated(pub(super) Bus);
 
@@ -31,9 +32,9 @@ impl Bus {
         )?)))
     }
 
-    pub(super) fn resident() -> Result<(Self, Hardware, Driver), Box<dyn std::error::Error>> {
+    pub(super) fn resident() -> Result<(Self, Driver), Box<dyn std::error::Error>> {
         let bus = Self::new()?;
-        let (hardware, driver) = {
+        let driver = {
             let mut dma = bus.0.lock().map_err(|_| "poisoned device lock")?;
             dma.write(
                 ChannelId::new(0).register_offset(2).ok_or("peer")?
@@ -84,14 +85,10 @@ impl Bus {
             ] {
                 dma.write(base + offset, &1_u32.to_le_bytes())?;
             }
-            let mut hardware = dma.hardware();
-            let mut driver = Driver::new();
+            let mut driver = hw_model_pipeline::device(dma.hardware());
             let mut accepted = false;
             for _ in 0..128 {
-                assert!(matches!(
-                    driver.step(&mut hardware, &mut dma),
-                    Ok(StepOutcome::InProgress)
-                ));
+                assert!(matches!(driver.step(&mut dma), Ok(StepOutcome::InProgress)));
                 let mut bytes = [0; 4];
                 dma.read(
                     base + ChannelBlock::COMMAND.offset() + CommandRegisters::CONSUMER.offset(),
@@ -104,22 +101,15 @@ impl Bus {
             }
             drop(dma);
             assert!(accepted);
-            (hardware, driver)
+            driver
         };
-        Ok((bus, hardware, driver))
+        Ok((bus, driver))
     }
 
-    pub(super) fn advance(
-        &self,
-        hardware: &mut Hardware,
-        driver: &mut Driver,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    pub(super) fn advance(&self, driver: &mut Driver) -> Result<(), Box<dyn std::error::Error>> {
         let mut dma = self.0.lock().map_err(|_| "poisoned device lock")?;
         for _ in 0..128 {
-            assert!(matches!(
-                driver.step(hardware, &mut dma),
-                Ok(StepOutcome::InProgress)
-            ));
+            assert!(matches!(driver.step(&mut dma), Ok(StepOutcome::InProgress)));
         }
         Ok(())
     }

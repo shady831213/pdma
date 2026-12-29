@@ -1,5 +1,6 @@
 //! Custom command compositions retain the shared lifecycle boundary.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::ChannelConfiguration;
 mod retained_service;
 /// Shared raw-bus fixtures.
@@ -33,13 +34,12 @@ fn custom_service_publishes_completion() -> TestResult {
     )?;
     submit(&mut device, &memory, command())?;
     let pipeline = chunk_pipeline();
-    let mut hardware = device.hardware_with(pipeline);
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware_with(pipeline));
     // When: the custom command is driven to its terminal boundary.
     let mut completed = false;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if memory.read_buffer::<[u8; 4]>(0x1300.into(), MemoryAlignment::ONE)? == [3, 1, 4, 1] {
@@ -56,7 +56,7 @@ fn custom_service_publishes_completion() -> TestResult {
     device.write(RESET, &1_u32.to_le_bytes())?;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, RESET)? == 0 {
@@ -74,10 +74,9 @@ fn custom_pipeline_retires_reset_work_before_accepting_new_work() -> TestResult 
     memory.write(MemoryAddress::new(0x1300), MemoryAlignment::ONE, &[9; 4])?;
     submit(&mut device, &memory, command())?;
     let pipeline = chunk_pipeline();
-    let mut hardware = device.hardware_with(pipeline);
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware_with(pipeline));
     for _ in 0..32 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         if read_word(&mut device, CONSUMER)? == 1 {
             break;
         }
@@ -95,7 +94,7 @@ fn custom_pipeline_retires_reset_work_before_accepting_new_work() -> TestResult 
     );
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, RESET)? == 0 {
@@ -103,7 +102,7 @@ fn custom_pipeline_retires_reset_work_before_accepting_new_work() -> TestResult 
         }
     }
     // Then: old work retires without payload or event writes; the same hardware runs new work.
-    assert!(!operation.is_complete());
+    assert!(!operation.is_stopped());
     assert_eq!(read_word(&mut device, RESET)?, 0);
     assert_eq!(read_word(&mut device, PRODUCER)?, 0);
     let mut bytes = [0; 4];
@@ -151,14 +150,14 @@ fn custom_pipeline_retires_reset_work_before_accepting_new_work() -> TestResult 
     submit(&mut device, &memory, command())?;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, PRODUCER)? == 1 {
             break;
         }
     }
-    assert!(!operation.is_complete());
+    assert!(!operation.is_stopped());
     memory.read(MemoryAddress::new(0x1300), MemoryAlignment::ONE, &mut bytes)?;
     assert_eq!(bytes, [2, 7, 1, 8]);
     assert_eq!(read_word(&mut device, PRODUCER)?, 0);

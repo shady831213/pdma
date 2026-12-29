@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRecovery, ChannelRegisters, CopyCommandDestinationValues,
     CopyCommandSourceValues, EventRegisters, LinearEndpoint,
@@ -43,11 +44,10 @@ fn stopped_or_fatal_channel_does_not_stall_peers() -> TestResult {
             submit(&mut device, index, u64::try_from(index)?)?;
         }
         // When: the sustained graph visits all channels while A remains stopped.
-        let mut hardware = device.hardware();
-        let mut operation = hw_model_pipeline::HardwareDriver::new();
+        let mut operation = hw_model_pipeline::device(device.hardware());
         for _ in 0..512 {
             assert!(matches!(
-                operation.step(&mut hardware, &mut device)?,
+                operation.step(&mut device)?,
                 StepOutcome::InProgress
             ));
         }

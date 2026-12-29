@@ -1,5 +1,6 @@
 //! Abort effect boundaries through real memory and the sustained DMA pipeline.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelConfiguration, ChannelId, ChannelInterrupts, ChannelRegisters, Command,
     CommandRegisters, ContextId, CopyCommandDestinationValues, CopyCommandSourceValues,
@@ -69,8 +70,7 @@ impl MemoryAccess for ObservedMemory {
 struct Fixture {
     dma: Dma<ObservedMemory>,
     memory: SharedMemory,
-    pipeline: Hardware,
-    operation: hw_model_pipeline::HardwareDriver<Hardware, Dma<ObservedMemory>>,
+    operation: hw_model_pipeline::Resident<Hardware, Dma<ObservedMemory>>,
     normal: Command,
 }
 
@@ -141,13 +141,9 @@ fn retired_copy_fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
         base + CommandRegisters::PRODUCER.offset(),
         &1_u32.to_le_bytes(),
     )?;
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..256 {
-        assert!(matches!(
-            operation.step(&mut pipeline, &mut dma)?,
-            StepOutcome::InProgress
-        ));
+        assert!(matches!(operation.step(&mut dma)?, StepOutcome::InProgress));
     }
     let copied: [u8; 4] = memory.read_buffer(0x1700.into(), MemoryAlignment::ONE)?;
     assert_eq!(copied, [1, 3, 5, 7]);
@@ -169,7 +165,6 @@ fn retired_copy_fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
     Ok(Fixture {
         dma,
         memory,
-        pipeline,
         operation,
         normal,
     })

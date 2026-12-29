@@ -1,6 +1,6 @@
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
-use hw_model_pipeline::HardwareDriver;
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     CapabilitiesValues, ChannelBlock, ChannelConfiguration, ChannelId, ChannelInterrupts,
     ChannelRegisters, Command, CommandHeader, CommandRegisters, EventRegisters, FenceCommand,
@@ -16,8 +16,7 @@ where
 {
     pub(super) dma: Dma<M>,
     pub(super) memory: SharedMemory,
-    hardware: Hardware,
-    driver: HardwareDriver<Hardware, Dma<M>>,
+    driver: hw_model_pipeline::Resident<Hardware, Dma<M>>,
     pub(super) bases: Vec<usize>,
 }
 
@@ -96,8 +95,7 @@ where
         Ok(Self {
             dma,
             memory,
-            hardware,
-            driver: HardwareDriver::new(),
+            driver: hw_model_pipeline::device(hardware),
             bases,
         })
     }
@@ -121,13 +119,13 @@ where
 
     pub(super) fn drive(&mut self) -> TestResult {
         for _ in 0..512 {
-            let _ = self.driver.step(&mut self.hardware, &mut self.dma)?;
+            let _ = self.driver.step(&mut self.dma)?;
         }
         Ok(())
     }
 
     pub(super) fn step(&mut self) -> TestResult {
-        let _ = self.driver.step(&mut self.hardware, &mut self.dma)?;
+        let _ = self.driver.step(&mut self.dma)?;
         Ok(())
     }
 

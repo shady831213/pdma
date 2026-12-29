@@ -1,5 +1,6 @@
 //! Finite service boundaries retain hardware traversal and accepted ownership.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, CommandRegisters, CopyCommandDestinationValues, CopyCommandSourceValues,
     EventRegisters, LinearEndpoint,
@@ -82,11 +83,10 @@ fn reset_between_chunks_retires_retained_progress() -> TestResult {
         });
     memory.write(0x1400.into(), MemoryAlignment::ONE, &[0x5a; 600])?;
     submit(&mut device, &memory, descriptor)?;
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let mut committed = false;
     for _ in 0..256 {
-        if let StepOutcome::Complete(result) = operation.step(&mut hardware, &mut device)? {
+        if let StepOutcome::Complete(result) = operation.step(&mut device)? {
             result?;
         }
         if memory.read_buffer::<[u8; 1]>(0x1800.into(), MemoryAlignment::ONE)? == [0x5a] {
@@ -100,7 +100,7 @@ fn reset_between_chunks_retires_retained_progress() -> TestResult {
         + pdma_model_contract::dma::DmaAdmin::CHANNELS_OFFSET;
     device.write(reset, &1_u32.to_le_bytes())?;
     for _ in 0..256 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         if read_word(&mut device, reset)? == 0 {
             break;
         }
@@ -149,11 +149,10 @@ fn reset_at_every_chunk_boundary_retires_without_more_writes() -> TestResult {
             &[0x5a; COPY_CHUNK_BYTES * 3],
         )?;
         submit(&mut device, &memory, descriptor)?;
-        let mut hardware = device.hardware();
-        let mut next = hw_model_pipeline::HardwareDriver::new();
+        let mut next = hw_model_pipeline::device(device.hardware());
         let mut committed = false;
         for _ in 0..256 {
-            if let StepOutcome::Complete(result) = next.step(&mut hardware, &mut device)? {
+            if let StepOutcome::Complete(result) = next.step(&mut device)? {
                 result?;
             }
             if memory.read_buffer::<[u8; 1]>(0x1800.into(), MemoryAlignment::ONE)? == [0x5a] {
@@ -163,7 +162,7 @@ fn reset_at_every_chunk_boundary_retires_without_more_writes() -> TestResult {
         }
         assert!(committed);
         for _ in 0..prefix {
-            if let StepOutcome::Complete(result) = next.step(&mut hardware, &mut device)? {
+            if let StepOutcome::Complete(result) = next.step(&mut device)? {
                 result?;
             }
         }
@@ -174,13 +173,13 @@ fn reset_at_every_chunk_boundary_retires_without_more_writes() -> TestResult {
             + pdma_model_contract::dma::DmaAdmin::CHANNELS_OFFSET;
         device.write(reset, &1_u32.to_le_bytes())?;
         for _ in 0..256 {
-            let _ = next.step(&mut hardware, &mut device)?;
+            let _ = next.step(&mut device)?;
             if read_word(&mut device, reset)? == 0 {
                 break;
             }
         }
         // Then: reset retires the accepted command and no old payload access occurs.
-        assert!(!next.is_complete(), "prefix {prefix} hardware stopped");
+        assert!(!next.is_stopped(), "prefix {prefix} hardware stopped");
         assert_eq!(read_word(&mut device, reset)?, 0, "prefix {prefix}");
         let mut after = [0; COPY_CHUNK_BYTES * 3];
         memory.read(0x1800.into(), MemoryAlignment::ONE, &mut after)?;

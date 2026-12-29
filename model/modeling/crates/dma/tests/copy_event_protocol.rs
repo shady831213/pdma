@@ -3,7 +3,7 @@
 pub mod support;
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
-use hw_model_pipeline::HardwareDriver;
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{ChannelBlock, EventRegisters};
 use support::{TestResult, command, read_word, setup, submit};
 
@@ -17,11 +17,10 @@ fn successful_copy_leaves_event_producer_unchanged() -> TestResult {
         &[1, 2, 3, 4],
     )?;
     submit(&mut device, &memory, command())?;
-    let mut hardware = device.hardware();
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(device.hardware());
     // When: hardware drains the command.
     for _ in 0..128 {
-        let _ = driver.step(&mut hardware, &mut device)?;
+        let _ = driver.step(&mut device)?;
     }
     // Then: payload commits without any success event.
     let mut bytes = [0; 4];

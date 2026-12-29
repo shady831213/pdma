@@ -85,7 +85,7 @@ async fn relocated_discovery_routes_data_admin_and_global_controls()
 async fn reset_status_query_does_not_wait_or_reset_peer() -> Result<(), Box<dyn std::error::Error>>
 {
     // Given: channel one has requested reset on a real two-channel DMA core.
-    let (bus, mut hardware, mut driver) = Bus::resident()?;
+    let (bus, mut driver) = Bus::resident()?;
     SoftwareEnv::new()
         .run_main(async {
             let control =
@@ -96,7 +96,7 @@ async fn reset_status_query_does_not_wait_or_reset_peer() -> Result<(), Box<dyn 
             // Then: the query leaves the request and peer intact until hardware finishes.
             assert_eq!(bus.busy(0).await?, 0);
             assert_eq!(bus.busy(1).await?, 1);
-            bus.advance(&mut hardware, &mut driver)?;
+            bus.advance(&mut driver)?;
             assert!(!control.reset_in_progress(&bus).await?);
             assert_eq!(bus.ring_context(0).await?, 37);
             Ok::<_, Box<dyn std::error::Error>>(())
@@ -108,7 +108,7 @@ async fn reset_status_query_does_not_wait_or_reset_peer() -> Result<(), Box<dyn 
 async fn register_only_reset_waits_for_hardware_and_preserves_other_channel()
 -> Result<(), Box<dyn std::error::Error>> {
     // Given: firmware has a register bus without allocating either DMA ring.
-    let (bus, mut hardware, mut driver) = Bus::resident()?;
+    let (bus, mut driver) = Bus::resident()?;
     let cpu = SoftwareEnv::new();
     let control = cpu
         .run_main(pdma_model_software::dma::ChannelControl::discover(
@@ -127,7 +127,7 @@ async fn register_only_reset_waits_for_hardware_and_preserves_other_channel()
     // Then: only the selected channel is busy, and hardware completion releases the wait.
     assert_eq!(bus.busy(1).await?, 1);
     assert_eq!(bus.busy(0).await?, 0);
-    bus.advance(&mut hardware, &mut driver)?;
+    bus.advance(&mut driver)?;
     cpu.run_main(reset).await?;
     assert_eq!(bus.busy(1).await?, 0);
     assert_eq!(bus.ring_context(0).await?, 37);
@@ -138,7 +138,7 @@ async fn register_only_reset_waits_for_hardware_and_preserves_other_channel()
 async fn cancelling_register_only_reset_does_not_fake_drain()
 -> Result<(), Box<dyn std::error::Error>> {
     // Given: firmware has no ring owner to consume during reset.
-    let (bus, mut hardware, mut driver) = Bus::resident()?;
+    let (bus, mut driver) = Bus::resident()?;
     let cpu = SoftwareEnv::new();
     let control = cpu
         .run_main(pdma_model_software::dma::ChannelControl::discover(
@@ -158,7 +158,7 @@ async fn cancelling_register_only_reset_does_not_fake_drain()
     }
     // Then: hardware retains the request until its own cleanup runs.
     assert_eq!(bus.busy(1).await?, 1);
-    bus.advance(&mut hardware, &mut driver)?;
+    bus.advance(&mut driver)?;
     cpu.run_main(control.wait_reset(&bus)).await?;
     assert_eq!(bus.ring_context(0).await?, 37);
     Ok(())
@@ -167,7 +167,7 @@ async fn cancelling_register_only_reset_does_not_fake_drain()
 #[tokio::test]
 async fn register_only_reset_completes_on_another_cpu() -> Result<(), Box<dyn std::error::Error>> {
     // Given: a reset wait suspended on the first CPU.
-    let (bus, mut hardware, mut driver) = Bus::resident()?;
+    let (bus, mut driver) = Bus::resident()?;
     let owner = SoftwareEnv::new();
     let other = SoftwareEnv::new();
     let control = owner
@@ -185,7 +185,7 @@ async fn register_only_reset_completes_on_another_cpu() -> Result<(), Box<dyn st
             .is_pending()
     );
     // When: hardware completes and a different CPU polls the retained reset.
-    bus.advance(&mut hardware, &mut driver)?;
+    bus.advance(&mut driver)?;
     other.run_main(reset).await?;
     // Then: reset completion is visible outside a CPU and the peer stayed idle.
     assert!(!control.reset_in_progress(&bus).await?);

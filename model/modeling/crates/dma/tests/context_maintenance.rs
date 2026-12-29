@@ -1,5 +1,6 @@
 //! Context cleanup boundaries through the sustained hardware pipeline.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{CopyCommandSourceValues, LinearEndpoint};
 
 /// Shared DMA bus and memory fixtures.
@@ -15,10 +16,9 @@ fn abort_discards_unstarted_work_without_event_publication() -> TestResult {
     // Given
     let (mut dma, memory) = setup(0x1100, 1)?;
     submit(&mut dma, &memory, command())?;
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..128 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
     }
     let mut discarded = command();
     crate::support::copy_mut(&mut discarded)?.source_context = 7;
@@ -35,9 +35,7 @@ fn abort_discards_unstarted_work_without_event_publication() -> TestResult {
     // When
     dma.abort_context(ContextId::new(7), &[channel])?;
     for _ in 0..32 {
-        let result = operation
-            .step(&mut pipeline, &mut dma)
-            .map_err(|e| format!("{e:?}"))?;
+        let result = operation.step(&mut dma).map_err(|e| format!("{e:?}"))?;
         assert!(!matches!(result, StepOutcome::Complete(_)));
     }
     // Then
@@ -62,10 +60,9 @@ fn abort_waits_for_accepted_command_and_preserves_its_completed_payload() -> Tes
     submit(&mut dma, &memory, input)?;
     let consumer =
         ChannelId::new(0).register_offset(1).ok_or("layout")? + CommandRegisters::CONSUMER.offset();
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..32 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
         if support::read_word(&mut dma, consumer)? == 1 {
             break;
         }
@@ -76,7 +73,7 @@ fn abort_waits_for_accepted_command_and_preserves_its_completed_payload() -> Tes
     // Then
     assert_eq!(dma.context_status(ContextId::new(7)), Ok(false));
     for _ in 0..128 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
     }
     assert_eq!(dma.context_status(ContextId::new(7)), Ok(true));
     let mut bytes = [0; 4];
@@ -121,10 +118,9 @@ fn reset_interrupts_drain_but_waits_for_resident_cleanup() -> TestResult {
         } else {
             id.admin_offset(1).ok_or("layout")?
         };
-        let mut pipeline = dma.hardware();
-        let mut driver = hw_model_pipeline::HardwareDriver::new();
+        let mut driver = hw_model_pipeline::device(dma.hardware());
         for _ in 0..128 {
-            let _ = driver.step(&mut pipeline, &mut dma)?;
+            let _ = driver.step(&mut dma)?;
             if support::read_word(&mut dma, consumer)? == 1 {
                 break;
             }
@@ -146,7 +142,7 @@ fn reset_interrupts_drain_but_waits_for_resident_cleanup() -> TestResult {
         );
         assert_eq!(support::read_word(&mut dma, reset)?, 1);
         for _ in 0..128 {
-            let _ = driver.step(&mut pipeline, &mut dma)?;
+            let _ = driver.step(&mut dma)?;
             if support::read_word(&mut dma, reset)? == 0 {
                 break;
             }
@@ -181,10 +177,9 @@ fn failed_drain_returns_channel_and_releases_reset_interlock() -> TestResult {
     dma.drain_context(ContextId::new(7), &[channel])?;
     // Then
     assert_eq!(dma.write(reset, &0_u32.to_le_bytes()), Ok(()));
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..128 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
     }
     assert_eq!(
         dma.context_status(ContextId::new(7)),
@@ -192,7 +187,7 @@ fn failed_drain_returns_channel_and_releases_reset_interlock() -> TestResult {
     );
     dma.write(reset, &1_u32.to_le_bytes())?;
     for _ in 0..8 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
     }
     assert_eq!(support::read_word(&mut dma, reset)?, 0);
     Ok(())

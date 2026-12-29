@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Command, CopyCommandDestinationValues, CopyCommandSourceValues,
     DmaControl, EventRegisters, LinearEndpoint, ScatterGatherEndpoint, Segment,
@@ -119,11 +120,10 @@ fn reset_stops_sg_interactions_before_completion_and_keeps_them_stopped() -> Tes
         ] {
             // Given: an SG command paused at an observed list, payload or publication boundary.
             let mut device = setup()?;
-            let mut hardware = device.hardware();
-            let mut operation = hw_model_pipeline::HardwareDriver::new();
+            let mut operation = hw_model_pipeline::device(device.hardware());
             for _ in 0..256 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
                 if boundary.reached(&device.memory) {
@@ -141,7 +141,7 @@ fn reset_stops_sg_interactions_before_completion_and_keeps_them_stopped() -> Tes
             assert_eq!(word(&mut device, reset)?, 1);
             for _ in 0..32 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
                 if word(&mut device, reset)? == 0 {
@@ -151,7 +151,7 @@ fn reset_stops_sg_interactions_before_completion_and_keeps_them_stopped() -> Tes
             assert_eq!(word(&mut device, reset)?, 0);
             for _ in 0..64 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
             }
@@ -183,7 +183,7 @@ fn reset_stops_sg_interactions_before_completion_and_keeps_them_stopped() -> Tes
             )?;
             for _ in 0..256 {
                 assert!(matches!(
-                    operation.step(&mut hardware, &mut device)?,
+                    operation.step(&mut device)?,
                     StepOutcome::InProgress
                 ));
             }

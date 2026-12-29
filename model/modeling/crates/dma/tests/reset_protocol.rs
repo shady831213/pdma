@@ -1,5 +1,6 @@
 //! Reset request, retirement and completion boundaries.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{CopyCommandSourceValues, LinearEndpoint};
 
 use pdma_model_contract::dma::ChannelConfiguration;
@@ -97,15 +98,13 @@ fn reset_waits_for_the_resident_tail_after_event_publication() -> TestResult {
     submit(&mut device, &memory, request)?;
     let chunk = support::chunk_pipeline();
     let pipeline = Then::new(chunk, CommandExit);
-    let mut hardware = device.hardware_with(pipeline);
-    let command = &mut hardware;
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware_with(pipeline));
     let producer = pdma_model_contract::dma::ChannelBlock::ALIGNMENT
         + ChannelBlock::EVENT.offset()
         + EventRegisters::PRODUCER.offset();
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(command, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, producer)? == 1 {
@@ -121,7 +120,7 @@ fn reset_waits_for_the_resident_tail_after_event_publication() -> TestResult {
     let mut completed = false;
     for _ in 0..32 {
         assert!(matches!(
-            operation.step(command, &mut device)?,
+            operation.step(&mut device)?,
             StepOutcome::InProgress
         ));
         if read_word(&mut device, RESET)? == 0 {
@@ -162,13 +161,12 @@ fn reset_stays_busy_until_the_accepted_invocation_retires() -> TestResult {
     // Given: an accepted command whose execution state is still retained.
     let (mut device, memory) = setup(0x1100, 2)?;
     submit(&mut device, &memory, command())?;
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let consumer = pdma_model_contract::dma::ChannelBlock::ALIGNMENT
         + ChannelBlock::COMMAND.offset()
         + CommandRegisters::CONSUMER.offset();
     for _ in 0..32 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         if read_word(&mut device, consumer)? == 1 {
             break;
         }
@@ -186,7 +184,7 @@ fn reset_stays_busy_until_the_accepted_invocation_retires() -> TestResult {
     // Then: reset remains busy until the pipeline discards old work.
     assert_eq!(read_word(&mut device, RESET)?, 1);
     for _ in 0..64 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         if read_word(&mut device, RESET)? == 0 {
             break;
         }
@@ -200,13 +198,12 @@ fn repeated_and_zero_requests_do_not_cancel_or_complete_reset() -> TestResult {
     // Given: a reset request with an accepted invocation still resident.
     let (mut device, memory) = setup(0x1100, 2)?;
     submit(&mut device, &memory, command())?;
-    let mut hardware = device.hardware();
-    let mut driver = hw_model_pipeline::HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(device.hardware());
     let consumer = ChannelBlock::ALIGNMENT
         + ChannelBlock::COMMAND.offset()
         + CommandRegisters::CONSUMER.offset();
     for _ in 0..64 {
-        let _ = driver.step(&mut hardware, &mut device)?;
+        let _ = driver.step(&mut device)?;
         if read_word(&mut device, consumer)? == 1 {
             break;
         }
@@ -219,7 +216,7 @@ fn repeated_and_zero_requests_do_not_cancel_or_complete_reset() -> TestResult {
     // Then: busy remains asserted until the same invocation retires.
     assert_eq!(read_word(&mut device, RESET)?, 1);
     for _ in 0..64 {
-        let _ = driver.step(&mut hardware, &mut device)?;
+        let _ = driver.step(&mut device)?;
         if read_word(&mut device, RESET)? == 0 {
             break;
         }

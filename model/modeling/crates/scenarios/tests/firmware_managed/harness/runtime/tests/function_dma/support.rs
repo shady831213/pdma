@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelConfiguration, ChannelId, ChannelRegisters, Command, CommandHeader,
     CommandRegisters, CopyCommandDestinationValues, CopyCommandSourceValues, Event, EventRegisters,
@@ -7,7 +8,7 @@ use pdma_model_contract::dma::{
 use crate::harness::runtime::memory::RoutedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
-use hw_model_pipeline::{HardwareDriver, StepOutcome};
+use hw_model_pipeline::StepOutcome;
 use pdma_model_contract::hw_components::windows::WindowControl;
 use pdma_model_dma::Dma;
 use pdma_model_hw_components::windows::ChannelWindows;
@@ -140,14 +141,10 @@ pub(super) fn publish(
 /// Drives retained hardware work within a bounded interaction budget.
 pub(super) fn advance(
     dma: &mut Hardware,
-    pipeline: &mut Pipeline,
-    driver: &mut HardwareDriver<Pipeline, Hardware>,
+    driver: &mut hw_model_pipeline::Resident<Pipeline, Hardware>,
 ) -> TestResult {
     for _ in 0..256 {
-        match driver
-            .step(pipeline, dma)
-            .map_err(|error| format!("{error:?}"))?
-        {
+        match driver.step(dma).map_err(|error| format!("{error:?}"))? {
             StepOutcome::InProgress => {}
             StepOutcome::Complete(result) => result?,
         }

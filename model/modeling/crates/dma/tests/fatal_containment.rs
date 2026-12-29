@@ -1,5 +1,6 @@
 //! Fatal admission and configuration containment through the public bus.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     CopyCommandDestinationValues, CopyCommandSourceValues, LinearEndpoint,
 };
@@ -33,12 +34,11 @@ fn active_copy_fatal_stops_next_memory_access_and_reset_retires_old_work() -> su
             offset: 0,
         });
     support::submit(&mut dma, &memory, command)?;
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     let mut prefix = [0; 256];
     for _ in 0..64 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut dma),
+            operation.step(&mut dma),
             Ok(hw_model_pipeline::StepOutcome::InProgress)
         ));
         memory.read(
@@ -55,7 +55,7 @@ fn active_copy_fatal_stops_next_memory_access_and_reset_retires_old_work() -> su
     dma.signal_fatal();
     for _ in 0..32 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut dma),
+            operation.step(&mut dma),
             Ok(hw_model_pipeline::StepOutcome::InProgress)
         ));
     }
@@ -63,7 +63,7 @@ fn active_copy_fatal_stops_next_memory_access_and_reset_retires_old_work() -> su
     dma.write(reset, &1_u32.to_le_bytes())?;
     for _ in 0..64 {
         assert!(matches!(
-            operation.step(&mut pipeline, &mut dma),
+            operation.step(&mut dma),
             Ok(hw_model_pipeline::StepOutcome::InProgress)
         ));
     }

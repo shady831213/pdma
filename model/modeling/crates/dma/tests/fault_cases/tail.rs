@@ -1,5 +1,5 @@
 use super::*;
-use hw_model_pipeline::{HardwareDriver, Stage, Then};
+use hw_model_pipeline::{Stage, Then};
 use pdma_model_dma::{Completion, ExecutionContext, PrepareChunk, ReadCopy, WriteCopy};
 use std::{cell::Cell, rc::Rc};
 
@@ -39,18 +39,14 @@ fn resumed_write_uses_the_same_custom_completion_tail_as_healthy_write() -> Test
         }
         let count = Rc::new(Cell::new(0));
         let chunk = Then::new(PrepareChunk::default(), ReadCopy::default());
-        let mut hardware = device.hardware_with(Then::new(
+        let mut driver = hw_model_pipeline::device(device.hardware_with(Then::new(
             pdma_model_dma::CommandExecution::new(Then::new(chunk, WriteCopy::default())),
             ObserveCompletion(Rc::clone(&count)),
-        ));
-        let mut driver = HardwareDriver::new();
+        )));
         let mut repaired = false;
         // When: the failed write is repaired and resumes to successful publication.
         for _ in 0..256 {
-            assert_eq!(
-                driver.step(&mut hardware, &mut device)?,
-                StepOutcome::InProgress
-            );
+            assert_eq!(driver.step(&mut device)?, StepOutcome::InProgress);
             if fault_status(&mut device)? == 1 {
                 assert!(!repaired);
                 device.memory.missing.set(None);

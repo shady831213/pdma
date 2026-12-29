@@ -18,6 +18,31 @@ const EVENT: usize =
     pdma_model_contract::dma::ChannelBlock::ALIGNMENT + ChannelBlock::EVENT.offset();
 
 #[test]
+fn work_sync_is_read_only_and_does_not_advance_or_acknowledge_work() -> TestResult {
+    // The published channel-page offset is independent of the generated decoder.
+    let sync = ChannelBlock::ALIGNMENT + 0x50;
+    let (mut device, memory) = setup(0x1100, 2)?;
+    submit(
+        &mut device,
+        &memory,
+        Command::Trap(TrapCommand {
+            header: CommandHeader {
+                opcode: Opcode::Trap,
+            },
+            id: 7,
+        }),
+    )?;
+    assert_eq!(read_word(&mut device, sync)?, 1);
+    assert!(!device.irq());
+    run(&mut device)?;
+    assert!(device.irq());
+    assert_eq!(device.write(sync, &0_u32.to_le_bytes()), Err(Error::Access));
+    assert_eq!(read_word(&mut device, sync)?, 1);
+    assert!(device.irq());
+    Ok(())
+}
+
+#[test]
 fn rejected_root_access_preserves_channels_and_pending_irq() -> TestResult {
     // Given: an enabled channel with an unread error event and pending notification.
     let (mut device, memory) = setup(0x1100, 2)?;

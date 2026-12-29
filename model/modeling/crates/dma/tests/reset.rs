@@ -1,5 +1,6 @@
 //! Hardware reset boundaries, including retained execution state.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{CopyCommandDestinationValues, LinearEndpoint};
 
 use pdma_model_contract::dma::ChannelConfiguration;
@@ -18,12 +19,11 @@ fn reset_invalidates_a_retained_copy_without_rolling_back_memory() -> TestResult
     // Given: an accepted operation and externally written payload bytes.
     let (mut device, memory) = setup(0x1100, 2)?;
     submit(&mut device, &memory, command())?;
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let mut accepted = false;
     for _ in 0..16 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device),
+            operation.step(&mut device),
             Ok(StepOutcome::InProgress)
         ));
         if read_word(
@@ -52,7 +52,7 @@ fn reset_invalidates_a_retained_copy_without_rolling_back_memory() -> TestResult
     assert_eq!(read_word(&mut device, reset)?, 1);
     for _ in 0..32 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device),
+            operation.step(&mut device),
             Ok(StepOutcome::InProgress)
         ));
         if read_word(&mut device, reset)? == 0 {
@@ -149,12 +149,11 @@ fn reset_copy(reset: usize) -> TestResult {
             offset: 0,
         });
     submit(&mut device, &memory, input)?;
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let mut first_committed = false;
     let mut first_chunk = [0; 256];
     for _ in 0..64 {
-        let _ = operation.step(&mut hardware, &mut device)?;
+        let _ = operation.step(&mut device)?;
         memory.read(
             MemoryAddress::new(0x1600),
             MemoryAlignment::ONE,
@@ -171,7 +170,7 @@ fn reset_copy(reset: usize) -> TestResult {
     assert_eq!(read_word(&mut device, reset)?, 1);
     for _ in 0..32 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device),
+            operation.step(&mut device),
             Ok(StepOutcome::InProgress)
         ));
         if read_word(&mut device, reset)? == 0 {
@@ -225,7 +224,7 @@ fn reset_copy(reset: usize) -> TestResult {
     submit(&mut device, &memory, command())?;
     for _ in 0..128 {
         assert!(matches!(
-            operation.step(&mut hardware, &mut device),
+            operation.step(&mut device),
             Ok(StepOutcome::InProgress)
         ));
     }

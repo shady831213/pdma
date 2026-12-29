@@ -3,7 +3,7 @@ mod timestamp;
 
 use super::{Managed, client, control::rings};
 use hw_model_io::memory::{SharedMemory, SharedMemoryAllocator};
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use hw_model_swenv::{InterruptRuntime, SoftwareEnv};
 use pdma_model_contract::{
     dma::{CapabilitiesValues, ChannelId, EventCode},
@@ -56,16 +56,16 @@ async fn direct_commands_release_wait_for_peer_and_publish_fence() -> TestResult
                     .unwrap(),
             },
         )?;
-        let mut hardware = dma.hardware();
+        let hardware = dma.hardware();
         let model = Model::new(dma);
         let runtime = InterruptRuntime::new(Arc::new(SoftwareEnv::new()), model.clone());
         let executor = AsyncExecutor::new(model.clone());
-        let mut driver = HardwareDriver::new();
+        let mut driver = hw_model_pipeline::device(hardware);
         // When: one channel waits and its peer publishes the dependency.
         let outcome = tokio::time::timeout(Duration::from_secs(3), async {
             tokio::select! {
                 result = runtime.run_main::<ControlIsr, _>(async |_| program::run(Ports { bus: model.clone(), allocator, channels: [ChannelId::new(0), ChannelId::new(1)] }, (supported, semaphore_first)).await) => result.map(|(outcome, _)| outcome),
-                result = executor.drive(&mut hardware, &mut driver) => panic!("hardware exited: {result:?}"),
+                result = executor.drive(&mut driver) => panic!("hardware exited: {result:?}"),
             }
         }).await???;
         // Then: software observes ordered data and Fence/Trap or an explicit unsupported event.
@@ -137,16 +137,16 @@ async fn reset_retires_wait_without_publishing_cancelled_fence() -> TestResult {
         SharedMemoryAllocator::new(Arc::new(SharedMemory::new()), 0x1000.into(), 64 * 1024)
             .expect("valid test heap");
     let dma = Dma::new(allocator.memory_access(), 2)?;
-    let mut hardware = dma.hardware();
+    let hardware = dma.hardware();
     let model = Model::new(dma);
     let runtime = InterruptRuntime::new(Arc::new(SoftwareEnv::new()), model.clone());
     let executor = AsyncExecutor::new(model.clone());
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(hardware);
     // When: software observes peer progress and resets the waiting channel.
     tokio::time::timeout(Duration::from_secs(3), async {
         tokio::select! {
             result = runtime.run_main::<ControlIsr, _>(async |_| program::waiting::run(Ports { bus: model.clone(), allocator, channels: [ChannelId::new(0), ChannelId::new(1)] }).await) => result.map(|(outcome, _)| outcome),
-            result = executor.drive(&mut hardware, &mut driver) => panic!("hardware exited: {result:?}"),
+            result = executor.drive(&mut driver) => panic!("hardware exited: {result:?}"),
         }
     }).await???;
     // Then: later dependency repair cannot publish the cancelled Fence.

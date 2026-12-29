@@ -4,6 +4,7 @@
 pub mod support;
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, CommandRegisters, ContextId, EventRegisters,
 };
@@ -36,10 +37,9 @@ fn linear_command_does_not_reference_ignored_sg_selector() -> TestResult {
     )?;
     // When
     dma.abort_context(ContextId::new(7), &[ChannelId::new(0)])?;
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     for _ in 0..128 {
-        let _ = operation.step(&mut pipeline, &mut dma)?;
+        let _ = operation.step(&mut dma)?;
     }
     // Then
     assert_eq!(dma.context_status(ContextId::new(7)), Ok(true));
@@ -76,11 +76,10 @@ fn later_unrelated_publication_does_not_extend_the_drain_frontier() -> TestResul
         base + CommandRegisters::PRODUCER.offset(),
         &2_u32.to_le_bytes(),
     )?;
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     // When
     for _ in 0..128 {
-        let _ = operation.step(&mut pipeline, &mut dma);
+        let _ = operation.step(&mut dma);
         if dma.context_status(ContextId::new(7)) == Ok(true) {
             break;
         }

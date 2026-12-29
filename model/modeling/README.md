@@ -291,7 +291,8 @@ FanOut/Dispatch keep their existing generic behavior. The attempted Producer/Str
 extension is removed: hardware task lifetime belongs to context, not to a
 combinator invocation. Repeat and AfterEach remain removed.
 
-Scenarios retain HardwareDriver and use AsyncExecutor::drive. Only the external
+Scenarios wrap the assembled stage once with `device(stage)` and pass the resulting
+`Resident` to `AsyncExecutor::drive`. Only the external
 driver supplies subsequent finite service inputs and yields after each bounded
 interaction. Runtime selects backend and driving policy, never DMA traversal,
 arbitration, IRQ or reset rules. Software owns allocation, registration, submission

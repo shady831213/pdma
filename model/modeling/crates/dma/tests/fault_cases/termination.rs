@@ -107,10 +107,9 @@ fn peer_failure_or_backpressure_preserves_parked_hardware_until_reset() -> TestR
             }
             assert!(state.is_complete());
         }
-        let mut cleanup = device.hardware();
-        let mut operation = hw_model_pipeline::HardwareDriver::new();
+        let mut operation = hw_model_pipeline::device(device.hardware());
         for _ in 0..128 {
-            let _ = operation.step(&mut cleanup, &mut device)?;
+            let _ = operation.step(&mut device)?;
         }
         // Then: reset retires the original continuation and leaves parked peer effects unchanged.
         for index in 0..2 {

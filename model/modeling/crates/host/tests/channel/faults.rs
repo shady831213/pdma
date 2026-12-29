@@ -26,7 +26,7 @@ async fn fault_interrupt_arrives_when_event_write_is_unmapped()
     let destination = allocator.allocate(8, alignment)?;
     let memory = allocator.memory_access();
     let device = Dma::new(memory.clone(), 1)?;
-    let mut hardware = device.hardware();
+    let hardware = device.hardware();
     let mut model = Model::new(device);
     let cpu = SoftwareEnv::new();
     let mut channel = cpu
@@ -58,7 +58,7 @@ async fn fault_interrupt_arrives_when_event_write_is_unmapped()
     .await?;
 
     // When: event publication fails at the real memory boundary.
-    until_irq(model.clone(), &mut hardware).await?;
+    until_irq(model.clone(), hardware).await?;
 
     // Then: the notification is claimed once while the fatal remains visible through masking.
     model.wait_ready().await?;

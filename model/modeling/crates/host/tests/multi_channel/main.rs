@@ -1,6 +1,7 @@
 //! Host channel discovery and independent reset boundaries.
 
 use hw_model_io::memory::MemoryAccessError;
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelId, Command, CommandHeader, DmaRegisters, Event, FenceCommand, Opcode, WordTarget,
     WordTargetWidth, WordWrite,
@@ -145,8 +146,7 @@ async fn resetting_channel_zero_preserves_other_channels_pending_work() -> TestR
     let allocator = allocator()?;
     let memory = allocator.memory_access();
     let device = Dma::new(memory.clone(), 3)?;
-    let mut hardware = device.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(device.hardware());
     let model = Model::new(device);
     let cpu = SoftwareEnv::new();
     cpu.run_main(async {
@@ -184,9 +184,7 @@ async fn resetting_channel_zero_preserves_other_channels_pending_work() -> TestR
             let mut completed = [0; 8];
             for _ in 0..256 {
                 assert!(matches!(
-                    model
-                        .interact(|device| operation.step(&mut hardware, device))
-                        .await?,
+                    model.interact(|device| operation.step(device)).await?,
                     Ok(StepOutcome::InProgress)
                 ));
                 completed = memory.read_buffer(completion, MemoryAlignment::try_new(8)?)?;

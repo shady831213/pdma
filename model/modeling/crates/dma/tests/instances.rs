@@ -2,7 +2,8 @@
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryAccessError, SharedMemory};
-use hw_model_pipeline::{HardwareDriver, StepOutcome};
+use hw_model_pipeline::Device as _;
+use hw_model_pipeline::StepOutcome;
 use pdma_model_contract::dma::ChannelConfiguration;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRegisters, CommandRegisters, EventRegisters,
@@ -100,19 +101,15 @@ fn idle_or_fatal_devices_keep_driving_without_memory_or_queue_effects()
             if fatal {
                 device.signal_fatal();
             }
-            let mut hardware = device.hardware();
-            let mut driver = HardwareDriver::new();
+            let mut driver = hw_model_pipeline::device(device.hardware());
 
             // When: repeated ticks advance the complete hardware assembly.
             for _ in 0..128 {
-                assert!(matches!(
-                    driver.step(&mut hardware, &mut device)?,
-                    StepOutcome::InProgress
-                ));
+                assert!(matches!(driver.step(&mut device)?, StepOutcome::InProgress));
             }
 
             // Then: driving stays live without accessing memory or advancing either ring.
-            assert!(!driver.is_complete());
+            assert!(!driver.is_stopped());
             assert_eq!(device.memory.0.get(), 0);
             for index in 0..count {
                 let base = ChannelId::new(index)

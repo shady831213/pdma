@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRecovery, ChannelRegisters, Command, CommandHeader, CommandRegisters,
     CopyCommandDestinationValues, CopyCommandSourceValues, Event, EventCode, EventRaw,
@@ -30,8 +31,7 @@ const CTRL: usize = ChannelBlock::ALIGNMENT + ChannelBlock::CONTROL.offset();
 
 struct Fixture {
     dma: Dma<Paged>,
-    pipeline: Hardware,
-    operation: hw_model_pipeline::HardwareDriver<Hardware, Dma<Paged>>,
+    operation: hw_model_pipeline::Resident<Hardware, Dma<Paged>>,
 }
 
 impl std::ops::Deref for Fixture {
@@ -62,7 +62,7 @@ impl Fixture {
     }
 
     fn step(&mut self) -> TestResult {
-        match self.operation.step(&mut self.pipeline, &mut self.dma)? {
+        match self.operation.step(&mut self.dma)? {
             StepOutcome::InProgress => Ok(()),
             StepOutcome::Complete(result) => {
                 result?;
@@ -93,8 +93,7 @@ fn setup() -> TestResult<Fixture> {
     let pipeline = dma.hardware();
     Ok(Fixture {
         dma,
-        pipeline,
-        operation: hw_model_pipeline::HardwareDriver::new(),
+        operation: hw_model_pipeline::device(pipeline),
     })
 }
 

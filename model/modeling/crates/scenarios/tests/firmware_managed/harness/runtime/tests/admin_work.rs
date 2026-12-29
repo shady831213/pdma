@@ -3,7 +3,7 @@ use super::super::{Driver, ManagementBus};
 use super::{Managed, control::ring};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment, SharedMemory, SharedMemoryAllocator};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use pdma_model_contract::dma::{
     ChannelId, Command, CopyCommand, CopyCommandDestinationValues, CopyCommandSourceValues, Event,
     LinearEndpoint, WordTarget, WordTargetWidth, WordWrite,
@@ -97,11 +97,13 @@ async fn firmware_runs_copy_and_fence_without_opening_a_host_window() {
     };
     let driver = AsyncExecutor::new(Driver(system.shared));
     let mut pipeline = system.hardware;
-    let mut hardware = HardwareDriver::new();
+    let mut hardware = hw_model_pipeline::device(pipeline.as_mut());
     tokio::time::timeout(Duration::from_secs(5), async {
         tokio::select! {
-            result = driver.drive(pipeline.as_mut(), &mut hardware) => panic!("DMA stopped: {result:?}"),
+            result = driver.drive(&mut hardware) => panic!("DMA stopped: {result:?}"),
             () = program => {}
         }
-    }).await.unwrap();
+    })
+    .await
+    .unwrap();
 }

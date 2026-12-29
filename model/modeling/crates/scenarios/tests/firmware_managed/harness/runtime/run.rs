@@ -1,6 +1,6 @@
 use super::{Driver, Managed, ManagementBus, RunError};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use pdma_model_hw_components::control::MemoryError;
 use std::{convert::Infallible, future::Future, sync::Arc};
 
@@ -44,9 +44,9 @@ where
         let hardware = async {
             let mut pipeline = self.hardware;
             let executor = AsyncExecutor::new(Driver(self.shared));
-            let mut driver = HardwareDriver::new();
+            let mut driver = hw_model_pipeline::device(pipeline.as_mut());
             executor
-                .drive(pipeline.as_mut(), &mut driver)
+                .drive(&mut driver)
                 .await
                 .map_err(RunError::Hardware)?;
             Err::<Infallible, _>(RunError::HardwareStopped)

@@ -253,7 +253,7 @@ Firmware can consume DMA and peripheral contracts without owning those interface
   A stateless context projection may only borrow the execution resource bank and
   delegate step. It must not store task identity, observe completion for cleanup,
   interpret checkpoints, synthesize ThenState or step nested Then children.
-  Dma::hardware() returns one connected pipeline driven by HardwareDriver and
+  Dma::hardware() returns one connected pipeline bound with device(stage) and driven by
   AsyncExecutor::drive. Scenarios abort/join after software finishes. No group
   driver, independent lifecycle-stage tuple or runtime lifecycle policy is needed.
   Hardware contains FanIn with the real accepting/executing subgraph as its

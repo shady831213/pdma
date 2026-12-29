@@ -1,3 +1,4 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Command, CommandRegisters, ContextId, CopyCommandDestinationValues,
     CopyCommandSourceValues, EventRegisters, LinearEndpoint,
@@ -50,10 +51,9 @@ fn abort_during_unaccepted_arbitration_does_not_stall_peer_channels() -> TestRes
             &1_u32.to_le_bytes(),
         )?;
         submit(&mut dma, 1, 8)?;
-        let mut pipeline = dma.hardware();
-        let mut operation = hw_model_pipeline::HardwareDriver::new();
+        let mut operation = hw_model_pipeline::device(dma.hardware());
         for _ in 0..steps {
-            let _ = operation.step(&mut pipeline, &mut dma)?;
+            let _ = operation.step(&mut dma)?;
         }
         if word(&mut dma, first + CommandRegisters::CONSUMER.offset())? != 0 {
             continue;
@@ -62,10 +62,7 @@ fn abort_during_unaccepted_arbitration_does_not_stall_peer_channels() -> TestRes
         // When
         dma.abort_context(ContextId::new(7), &[ChannelId::new(0), ChannelId::new(1)])?;
         for _ in 0..256 {
-            assert!(matches!(
-                operation.step(&mut pipeline, &mut dma)?,
-                StepOutcome::InProgress
-            ));
+            assert!(matches!(operation.step(&mut dma)?, StepOutcome::InProgress));
         }
         // Then
         assert_eq!(

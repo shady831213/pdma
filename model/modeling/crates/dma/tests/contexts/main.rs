@@ -1,5 +1,6 @@
 //! Independent metadata and payload address spaces.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelConfiguration, ChannelId, ChannelRegisters, Command, CommandRegisters,
     CopyCommandDestinationValues, CopyCommandSourceValues, EventRegisters, ScatterGatherEndpoint,
@@ -149,13 +150,10 @@ fn identical_addresses_use_independent_ring_sg_source_and_destination_spaces() -
     ] {
         dma.write(base + offset, &1_u32.to_le_bytes())?;
     }
-    let mut pipeline = dma.hardware();
-    let mut operation = hw_model_pipeline::HardwareDriver::new();
+    let mut operation = hw_model_pipeline::device(dma.hardware());
     // When
     for _ in 0..128 {
-        let outcome = operation
-            .step(&mut pipeline, &mut dma)
-            .map_err(|e| format!("{e:?}"))?;
+        let outcome = operation.step(&mut dma).map_err(|e| format!("{e:?}"))?;
         assert!(!matches!(
             outcome,
             hw_model_pipeline::StepOutcome::Complete(_)

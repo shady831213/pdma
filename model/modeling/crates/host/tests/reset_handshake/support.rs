@@ -1,6 +1,7 @@
 //! Reset-handshake fixtures with suspended accepted DMA work.
 
 use hw_model_io::memory::MemoryAccessError;
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Command, CommandRegisters, CopyCommandDestinationValues,
     CopyCommandSourceValues, LinearEndpoint,
@@ -9,7 +10,7 @@ use pdma_model_contract::dma::{
 use hw_model_io::memory::{MemoryAddress, MemoryAlignment, SharedMemoryAccess};
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{AsyncInteractionBackend, HardwareDriver, StepOutcome};
+use hw_model_pipeline::{AsyncInteractionBackend, StepOutcome};
 use hw_model_swenv::SoftwareEnv;
 use pdma_model_dma::{Dma, Hardware};
 use pdma_model_host::{Channel, ChannelConfig, RingConfig, Rings, runtime::Model};
@@ -42,8 +43,8 @@ pub(super) struct Fixture {
     pub(super) channel: Channel<ReadFailureBus, SharedMemoryAccess<(), MemoryAccessError>>,
     pub(super) model: Model<SharedMemoryAccess<(), MemoryAccessError>>,
     pub(super) fail: Arc<AtomicBool>,
-    pub(super) hardware: Hardware,
-    pub(super) driver: HardwareDriver<Hardware, Dma<SharedMemoryAccess<(), MemoryAccessError>>>,
+    pub(super) driver:
+        hw_model_pipeline::Resident<Hardware, Dma<SharedMemoryAccess<(), MemoryAccessError>>>,
 }
 
 pub(super) async fn fixture(cpu: &SoftwareEnv) -> Result<Fixture, Box<dyn std::error::Error>> {
@@ -55,8 +56,7 @@ pub(super) async fn fixture(cpu: &SoftwareEnv) -> Result<Fixture, Box<dyn std::e
     )?])?;
     let memory = SharedMemoryAccess::from(storage);
     let device = Dma::new(memory.clone(), 2)?;
-    let mut hardware = device.hardware();
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(device.hardware());
     let model = Model::new(device);
     let fail = Arc::new(AtomicBool::new(false));
     let mut channel = cpu
@@ -102,9 +102,7 @@ pub(super) async fn fixture(cpu: &SoftwareEnv) -> Result<Fixture, Box<dyn std::e
     let mut accepted = false;
     for _ in 0..128 {
         assert!(matches!(
-            model
-                .interact(|dma| driver.step(&mut hardware, dma))
-                .await?,
+            model.interact(|dma| driver.step(dma)).await?,
             Ok(StepOutcome::InProgress)
         ));
         let mut bytes = [0; 4];
@@ -120,7 +118,6 @@ pub(super) async fn fixture(cpu: &SoftwareEnv) -> Result<Fixture, Box<dyn std::e
         channel,
         model,
         fail,
-        hardware,
         driver,
     })
 }

@@ -204,9 +204,9 @@ belongs to the persistent service assembly because a finite invocation can end w
 that work is suspended. This remaining typed continuation storage is explicit, not
 claimed to be a channel output already buffered by Fan.
 
-Continuous driving belongs to HardwareDriver and AsyncExecutor::drive outside the
-hardware graph. The driver accepts only finite unit-input/unit-output services and
-does not implement Stage, so it cannot become an internal feedback combinator. It
+Continuous driving belongs to `device(stage)` and `AsyncExecutor::drive` outside the
+hardware graph. A `Resident` binds a finite unit-input/unit-output service and
+does not implement Stage, so it cannot become an internal feedback combinator. The executor
 yields after each bounded interaction, preserves an unfinished invocation when a
 future is canceled, and starts another top-level invocation only on a later driving
 step after successful completion. It carries no DMA traversal, arbitration or retry

@@ -1,5 +1,6 @@
 //! Typed payloads connect independently composable execution stages.
 
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{CopyCommandSourceValues, LinearEndpoint};
 
 mod command_tail;
@@ -8,7 +9,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
-use hw_model_pipeline::{HardwareDriver, Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Event, EventCode, EventRaw, EventRegisters,
 };
@@ -56,14 +57,10 @@ fn inserted_transform_changes_payload_without_new_executor_or_device_core() -> T
         Then::new(ReadCopy::default(), InvertPayload),
     );
     let pipeline = pdma_model_dma::CommandExecution::new(Then::new(read, WriteCopy::default()));
-    let mut hardware = device.hardware_with(pipeline);
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(device.hardware_with(pipeline));
     // When: ordinary stages pass actual payload data through the inserted transform.
     for _ in 0..128 {
-        assert_eq!(
-            driver.step(&mut hardware, &mut device)?,
-            StepOutcome::InProgress
-        );
+        assert_eq!(driver.step(&mut device)?, StepOutcome::InProgress);
         if memory.read_buffer::<[u8; 4]>(0x1300.into(), MemoryAlignment::ONE)? == [255, 254, 253, 0]
         {
             break;

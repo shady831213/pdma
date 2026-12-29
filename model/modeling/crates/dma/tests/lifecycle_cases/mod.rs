@@ -1,9 +1,10 @@
+use hw_model_pipeline::Device as _;
 use pdma_model_contract::dma::{CopyCommandSourceValues, LinearEndpoint};
 mod stages;
 
 use crate::support::{TestResult, command, read_word, setup, submit};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{HardwareDriver, Operation, StepOutcome, Then};
+use hw_model_pipeline::{Operation, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRegisters, Command, CommandRegisters, ContextId, DmaAdmin,
     DmaDiscovery, Event, EventCode, EventRegisters,
@@ -29,18 +30,16 @@ fn irq_causes_refresh_after_publication_while_data_tail_stalls() -> TestResult {
             offset: 0,
         });
     submit(&mut dma, &memory, descriptor)?;
-    let mut hardware = dma.hardware_with(Then::new(crate::support::chunk_pipeline(), PendingTail));
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(
+        dma.hardware_with(Then::new(crate::support::chunk_pipeline(), PendingTail)),
+    );
     let causes = ChannelBlock::ALIGNMENT
         + ChannelBlock::CONTROL.offset()
         + ChannelRegisters::IRQ.offset()
         + pdma_model_contract::dma::ChannelInterrupts::CAUSE.offset();
     // When: the data graph publishes while its finite invocation remains unfinished.
     for _ in 0..128 {
-        assert!(matches!(
-            driver.step(&mut hardware, &mut dma)?,
-            StepOutcome::InProgress
-        ));
+        assert!(matches!(driver.step(&mut dma)?, StepOutcome::InProgress));
         if read_word(&mut dma, PRODUCER)? == 1 {
             break;
         }
@@ -50,7 +49,7 @@ fn irq_causes_refresh_after_publication_while_data_tail_stalls() -> TestResult {
     assert_eq!(read_word(&mut dma, PRODUCER)?, 1);
     assert_eq!(read_word(&mut dma, causes)?, 5);
     assert!(dma.irq());
-    assert!(!driver.is_complete());
+    assert!(!driver.is_stopped());
     Ok(())
 }
 
@@ -92,11 +91,10 @@ fn stale_fetch_leaves_the_next_abort_target_for_fresh_arbitration() -> TestResul
         return Err("missing snapshot".into());
     };
     dma.abort_context(ContextId::new(7), &[id])?;
-    let mut hardware = dma.hardware();
-    let mut driver = HardwareDriver::new();
+    let mut driver = hw_model_pipeline::device(dma.hardware());
     // When: normal admission discards one Abort target before the stale snapshot is used.
     for _ in 0..64 {
-        let _ = driver.step(&mut hardware, &mut dma)?;
+        let _ = driver.step(&mut dma)?;
         if read_word(&mut dma, CONSUMER)? == 1 {
             break;
         }
@@ -108,7 +106,7 @@ fn stale_fetch_leaves_the_next_abort_target_for_fresh_arbitration() -> TestResul
     assert!(matches!(result, StepOutcome::Complete(Ok(ref flow)) if flow.data().is_none()));
     assert_eq!(read_word(&mut dma, CONSUMER)?, 1);
     for _ in 0..128 {
-        let _ = driver.step(&mut hardware, &mut dma)?;
+        let _ = driver.step(&mut dma)?;
         if dma.context_status(ContextId::new(7))? {
             break;
         }
@@ -126,11 +124,10 @@ fn preaccept_reset_refreshes_identity_through_normal_and_error_completion() -> T
             // Given: every boundary before a candidate becomes accepted hardware work.
             let (mut dma, memory) = setup(0x1100, 2)?;
             submit(&mut dma, &memory, command())?;
-            let mut path = dma.hardware();
-            let mut invocation = HardwareDriver::new();
+            let mut invocation = hw_model_pipeline::device(dma.hardware());
             for _ in 0..prefix {
                 assert!(matches!(
-                    invocation.step(&mut path, &mut dma)?,
+                    invocation.step(&mut dma)?,
                     StepOutcome::InProgress
                 ));
                 if read_word(&mut dma, CONSUMER)? == 1 {
@@ -146,7 +143,7 @@ fn preaccept_reset_refreshes_identity_through_normal_and_error_completion() -> T
                 if read_word(&mut dma, RESET)? == 0 {
                     break;
                 }
-                let _ = invocation.step(&mut path, &mut dma)?;
+                let _ = invocation.step(&mut dma)?;
             }
             assert_eq!(read_word(&mut dma, RESET)?, 0);
             let base = ChannelBlock::ALIGNMENT;
@@ -198,11 +195,11 @@ fn preaccept_reset_refreshes_identity_through_normal_and_error_completion() -> T
             submit(&mut dma, &memory, fresh)?;
             for _ in 0..128 {
                 assert!(matches!(
-                    invocation.step(&mut path, &mut dma)?,
+                    invocation.step(&mut dma)?,
                     StepOutcome::InProgress
                 ));
             }
-            assert!(!invocation.is_complete());
+            assert!(!invocation.is_stopped());
             assert_eq!(
                 read_word(&mut dma, PRODUCER)?,
                 u32::from(failure),

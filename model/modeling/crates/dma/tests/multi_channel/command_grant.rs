@@ -1,6 +1,7 @@
 use super::support::{TestResult, completion, configure, submit, word};
 use hw_model_io::memory::MemoryAlignment;
 use hw_model_io::memory::{MemoryRegion, SharedMemory};
+use hw_model_pipeline::Device as _;
 use hw_model_pipeline::StepOutcome;
 use pdma_model_contract::dma::ChannelConfiguration;
 use pdma_model_contract::dma::{
@@ -37,11 +38,10 @@ fn reselect_before_fetch(reset: bool) -> TestResult {
         let peer = peer.ok_or("peer channel")?;
         let third = third.ok_or("third channel")?;
         let consumer = ChannelBlock::COMMAND.offset() + CommandRegisters::CONSUMER.offset();
-        let mut engine = device.hardware();
-        let mut operation = hw_model_pipeline::HardwareDriver::new();
+        let mut operation = hw_model_pipeline::device(device.hardware());
         for _ in 0..prefix {
             assert!(matches!(
-                operation.step(&mut engine, &mut device)?,
+                operation.step(&mut device)?,
                 StepOutcome::InProgress
             ));
         }
@@ -68,7 +68,7 @@ fn reselect_before_fetch(reset: bool) -> TestResult {
         device.write(register, &value.to_le_bytes())?;
         for _ in 0..128 {
             assert!(matches!(
-                operation.step(&mut engine, &mut device)?,
+                operation.step(&mut device)?,
                 StepOutcome::InProgress
             ));
             if word(&mut device, peer + consumer)? == 1 {
@@ -101,11 +101,10 @@ fn reset_and_reconfigure_before_acceptance_uses_the_new_command_generation() -> 
         let consumer = ChannelId::new(0).register_offset(3).ok_or("offset")?
             + ChannelBlock::COMMAND.offset()
             + CommandRegisters::CONSUMER.offset();
-        let mut hardware = device.hardware();
-        let mut operation = hw_model_pipeline::HardwareDriver::new();
+        let mut operation = hw_model_pipeline::device(device.hardware());
         for _ in 0..prefix {
             assert!(matches!(
-                operation.step(&mut hardware, &mut device)?,
+                operation.step(&mut device)?,
                 StepOutcome::InProgress
             ));
         }
@@ -123,7 +122,7 @@ fn reset_and_reconfigure_before_acceptance_uses_the_new_command_generation() -> 
             if word(&mut device, reset)? == 0 {
                 break;
             }
-            let _ = operation.step(&mut hardware, &mut device)?;
+            let _ = operation.step(&mut device)?;
         }
         assert_eq!(word(&mut device, reset)?, 0);
         configure(&mut device, 0)?;
@@ -133,7 +132,7 @@ fn reset_and_reconfigure_before_acceptance_uses_the_new_command_generation() -> 
             + EventRegisters::PRODUCER.offset();
         for _ in 0..256 {
             assert!(matches!(
-                operation.step(&mut hardware, &mut device)?,
+                operation.step(&mut device)?,
                 StepOutcome::InProgress
             ));
             if completion(&device, 0)? == 100 {
@@ -151,7 +150,7 @@ fn reset_and_reconfigure_before_acceptance_uses_the_new_command_generation() -> 
                 if completion(&device, index)? == u64::try_from(index)? + 1 {
                     break;
                 }
-                let _ = operation.step(&mut hardware, &mut device)?;
+                let _ = operation.step(&mut device)?;
             }
             assert_eq!(
                 word(&mut device, producer)?,

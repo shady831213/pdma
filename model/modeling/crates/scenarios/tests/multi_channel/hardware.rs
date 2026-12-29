@@ -2,7 +2,7 @@
 
 use hw_model_io::memory::MemoryAccessError;
 use hw_model_io::memory::SharedMemoryAccess;
-use hw_model_pipeline::{AsyncExecutor, AsyncRunError, HardwareDriver};
+use hw_model_pipeline::{AsyncExecutor, AsyncRunError};
 use pdma_model_dma::{Dma, Hardware};
 use pdma_model_host::runtime::Model;
 
@@ -18,13 +18,11 @@ pub(super) fn assemble(
 
 pub(super) async fn drive(
     model: Model<SharedMemoryAccess<(), MemoryAccessError>>,
-    mut hardware: Hardware,
+    hardware: Hardware,
 ) -> TestResult {
     let executor = AsyncExecutor::new(model);
-    match executor
-        .drive(&mut hardware, &mut HardwareDriver::new())
-        .await
-    {
+    let mut dma = hw_model_pipeline::device(hardware);
+    match executor.drive(&mut dma).await {
         Ok(()) => Err("sustained hardware worker unexpectedly completed".into()),
         Err(AsyncRunError::Stage(error)) => Err(error.into()),
         Err(AsyncRunError::Run(error)) => Err(error.into()),

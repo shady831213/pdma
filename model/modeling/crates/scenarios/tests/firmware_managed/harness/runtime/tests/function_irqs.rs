@@ -8,7 +8,7 @@ use super::{Managed, control::memory::poll_once};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
 use hw_model_io::memory::{SharedMemory, SharedMemoryAllocator};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{AsyncExecutor, HardwareDriver};
+use hw_model_pipeline::AsyncExecutor;
 use pdma_model_contract::hw_components::windows::WindowControl;
 use pdma_model_host::{Channel, ChannelConfig, Rings};
 use pdma_model_software::{
@@ -59,10 +59,9 @@ async fn pending_dma_notification_keeps_old_destination_after_reset_and_regrant(
         .unwrap();
     let hardware = async {
         let executor = AsyncExecutor::new(Driver(Arc::clone(&system.shared)));
-        let mut hardware = system.hardware;
-        executor
-            .drive(hardware.as_mut(), &mut HardwareDriver::new())
-            .await
+        let mut pipeline = system.hardware;
+        let mut hardware = hw_model_pipeline::device(pipeline.as_mut());
+        executor.drive(&mut hardware).await
     };
     let program = async {
         while !channel.irq_cause().await.unwrap().trap() {

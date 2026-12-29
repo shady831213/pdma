@@ -7,7 +7,6 @@ fn abort_after_retired_copy_has_no_sg_payload_event_or_irq_effects()
     let Fixture {
         mut dma,
         memory,
-        mut pipeline,
         mut operation,
         normal,
     } = retired_copy_fixture()?;
@@ -47,10 +46,7 @@ fn abort_after_retired_copy_has_no_sg_payload_event_or_irq_effects()
     dma.abort_context(ContextId::new(7), &[channel])?;
     assert_eq!(dma.context_status(ContextId::new(7)), Ok(false));
     for _ in 0..64 {
-        assert!(matches!(
-            operation.step(&mut pipeline, &mut dma)?,
-            StepOutcome::InProgress
-        ));
+        assert!(matches!(operation.step(&mut dma)?, StepOutcome::InProgress));
         if dma.context_status(ContextId::new(7)) == Ok(true) {
             break;
         }

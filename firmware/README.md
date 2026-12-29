@@ -3,12 +3,14 @@
 The [boot policy](src/lib.rs) is a safe, allocation-free `no_std` library.
 Boards supply a `ManagementPort` and register bases. The port must preserve
 program order and complete each aligned device transaction before reporting
-success. Boot discovers channels, closes windows and publishes readiness after
-the reference board installs its external interrupt handler.
+success. The board installs its external interrupt handler before boot.
+Boot discovers channels, closes windows and enables DMA fatal reporting
+before publishing readiness.
 
 The [Rust generator](../model/modeling/crates/contract/src/bin/fw_layout)
 shares the [management schema roots](../model/modeling/crates/contract/src/bin/subsystem)
-with the Veryl and SystemVerilog exporters. It also includes DMA discovery.
+with the Veryl and SystemVerilog exporters. It also includes DMA discovery,
+global control and channel reset registers.
 The [register values and offsets](src/layout/registers.rs) describe physical
 layout. The board supplies base addresses and enforces access rules.
 
@@ -18,9 +20,9 @@ enum codes for firmware to handle and zero output padding.
 Only access live ring cursors individually using their generated offsets.
 Writing a whole queue descriptor can overwrite a peer update.
 
-The [control task](src/control.rs) supports AcquireChannel, ResetChannel and
-ReleaseChannel for PF 0. It
-validates and retains the three ring geometries on attachment. It checks
+The [control task](src/control.rs) supports AcquireChannel, ResetChannel,
+ReleaseChannel, ResetDma and ResetEvents for PF 0. It validates and retains
+ring geometry on attachment. It checks
 response space before taking a request, notifies the PF of command space,
 executes the request, then publishes and notifies the response.
 Invalid Functions, invalid or unallocated channels and resource exhaustion
@@ -41,13 +43,38 @@ window closed and the response unpublished.
 All memory accesses use aligned words. The board must provide an uncached,
 ordered control aperture or implement equivalent ordering and cache management.
 
-[The reference interrupt handler](reference/src/interrupt.rs) claims the PF
-request interrupt, sets a work flag and completes the claim. Main waits at
+### DMA failure and PF events
+
+The [fatal handler](src/control/fatal.rs) checks sticky DMA status at
+startup, on wake and while waiting for a channel reset. Even with a full
+response ring, it closes every Work window, masks the fatal interrupt and
+retains allocations. A fault before attachment is reported once the event
+transport is available. An accepted reset still has to drain. Affected
+channel operations return DeviceFailed without freeing or reopening a grant.
+
+The [event producer](src/control/events.rs) publishes one DmaFatal record per
+episode. If the ring is full, malformed or inaccessible it latches the first
+error, stops publication and still rings the event doorbell. PF must check
+event status before consuming a record. After coordinating recovery, PF can
+repair the ring with both cursors at zero and request ResetEvents. Lost
+events are never replayed. ResetDma waits for the DMA reset to finish and
+rechecks fatal status after re-enabling the interrupt. It preserves the
+control queues, event error and grants, leaving all windows closed.
+See the [system contract](../model/modeling/docs/fatal-events.md) for the
+host's lifetime and recovery obligations.
+
+### Reference platform
+
+[The interrupt handler](reference/src/interrupt.rs) claims the PF request
+interrupt, sets a work flag and completes the claim. For a DMA fatal level
+it defers completion until main has serviced the source. Main waits at
 WFI with local external interrupts enabled and global dispatch masked across
 the last flag check. The ISR wakes the task. Only main touches the rings.
 This reference supports Default control memory in the board's low-address
-aperture. Invalid geometry, unsupported operations or transport errors stop
-the reference service. There is no live recovery from a transport failure.
+aperture. Invalid command/response geometry, unsupported operations or
+management transport errors stop the service. The library can classify event
+access errors returned by a fallible port. A synchronous access trap on this
+board instead stops the hart.
 The [model firmware](../model/modeling/crates/firmware)
 remains the behavioral reference for subsequent management services.
 

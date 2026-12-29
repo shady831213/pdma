@@ -1,106 +1,90 @@
-//! PF 0 owns every allocated channel. Keep the grant until reset finishes.
-use super::{ControlError, ManagementPort, Op, Registers, read, write};
+//! PF 0 owns every allocated channel. Commit changes to the grant only after
+//! observing DMA health at the hardware transition.
+use super::{Control, ControlError, read, write};
 use crate::{
-    MAX_CHANNELS,
-    layout::{
-        ControlRequest, ControlResponse, ControlResponseStatus as Status, Reset, Switch,
-        WindowControl,
-    },
+    ManagementPort,
+    layout::{ControlResponseStatus as Status, Reset, Switch, WindowControl},
 };
 
-pub(super) struct Channels {
-    registers: Registers,
-    count: u32,
-    allocated: u8,
-}
-
-impl Channels {
-    pub(super) fn new(registers: Registers, count: u32) -> Result<Self, ControlError> {
-        if !(1..=MAX_CHANNELS).contains(&count)
-            || !registers.dma.is_multiple_of(4)
-            || registers.channel_reset(count - 1).is_none()
-            || registers.window_control(count - 1).is_none()
-        {
-            return Err(ControlError::Geometry);
-        }
-        Ok(Self {
-            registers,
-            count,
-            allocated: 0,
-        })
+impl Control {
+    fn window(&self, index: u32) -> Result<u32, ControlError> {
+        self.registers
+            .window_control(index)
+            .ok_or(ControlError::Geometry)
+    }
+    pub(super) fn set_open(
+        &self,
+        port: &mut impl ManagementPort,
+        index: u32,
+        open: bool,
+    ) -> Result<(), ControlError> {
+        write(
+            port,
+            self.window(index)? + WindowControl::OPEN_OFFSET,
+            Switch::default().with_enabled(open).0,
+        )
     }
 
-    pub(super) fn execute(
+    pub(super) fn acquire(
         &mut self,
         port: &mut impl ManagementPort,
-        request: ControlRequest,
-    ) -> Result<ControlResponse, ControlError> {
-        let mut response = ControlResponse {
-            id: request.id,
-            channel: request.channel,
-            context: request.context,
-            status: Status::SUCCESS,
-        };
-        if request.function != 0 {
-            response.status = Status::INVALID_FUNCTION;
-        } else if request.opcode == Op::ACQUIRE_CHANNEL {
-            let index = self.allocated.trailing_ones();
-            if index >= self.count {
-                response.status = Status::NO_RESOURCES;
-            } else {
-                let base = self
-                    .registers
-                    .window_control(index)
-                    .ok_or(ControlError::Geometry)?;
-                write(port, base + WindowControl::OWNER_OFFSET, request.function)?;
-                set_open(port, base, true)?;
-                self.allocated |= 1 << index;
-                response.channel = index;
-            }
-        } else if request.channel >= self.count {
-            response.status = Status::INVALID_CHANNEL;
-        } else if self.allocated & (1 << request.channel) == 0 {
-            response.status = Status::NOT_ALLOCATED;
-        } else {
-            self.reset(port, request.channel, request.opcode == Op::RELEASE_CHANNEL)?;
+        channel: &mut u32,
+    ) -> Result<Status, ControlError> {
+        let index = self.allocated.trailing_ones();
+        if index >= self.count {
+            return Ok(Status::NO_RESOURCES);
         }
-        Ok(response)
+        write(port, self.window(index)? + WindowControl::OWNER_OFFSET, 0)?;
+        self.observe(port)?;
+        if self.failed() {
+            return Ok(Status::DEVICE_FAILED);
+        }
+        self.set_open(port, index, true)?;
+        self.observe(port)?;
+        if self.failed() {
+            return Ok(Status::DEVICE_FAILED);
+        }
+        self.allocated |= 1 << index;
+        *channel = index;
+        Ok(Status::SUCCESS)
     }
 
-    fn reset(
+    pub(super) fn reset_channel(
         &mut self,
         port: &mut impl ManagementPort,
         index: u32,
         release: bool,
-    ) -> Result<(), ControlError> {
-        let window = self
-            .registers
-            .window_control(index)
-            .ok_or(ControlError::Geometry)?;
+    ) -> Result<Status, ControlError> {
+        if index >= self.count {
+            return Ok(Status::INVALID_CHANNEL);
+        }
+        if self.allocated & (1 << index) == 0 {
+            return Ok(Status::NOT_ALLOCATED);
+        }
         let reset = self
             .registers
             .channel_reset(index)
             .ok_or(ControlError::Geometry)?;
-        // The PF has already synchronized Work writes. Closing blocks new
-        // admissions. Only the DMA can report completion of the memory drain.
-        set_open(port, window, false)?;
+        self.set_open(port, index, false)?;
         write(port, reset, Reset::default().with_request(true).0)?;
+        // A fatal wake can close peers immediately. It cannot cancel the
+        // already issued reset or authorize early release of its memory.
         while Reset(read(port, reset)?).request() {
-            core::hint::spin_loop();
+            self.observe(port)?;
+        }
+        self.observe(port)?;
+        if self.failed() {
+            return Ok(Status::DEVICE_FAILED);
         }
         if release {
             self.allocated &= !(1 << index);
-            Ok(())
         } else {
-            set_open(port, window, true)
+            self.set_open(port, index, true)?;
+            self.observe(port)?;
+            if self.failed() {
+                return Ok(Status::DEVICE_FAILED);
+            }
         }
+        Ok(Status::SUCCESS)
     }
-}
-
-fn set_open(port: &mut impl ManagementPort, base: u32, open: bool) -> Result<(), ControlError> {
-    write(
-        port,
-        base + WindowControl::OPEN_OFFSET,
-        Switch::default().with_enabled(open).0,
-    )
 }

@@ -2,10 +2,7 @@
 use super::{ControlError as Error, read, read_address, write};
 use crate::{
     ManagementPort,
-    layout::{
-        ControlEvent, ControlQueue, ControlRequest, ControlResponse, ControlRingState as State,
-        Doorbell,
-    },
+    layout::{ControlQueue, ControlRequest, ControlResponse, ControlRingState as State},
 };
 use core::ops::Range;
 
@@ -25,7 +22,7 @@ fn range(base: u32, size: u32, align: u32, aperture: &Range<u32>) -> Result<Rang
 }
 
 impl Ring {
-    fn load(
+    pub(super) fn load(
         port: &mut impl ManagementPort,
         state: u32,
         stride: u32,
@@ -46,7 +43,7 @@ impl Ring {
             stride,
         })
     }
-    fn pointers(&self, port: &mut impl ManagementPort) -> Result<(u32, u32), Error> {
+    pub(super) fn pointers(&self, port: &mut impl ManagementPort) -> Result<(u32, u32), Error> {
         let producer = read(port, self.state + State::PRODUCER_OFFSET)?;
         let consumer = read(port, self.state + State::CONSUMER_OFFSET)?;
         if producer.wrapping_sub(consumer) > self.mask + 1 {
@@ -106,19 +103,16 @@ impl Slot {
         Ok(())
     }
 
-    pub(super) fn publish(
-        self,
-        port: &mut impl ManagementPort,
-        notification: u32,
-    ) -> Result<(), Error> {
-        write(port, self.cursor, self.next)?;
-        write(port, notification, Doorbell::default().with_pulse(true).0)
+    pub(super) fn publish(self, port: &mut impl ManagementPort) -> Result<(), Error> {
+        write(port, self.cursor, self.next)
     }
 }
 
 pub(super) struct Queue {
-    pub command: Ring,
-    pub response: Ring,
+    pub(super) command: Ring,
+    pub(super) response: Ring,
+    pub(super) descriptor: Range<u32>,
+    pub(super) event: Option<Ring>,
 }
 impl Queue {
     pub(super) fn attach(
@@ -141,27 +135,31 @@ impl Queue {
             ControlResponse::ALIGN,
             aperture,
         )?;
-        let event = Ring::load(
-            port,
-            base + ControlQueue::EVENT_OFFSET,
-            ControlEvent::SIZE,
-            ControlEvent::ALIGN,
-            aperture,
-        )?;
-        let spans = [
-            &descriptor,
-            &command.storage,
-            &response.storage,
-            &event.storage,
-        ];
-        for (i, a) in spans.iter().enumerate() {
-            if spans[..i]
-                .iter()
-                .any(|b| a.start < b.end && b.start < a.end)
-            {
-                return Err(Error::Geometry);
-            }
+        let queue = Self {
+            descriptor,
+            command,
+            response,
+            event: None,
+        };
+        if overlaps(&queue.descriptor, &queue.command.storage)
+            || overlaps(&queue.descriptor, &queue.response.storage)
+            || overlaps(&queue.command.storage, &queue.response.storage)
+        {
+            return Err(Error::Geometry);
         }
-        Ok(Self { command, response })
+        Ok(queue)
     }
+    pub(super) fn overlaps(&self, ring: &Ring) -> bool {
+        [
+            &self.descriptor,
+            &self.command.storage,
+            &self.response.storage,
+        ]
+        .into_iter()
+        .any(|span| overlaps(span, &ring.storage))
+    }
+}
+
+fn overlaps(a: &Range<u32>, b: &Range<u32>) -> bool {
+    a.start < b.end && b.start < a.end
 }

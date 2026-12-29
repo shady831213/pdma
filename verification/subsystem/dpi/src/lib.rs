@@ -2,7 +2,7 @@
 //! A full queue is an infrastructure failure. Never drop a pulse silently.
 #![deny(unsafe_code)]
 
-use pdma_cosim_link::Message;
+use pdma_cosim_link::{Irq, Message};
 use std::sync::{
     OnceLock,
     atomic::{AtomicU32, Ordering},
@@ -40,7 +40,7 @@ pub extern "C" fn pdma_link_poll() -> u64 {
         }
         Ok(Some(Message::Sleeping)) => 3_u64 << 32,
         Ok(Some(Message::Stopped)) => 4_u64 << 32,
-        Ok(Some(Message::Delivered)) => 5_u64 << 32,
+        Ok(Some(Message::Delivered(irq))) => (5_u64 << 32) | irq as u64,
         _ => u64::MAX,
     }
 }
@@ -58,7 +58,12 @@ pub extern "C" fn pdma_link_data() -> u32 {
 pub extern "C" fn pdma_link_post(kind: u32, value: u32) -> i32 {
     let message = match kind {
         1 => Message::Reply(value),
-        2 => Message::Interrupt,
+        2 => {
+            let Some(irq) = Irq::from_pin(value) else {
+                return 0;
+            };
+            Message::Interrupt(irq)
+        }
         3 => Message::Stop,
         _ => return 0,
     };

@@ -93,14 +93,19 @@ interface subsystem_bus(input logic clk);
             $fatal(1, "unexpected AXI response addr=%h write=%b status=%b data=%h", address, writing, status, result);
     endtask
 
-    bit work_active;
+    bit work_active, expect_dma_failure;
+    int unsigned event_pulses;
     function automatic bit authorized(logic[34:0] user);
         logic[2:0] ch=user[34:32];
         return !$isunknown(user) && ch<$bits(opened) && opened[ch]===1 &&
             owner[ch]===0 && user[31:0]==0;
     endfunction
     always @(posedge clk) if (rst_n) begin
-        if ({event_irq, fatal, fatal_irq} !== '0) $fatal(1,"Unexpected fatal or event");
+        if ($isunknown({event_irq,fatal,fatal_irq}) || (fatal_irq && !fatal))
+            $fatal(1,"Invalid fatal status or interrupt level");
+        if (!expect_dma_failure && {event_irq, fatal, fatal_irq} !== '0)
+            $fatal(1,"Unexpected fatal or event");
+        if (event_irq) event_pulses++;
         if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid,irq} !== '0)
             $fatal(1,"DMA active outside granted workload");
         if (memory.arvalid && !authorized(memory.aruser)) $fatal(1,"Read without grant");

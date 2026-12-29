@@ -1,5 +1,5 @@
 // PF software owns the descriptor and its three independent buffers. Only
-// this peer writes command producer and response consumer after publication.
+// this peer publishes commands and consumes responses and events.
 class pf_control;
     localparam int CAPACITY=2;
     local jvs_memory_model memory;
@@ -41,6 +41,42 @@ class pf_control;
         bus.transfer(bus.pf,1,CONTROL+CONFIG_BOOTSTRAP_OFFSET+4,descriptor[63:32],data);
         bus.transfer(bus.pf,1,CONTROL+CONFIG_ENABLE_OFFSET,1,data);
     endtask
+
+    function int unsigned events_produced();
+        return memory.read_int(descriptor+CONTROLQUEUE_EVENT_OFFSET+CONTROLRINGSTATE_PRODUCER_OFFSET);
+    endfunction
+
+    task read_event_error(output logic [31:0] status);
+        bus.transfer(bus.pf,0,CONTROL+NOTIFICATION_EVENT_ERROR_OFFSET,0,status);
+    endtask
+
+    function ControlEvent_t peek_event();
+        ControlEvent_t entry;
+        longint unsigned state=descriptor+CONTROLQUEUE_EVENT_OFFSET;
+        if(events_produced()!=memory.read_int(state+CONTROLRINGSTATE_CONSUMER_OFFSET)+1)
+            `uvm_fatal("PF","No outstanding PF event")
+        for(int i=0;i<CONTROLEVENT_SIZE;i++)
+            entry[8*i+:8]=memory.read_byte(events.get_s_addr()+i);
+        return entry;
+    endfunction
+
+    // Check the producer status before trusting the shared entry. One slot.
+    task consume_event(output ControlEvent_t entry);
+        logic [31:0] status;
+        read_event_error(status);
+        if(status!==NOTIFICATION_EVENT_ERROR_CODE_NONE)
+            `uvm_fatal("PF","Cannot consume incomplete event history")
+        entry=peek_event();
+        memory.write_int(descriptor+CONTROLQUEUE_EVENT_OFFSET+CONTROLRINGSTATE_CONSUMER_OFFSET,
+                         events_produced());
+    endtask
+
+    // Only while the producer is stopped after an event delivery failure.
+    function void repair_events();
+        longint unsigned state=descriptor+CONTROLQUEUE_EVENT_OFFSET;
+        memory.write_int(state+CONTROLRINGSTATE_CONSUMER_OFFSET,0);
+        memory.write_int(state+CONTROLRINGSTATE_PRODUCER_OFFSET,0);
+    endfunction
 
     function int unsigned consumed();
         return memory.read_int(descriptor+CONTROLQUEUE_COMMAND_OFFSET+CONTROLRINGSTATE_CONSUMER_OFFSET);

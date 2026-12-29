@@ -1,6 +1,6 @@
 //! The CPU owns the only outstanding load/store. A pulse may arrive during
 //! that operation, between instructions or while WFI has stopped execution.
-use pdma_cosim_link::{Message, SOCKET};
+use pdma_cosim_link::{Irq, Message, SOCKET};
 use std::{
     io,
     os::unix::net::{UnixListener, UnixStream},
@@ -14,16 +14,21 @@ pub struct Link {
     outbound: UnixStream,
     inbox: Receiver<Message>,
     request: IrqVecSender,
+    fatal: IrqVecSender,
 }
 
 impl Link {
-    pub fn accept(request: IrqVecSender) -> io::Result<Rc<Self>> {
+    pub fn accept(request: IrqVecSender, fatal: IrqVecSender) -> io::Result<Rc<Self>> {
         let listener = UnixListener::bind(SOCKET)?;
         let (socket, _) = listener.accept()?;
-        Self::attach(socket, request)
+        Self::attach(socket, request, fatal)
     }
 
-    fn attach(socket: UnixStream, request: IrqVecSender) -> io::Result<Rc<Self>> {
+    fn attach(
+        socket: UnixStream,
+        request: IrqVecSender,
+        fatal: IrqVecSender,
+    ) -> io::Result<Rc<Self>> {
         let (tx, inbox) = mpsc::sync_channel(32);
         let inbound = socket.try_clone()?;
         thread::spawn(move || {
@@ -37,11 +42,17 @@ impl Link {
             outbound: socket,
             inbox,
             request,
+            fatal,
         }))
     }
-    fn interrupt(&self) {
-        self.request.send().expect("request interrupt");
-        Message::Delivered
+    fn interrupt(&self, irq: Irq) {
+        match irq {
+            Irq::Request => &self.request,
+            Irq::DmaFatal => &self.fatal,
+        }
+        .send()
+        .expect("external interrupt");
+        Message::Delivered(irq)
             .send(&self.outbound)
             .expect("PLIC delivery observation");
     }
@@ -50,7 +61,7 @@ impl Link {
         op.send(&self.outbound).map_err(|e| e.to_string())?;
         loop {
             match self.inbox.recv().map_err(|e| e.to_string())? {
-                Message::Interrupt => self.interrupt(),
+                Message::Interrupt(irq) => self.interrupt(irq),
                 Message::Reply(data) => return Ok(data),
                 other => return Err(format!("unexpected reply {other:?}")),
             }
@@ -74,8 +85,8 @@ impl Link {
             }
         };
         match message {
-            Message::Interrupt => {
-                self.interrupt();
+            Message::Interrupt(irq) => {
+                self.interrupt(irq);
                 true
             }
             Message::Stop if sleeping => {
@@ -134,17 +145,21 @@ mod tests {
     #[test]
     fn pulse_in_flight_cannot_steal_the_load_reply() {
         let (cpu, rtl) = UnixStream::pair().unwrap();
-        let lines = IrqVec::new(1);
+        let lines = IrqVec::new(2);
         lines.set_enable_uncheck(0, true);
-        let link = Link::attach(cpu, lines.sender(0).unwrap()).unwrap();
+        lines.set_enable_uncheck(1, true);
+        let link = Link::attach(cpu, lines.sender(0).unwrap(), lines.sender(1).unwrap()).unwrap();
         let responder = thread::spawn(move || {
             assert_eq!(Message::receive(&rtl).unwrap(), Message::Read(0x4000));
-            Message::Interrupt.send(&rtl).unwrap();
-            assert_eq!(Message::receive(&rtl).unwrap(), Message::Delivered);
+            for irq in [Irq::DmaFatal, Irq::Request] {
+                Message::Interrupt(irq).send(&rtl).unwrap();
+                assert_eq!(Message::receive(&rtl).unwrap(), Message::Delivered(irq));
+            }
             Message::Reply(0xaabbccdd).send(&rtl).unwrap();
         });
         assert_eq!(link.exchange(Message::Read(0x4000)).unwrap(), 0xaabbccdd);
-        assert_eq!(lines.pendings(), 1);
+        assert!(lines.pending_uncheck(0));
+        assert!(lines.pending_uncheck(1));
         responder.join().unwrap();
     }
 }

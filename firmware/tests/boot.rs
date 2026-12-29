@@ -1,6 +1,6 @@
 use pdma_firmware::{BootError, ManagementPort, Registers, boot};
 use pdma_model_contract::{
-    dma::{ChannelId, DmaDiscovery, DmaRegisters},
+    dma::{ChannelId, DmaControl, DmaDiscovery, DmaRegisters},
     hw_components::{
         firmware::{FirmwareBootError, FirmwareBootState, FirmwareBootValues, FirmwareRegisters},
         windows::WindowControl,
@@ -58,6 +58,8 @@ fn ready_follows_every_close_without_enabling_admin_writes() {
         };
         boot(&mut bus, MAP).unwrap();
         let mut expected: Vec<_> = (0..channels as usize).map(|id| (control(id), 0)).collect();
+        let admin = DmaRegisters::new(channels as usize).unwrap().admin().base() as u32;
+        expected.push((MAP.dma + admin + DmaControl::IRQ_ENABLE.offset() as u32, 1));
         expected.push((
             report(),
             FirmwareBootValues::default()

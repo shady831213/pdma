@@ -1,6 +1,6 @@
 //! The reference platform maps strongly ordered device registers and uncached PF memory.
 //! It has one hart and no IPI controller.
-use pdma_firmware::{ManagementPort, Registers};
+use pdma_firmware::{ManagementPort, Registers, layout::DmaControl};
 use vfw_core::arch::{
     self,
     rv::{riscv::register::mtvec::TrapMode, standard::trap},
@@ -28,6 +28,9 @@ pub(super) struct Port {
 }
 
 impl Port {
+    fn global(&self, address: u32, offset: u32) -> bool {
+        REGISTERS.dma_control(offset) == Some(address)
+    }
     fn channel_reset(&self, address: u32) -> bool {
         (0..self.channels).any(|id| REGISTERS.channel_reset(id) == Some(address))
     }
@@ -39,6 +42,8 @@ impl ManagementPort for Port {
     fn read(&mut self, address: u32) -> Result<u32, ()> {
         if !address.is_multiple_of(4)
             || !(address == REGISTERS.dma
+                || self.global(address, DmaControl::FATAL_OFFSET)
+                || self.global(address, DmaControl::RESET_OFFSET)
                 || self.channel_reset(address)
                 || (CONTROL..CONTROL + 0x1000).contains(&address)
                 || HOST.contains(&address))
@@ -54,6 +59,8 @@ impl ManagementPort for Port {
     fn write(&mut self, address: u32, value: u32) -> Result<(), ()> {
         if !address.is_multiple_of(4)
             || !(self.channel_reset(address)
+                || self.global(address, DmaControl::IRQ_ENABLE_OFFSET)
+                || self.global(address, DmaControl::RESET_OFFSET)
                 || (REGISTERS.firmware..CONTROL + 0x1000).contains(&address)
                 || HOST.contains(&address))
         {

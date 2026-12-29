@@ -35,7 +35,14 @@ pub fn boot(port: &mut impl ManagementPort, registers: Registers) -> Result<u32,
         .firmware
         .checked_add(FirmwareRegisters::BOOT_OFFSET)
         .ok_or(BootError::Report)?;
-    let result = registers.close_windows(port);
+    let result = registers.close_windows(port).and_then(|count| {
+        let enable = registers
+            .dma_control(layout::DmaControl::IRQ_ENABLE_OFFSET)
+            .ok_or(BootError::WindowSetup)?;
+        port.write(enable, Switch::default().with_enabled(true).0)
+            .map_err(|_| BootError::WindowSetup)?;
+        Ok(count)
+    });
     let value = if result.is_ok() {
         FirmwareBoot::default().with_state(FirmwareBootState::READY)
     } else {
@@ -48,6 +55,16 @@ pub fn boot(port: &mut impl ManagementPort, registers: Registers) -> Result<u32,
 }
 
 impl Registers {
+    /// Byte address within the generated global DMA control block.
+    pub fn dma_control(self, offset: u32) -> Option<u32> {
+        if offset >= layout::DmaControl::SIZE || !offset.is_multiple_of(4) {
+            return None;
+        }
+        self.dma
+            .checked_add(layout::ADMIN_OFFSET + layout::DmaAdmin::CONTROL_OFFSET)?
+            .checked_add(offset)
+    }
+
     /// Admin reset word for a hardware channel. Check discovery before use.
     pub fn channel_reset(self, index: u32) -> Option<u32> {
         let offset = index.checked_mul(layout::DmaAdmin::CHANNELS_STRIDE)?;

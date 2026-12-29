@@ -1,17 +1,20 @@
 //! PF-only channel management on the reference platform. Interrupts are hints.
 //! Every wake drains published requests until the response ring fills.
 mod channels;
+mod events;
+mod fatal;
 mod ring;
+use crate::MAX_CHANNELS;
 use crate::{
     ManagementPort, Registers,
     layout::{
         ContextAttributeRegisters, ContextAttributesAddressSpace, ControlConfiguration,
         ControlNotificationRegisters, ControlRegisters, ControlRequest, ControlRequestOpcode as Op,
-        Switch,
+        ControlResponse, ControlResponseStatus as Status, Doorbell, Switch,
     },
 };
-use channels::Channels;
 use core::ops::Range;
+use fatal::Health;
 use ring::Queue;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +51,10 @@ pub struct Control {
     config: u32,
     notify: u32,
     aperture: Range<u32>,
-    channels: Channels,
+    registers: Registers,
+    count: u32,
+    allocated: u8,
+    health: Health,
     queue: Option<Queue>,
 }
 
@@ -63,17 +69,21 @@ impl Control {
         if !base.is_multiple_of(4)
             || base.checked_add(ControlRegisters::SIZE - 1).is_none()
             || aperture.is_empty()
+            || !(1..=MAX_CHANNELS).contains(&count)
+            || !registers.dma.is_multiple_of(4)
+            || registers.channel_reset(count - 1).is_none()
+            || registers.window_control(count - 1).is_none()
         {
             return Err(ControlError::Geometry);
         }
-        let notify = base
-            + ControlRegisters::NOTIFICATION_OFFSET
-            + ControlNotificationRegisters::RESPONSE_OFFSET;
         Ok(Self {
             config: base + ControlRegisters::CONFIG_OFFSET,
-            notify,
+            notify: base + ControlRegisters::NOTIFICATION_OFFSET,
+            registers,
+            count,
+            allocated: 0,
+            health: Health::Healthy,
             aperture,
-            channels: Channels::new(registers, count)?,
             queue: None,
         })
     }
@@ -95,33 +105,77 @@ impl Control {
         }
         let bootstrap = self.config + ControlConfiguration::BOOTSTRAP_OFFSET;
         let descriptor = read_address(port, bootstrap, ControlError::Unsupported)?;
-        Queue::attach(port, descriptor, &self.aperture).map(Some)
+        let mut queue = Queue::attach(port, descriptor, &self.aperture)?;
+        queue.attach_events(port, &self.aperture, self.notify)?;
+        Ok(Some(queue))
     }
 
-    /// Called by the main task after the ISR signals possible work or free space.
+    /// Run at startup and on every wake, even if the PF cannot consume a response.
     pub fn service(&mut self, port: &mut impl ManagementPort) -> Result<(), ControlError> {
         if self.queue.is_none() {
+            self.observe(port)?;
             self.queue = self.attach(port)?;
         }
-        let Some(queue) = &self.queue else {
-            return Ok(());
-        };
-        while let Some(out) = queue.response.reserve(port)? {
+        let bell = self.notify + ControlNotificationRegisters::RESPONSE_OFFSET;
+        loop {
+            self.observe(port)?;
+            let Some(queue) = &self.queue else {
+                break;
+            };
+            let Some(out) = queue.response.reserve(port)? else {
+                break;
+            };
             let Some(input) = queue.command.peek(port)? else {
                 break;
             };
             let request = ControlRequest::from_words(input.read_words(port)?);
             if !matches!(
                 request.opcode,
-                Op::ACQUIRE_CHANNEL | Op::RELEASE_CHANNEL | Op::RESET_CHANNEL
+                Op::ACQUIRE_CHANNEL
+                    | Op::RELEASE_CHANNEL
+                    | Op::RESET_CHANNEL
+                    | Op::RESET_DMA
+                    | Op::RESET_EVENTS
             ) {
                 return Err(ControlError::Unsupported);
             }
-            input.publish(port, self.notify)?;
-            let response = self.channels.execute(port, request)?;
+            input.publish(port)?;
+            write(port, bell, Doorbell::default().with_pulse(true).0)?;
+            let response = self.execute(port, request)?;
             out.write_words(port, response.into_words())?;
-            out.publish(port, self.notify)?;
+            out.publish(port)?;
+            write(port, bell, Doorbell::default().with_pulse(true).0)?;
         }
         Ok(())
+    }
+
+    fn execute(
+        &mut self,
+        port: &mut impl ManagementPort,
+        request: ControlRequest,
+    ) -> Result<ControlResponse, ControlError> {
+        let mut response = ControlResponse {
+            id: request.id,
+            channel: request.channel,
+            context: request.context,
+            status: Status::SUCCESS,
+        };
+        self.observe(port)?;
+        response.status = match request.opcode {
+            Op::RESET_EVENTS => self
+                .queue
+                .as_mut()
+                .ok_or(ControlError::Geometry)?
+                .reset_events(port, &self.aperture, self.notify)?,
+            Op::RESET_DMA => self.reset_dma(port)?,
+            _ if self.failed() => Status::DEVICE_FAILED,
+            _ if request.function != 0 => Status::INVALID_FUNCTION,
+            Op::ACQUIRE_CHANNEL => self.acquire(port, &mut response.channel)?,
+            Op::RESET_CHANNEL | Op::RELEASE_CHANNEL => {
+                self.reset_channel(port, request.channel, request.opcode == Op::RELEASE_CHANNEL)?
+            }
+            _ => return Err(ControlError::Unsupported),
+        };
+        Ok(response)
     }
 }

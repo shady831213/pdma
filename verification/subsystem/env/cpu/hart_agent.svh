@@ -14,9 +14,10 @@ class hart_agent extends uvm_component;
     `uvm_component_utils(hart_agent)
     localparam int unsigned READ=1, WRITE=2, SLEEPING=3, STOPPED=4, DELIVERED=5;
     localparam int unsigned REPLY=1, INTERRUPT=2, STOP=3;
+    localparam int unsigned REQUEST_PIN=1, FATAL_PIN=2;
     virtual subsystem_bus bus;
     uvm_analysis_port #(hart_access) accesses;
-    int unsigned sleeps, requests;
+    int unsigned sleeps, requests, fatal_deliveries;
     bit started, stopped;
 
     function new(string name, uvm_component parent);
@@ -62,7 +63,11 @@ class hart_agent extends uvm_component;
             case(message[63:32])
                 0: continue;
                 READ,WRITE: transfer(message[63:32]==WRITE,message[31:0]);
-                DELIVERED: bus.delivered++;
+                DELIVERED: case(message[31:0])
+                    REQUEST_PIN: bus.delivered++;
+                    FATAL_PIN: fatal_deliveries++;
+                    default: `uvm_fatal("IRQ","Unknown PLIC input")
+                endcase
                 SLEEPING: sleeps++;
                 STOPPED: stopped=1;
                 default: `uvm_fatal("LINK","Failed ISS link")
@@ -71,13 +76,18 @@ class hart_agent extends uvm_component;
     endtask
 
     local task sample_interrupts();
+        // This ISS has pending-bit sources. Present the sticky DMA line
+        // once per assertion. Firmware masks it before completing the claim.
+        bit fatal_asserted;
         while(!stopped) begin
             @(posedge bus.clk);
-            if ($isunknown(bus.request_irq)) `uvm_fatal("IRQ","Unknown request level")
+            if ($isunknown({bus.request_irq,bus.fatal_irq})) `uvm_fatal("IRQ","Unknown interrupt level")
             if (bus.request_irq) begin
                 requests++;
-                post(INTERRUPT);
+                post(INTERRUPT,REQUEST_PIN);
             end
+            if(bus.fatal_irq && !fatal_asserted) post(INTERRUPT,FATAL_PIN);
+            fatal_asserted=bus.fatal_irq;
         end
     endtask
 

@@ -101,8 +101,11 @@ mod tests {
         for _ in 0..10000 {
             assert_eq!(bridge.poll(), Ok(None));
         }
-        assert!(bridge.post(Message::Interrupt));
-        assert_eq!(Message::receive(&hart).unwrap(), Message::Interrupt);
+        assert!(bridge.post(Message::Interrupt(pdma_cosim_link::Irq::Request)));
+        assert_eq!(
+            Message::receive(&hart).unwrap(),
+            Message::Interrupt(pdma_cosim_link::Irq::Request)
+        );
         Message::Stopped.send(&hart).unwrap();
         let start = std::time::Instant::now();
         while bridge.poll().unwrap() != Some(Message::Stopped) {
@@ -116,6 +119,6 @@ mod tests {
         let (hart, rtl) = UnixStream::pair().unwrap();
         let bridge = Bridge::with_connection(move || Ok(rtl));
         drop(hart);
-        assert!((0..1000).any(|_| !bridge.post(Message::Interrupt)));
+        assert!((0..1000).any(|_| !bridge.post(Message::Interrupt(pdma_cosim_link::Irq::Request))));
     }
 }

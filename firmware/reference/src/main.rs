@@ -22,13 +22,18 @@ pub extern "C" fn main() -> u32 {
     let Ok(mut control) = Control::new(board::REGISTERS, board::CONTROL, board::HOST, count) else {
         return 1;
     };
+    // A sticky DMA fault may precede control enable or the first ISR.
+    if control.service(&mut port).is_err() {
+        return 1;
+    }
     #[cfg(feature = "mailbox-test")]
     let mut first = true;
     loop {
-        interrupt::wait();
+        let wake = interrupt::wait();
         if control.service(&mut port).is_err() {
             return 1;
         }
+        wake.complete();
         #[cfg(feature = "mailbox-test")]
         if first {
             first = false;

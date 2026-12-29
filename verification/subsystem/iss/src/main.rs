@@ -4,6 +4,7 @@
 mod image;
 mod peripheral;
 mod ram;
+use pdma_cosim_link::Irq;
 use pdma_cosim_link::platform::{MMIO, PLIC, Platform};
 use ram::Mapped;
 
@@ -33,7 +34,11 @@ fn main() {
     machine
         .register_memory("ram", layout.hart.base, &ram)
         .unwrap();
-    let link = Link::accept(machine.intc().alloc_src(1)).expect("connect to simulator");
+    let link = Link::accept(
+        machine.intc().alloc_src(Irq::Request as usize),
+        machine.intc().alloc_src(Irq::DmaFatal as usize),
+    )
+    .expect("connect to simulator");
     machine
         .register_device(
             "plic",

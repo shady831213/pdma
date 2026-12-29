@@ -40,9 +40,12 @@ on a socket to read RAM.
   translation and platform timing are outside this test.
 * The [Unix stream](link/src/lib.rs) carries MMIO, interrupts and lifecycle
   events. One outstanding MMIO transfer can block the hart while the RTL
-  clock advances. The [agent](env/cpu/hart_agent.svh) samples request pulses
-  independently. The [DPI transport](dpi/src/transport.rs) queues frames.
-  The hart injects the request into PLIC source 1 and confirms delivery.
+  clock advances. The [agent](env/cpu/hart_agent.svh) samples PF request pulses
+  and the DMA fatal line independently. The [DPI transport](dpi/src/transport.rs)
+  queues frames. The hart confirms delivery to PLIC source 1 for requests and
+  source 2 for fatal. The ISS uses pending bits, so the adapter forwards the
+  fatal level once per assertion. Firmware masks the source before completing
+  the claim. Channel IRQs stay with the PF driver.
   An interrupt can arrive before an MMIO reply or wake the hart at WFI.
 * The [platform](env/environment.svh) uses the [shared DMA VIP](../README.md) for the AXI memory slave,
   AXI-Lite Work master, register model, channel drivers, checkers and
@@ -60,6 +63,10 @@ on a socket to read RAM.
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
 | [dma](tests/dma/dma_test.svh) | Checks closed Work reads and writes, a firmware grant, two real DMA copies, Fence64 visibility, Trap delivery and acknowledgement, and a second grant from a DMA-written control request. |
+| [channel_error](tests/dma/channel_error_test.svh) | Inject a payload read failure and a command fetch failure. Check the owner's event or channel fatal status, successful peer traffic while the owner is stopped, and a fresh Copy after reset. |
+| [fatal](tests/dma/fatal_test.svh) | Inject three reserved read responses on fetch. Check containment with a full response ring, event overflow, retained grants, independent ResetEvents repair and fresh transfers after recovery. |
+| [fatal_drain](tests/dma/fatal_drain_test.svh) | Hold a peer's write response across a fatal notification. Require an observed busy global reset and no early control completion. Check both old Fences and a new transfer. |
+| [fatal_release](tests/dma/fatal_release_test.svh) | Start ReleaseChannel, observe reset busy, then inject a global fault on the peer. Require a PF event before releasing the write response, DeviceFailed after drain and no grant reuse after ResetDma. |
 
 The DMA test deliberately crosses ownership in both directions. Firmware
 writes the first response. DMA copies that slot to a guarded host buffer
@@ -70,8 +77,9 @@ request and grant channel 1. The scenario checks AXI backing activity,
 channel identity and the absence of unexpected traffic outside the batch.
 
 The reference uses common clocks. Tests stop the hart and reset the platform
-before releasing live buffers. Live teardown, channel release, VF routing,
-DMA fatal handling and throughput qualification need separate scenarios.
+before releasing live control buffers. Live subsystem teardown, VF routing
+and throughput qualification need separate scenarios. Faults of a fallible
+firmware memory port are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
 ## Reproduce
 
@@ -93,7 +101,7 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma lifecycle; do
+for test in boot control permissions mailbox dma lifecycle channel_error fatal fatal_drain fatal_release; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
 ```

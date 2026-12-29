@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
-prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma|lifecycle [--seed N] [--random-heap | --heap BASE SIZE]}")
+prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma|lifecycle|channel_error|fatal|fatal_drain|fatal_release [--seed N] [--random-heap | --heap BASE SIZE]}")
 build=$(realpath "${2:?missing simulator build}")
 output=$(realpath -m "${3:?missing run directory}")
 test=${4:?expected test name}
@@ -37,6 +37,10 @@ pdma_check_log "$output/rtl.log" "PDMA_${test^^}_COMPLETE"
 case "$test" in
     mailbox) grep -q '^PDMA_RPC_OK ' "$output/rtl.log" ;;
     dma) grep -q '^PDMA_SHARED_COPY_OK ' "$output/rtl.log" ;;
+    channel_error) grep -qx "PDMA_CHANNEL_ERROR_OK errors=2 requests=6" "$output/rtl.log" ;;
+    fatal) grep -qx "PDMA_FATAL_RECOVERY_OK episodes=3 requests=18" "$output/rtl.log" ;;
+    fatal_drain) grep -Eq "^PDMA_FATAL_DRAIN_OK busy_reads=[1-9][0-9]* requests=6$" "$output/rtl.log" ;;
+    fatal_release) grep -Eq "^PDMA_FATAL_RELEASE_OK busy_reads=[1-9][0-9]* requests=8$" "$output/rtl.log" ;;
     lifecycle)
         grep -Eq '^PDMA_DRAIN_OK channel=1 busy_reads=[1-9][0-9]*$' "$output/rtl.log"
         grep -qx 'PDMA_REGRANT_OK channel=1 drains=3 requests=7' "$output/rtl.log"

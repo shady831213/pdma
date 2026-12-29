@@ -16,10 +16,17 @@ package subsystem_tests;
     import subsystem_env_pkg::*;
     `include "tests/base/management_test.svh"
     `include "tests/base/firmware_test.svh"
+    `include "tests/base/channel_session.svh"
+    `include "tests/base/drain_session.svh"
+    `include "tests/base/fatal_session.svh"
     `include "tests/boot/boot_test.svh"
     `include "tests/control/permissions_test.svh"
     `include "tests/control/control_test.svh"
     `include "tests/control/lifecycle_test.svh"
     `include "tests/mailbox/mailbox_test.svh"
     `include "tests/dma/dma_test.svh"
+    `include "tests/dma/channel_error_test.svh"
+    `include "tests/dma/fatal_test.svh"
+    `include "tests/dma/fatal_drain_test.svh"
+    `include "tests/dma/fatal_release_test.svh"
 endpackage

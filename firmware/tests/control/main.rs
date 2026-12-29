@@ -1,4 +1,5 @@
 //! Check the embedded transport against the software-visible contract.
+mod fatal;
 mod lifecycle;
 use pdma_firmware::{Control, ControlError, ManagementPort, Registers};
 use pdma_model_contract::{
@@ -22,6 +23,7 @@ const CTRL: u32 = 0x3000;
 const DESC: u32 = 0x10000;
 const CMD: u32 = 0x11000;
 const RESP: u32 = 0x12000;
+const EVENT: u32 = 0x13000;
 const END: u32 = 0x14000;
 const BELL: u32 = CTRL + (Ctl::NOTIFICATION.offset() + Notify::RESPONSE.offset()) as u32;
 const CONSUMED: u32 = DESC + (Queue::COMMAND_OFFSET + Ring::CONSUMER_OFFSET) as u32;
@@ -65,7 +67,7 @@ impl Board {
         for (offset, base) in [
             (Queue::COMMAND_OFFSET, CMD),
             (Queue::RESPONSE_OFFSET, RESP),
-            (Queue::EVENT_OFFSET, 0x13000),
+            (Queue::EVENT_OFFSET, EVENT),
         ] {
             let state = DESC + offset as u32;
             board.set(state + Ring::BASE_OFFSET as u32, base);

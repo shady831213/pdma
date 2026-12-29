@@ -1269,6 +1269,22 @@ pub package ChannelInterruptsLayout {
 
 // Generated schema layout; do not edit.
 #[fmt(skip)]
+pub package WorkSyncLayout {
+    // Work MMIO readback
+    // An ordered read returns one without changing channel state. The platform must order it after prior Work writes from this requester. It does not wait for DMA commands or memory transactions.
+    const VALUE_OFFSET: u64 = 0;
+    const EXTENT: u64 = 4;
+    const VALUE_BYTES: u32 = 4;
+    const ALIGNMENT: u64 = 4;
+    const VALUE_ENDIAN_LITTLE: bbool = true;
+    const VALUE_READ: bbool = true;
+    const VALUE_WRITE: bbool = false;
+    const VALUE_RESET: u64 = 64'h0000000000000001;
+    const VALUE_WRITABLE: u64 = 64'h0000000000000000;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
 pub package ChannelRegistersLayout {
     // Channel controls and fatal state
     // Channel-owned configuration, recovery and interrupt groups. Stopping errors require reset; recoverable payload faults retain the command until explicit resume.
@@ -1303,10 +1319,21 @@ pub package ChannelRegistersLayout {
     function irq_stride() -> u64 {
         return 16;
     }
-    function extent() -> u64 {
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    function work_sync_offset() -> u64 {
         return 36;
     }
-    const EXTENT: u64 = 36;
+    function work_sync_count() -> u64 {
+        return 1;
+    }
+    function work_sync_stride() -> u64 {
+        return 4;
+    }
+    function extent() -> u64 {
+        return 40;
+    }
+    const EXTENT: u64 = 40;
     // Channel processing enable
     // One permits pipeline progress and validates command ring geometry; the first successful enable locks both rings' base addresses and capacities. Event geometry is checked when publishing an error event. Zero pauses processing without clearing cursors, retained work or errors.
     const CONFIG_ENABLE_OFFSET: u64 = 0;
@@ -1451,6 +1478,15 @@ pub package ChannelRegistersLayout {
     // Write one to clear the sticky Trap cause.
     const IRQ_TRAP_ACK_REQUEST_LSB: u32 = 0;
     const IRQ_TRAP_ACK_REQUEST_BITS: u32 = 1;
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    const WORK_SYNC_OFFSET: u64 = 36;
+    const WORK_SYNC_BYTES: u32 = 4;
+    const WORK_SYNC_ENDIAN_LITTLE: bbool = true;
+    const WORK_SYNC_READ: bbool = true;
+    const WORK_SYNC_WRITE: bbool = false;
+    const WORK_SYNC_RESET: u64 = 64'h0000000000000001;
+    const WORK_SYNC_WRITABLE: u64 = 64'h0000000000000000;
 }
 
 // Generated schema layout; do not edit.
@@ -1490,7 +1526,7 @@ pub package ChannelBlockLayout {
         return 1;
     }
     function control_stride() -> u64 {
-        return 36;
+        return 40;
     }
     function extent() -> u64 {
         return 4096;
@@ -1712,6 +1748,15 @@ pub package ChannelBlockLayout {
     // Write one to clear the sticky Trap cause.
     const CONTROL_IRQ_TRAP_ACK_REQUEST_LSB: u32 = 0;
     const CONTROL_IRQ_TRAP_ACK_REQUEST_BITS: u32 = 1;
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    const CONTROL_WORK_SYNC_OFFSET: u64 = 80;
+    const CONTROL_WORK_SYNC_BYTES: u32 = 4;
+    const CONTROL_WORK_SYNC_ENDIAN_LITTLE: bbool = true;
+    const CONTROL_WORK_SYNC_READ: bbool = true;
+    const CONTROL_WORK_SYNC_WRITE: bbool = false;
+    const CONTROL_WORK_SYNC_RESET: u64 = 64'h0000000000000001;
+    const CONTROL_WORK_SYNC_WRITABLE: u64 = 64'h0000000000000000;
 }
 
 // Generated schema layout; do not edit.

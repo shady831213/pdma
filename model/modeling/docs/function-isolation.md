@@ -62,6 +62,26 @@ reused. A software channel reset does not flush either register transport.
 The semantic model serializes each complete MMIO operation and has no
 in-flight register transfers between grant checking and execution.
 
+## Synchronizing the Work port
+
+Before asking PF to reset or release a channel, the current owner must stop new
+submissions and polling, quiesce its interrupt handlers and serialize against
+other writers. While the grant is still open, call `sync_work_writes()` through
+that owner's Work mapping. It reads `WORK_SYNC` at channel base + `0x50`, a
+side-effect-free 32-bit read-only constant. Only a successful read of 1 allows
+the owner to report quiescence. On failure retain the old resources and do not
+proceed with reassignment.
+
+The platform must order the read response after all earlier Work writes from
+that ordering domain have taken effect at the target. Synchronize each
+independent domain. A PF control request or an Admin read cannot flush another
+requester's posted writes. The register stores no progress state. Independent
+read and write channels alone do not provide this ordering.
+
+DMA may still be active at readback. The owner must retain its memory until the
+successful management response. If an owner cannot cooperate, the integration
+must independently fence and drain or cancel its MMIO before reuse.
+
 ## Current checkpoint
 
 The managed platform supports an instance-configured number of Functions sharing
@@ -115,7 +135,8 @@ firmware scheduler or FLR coordinator.
 ## Lifecycle and notification ordering
 
 Acquisition programs the owner while the channel window is closed, then opens it.
-Reset/release first verifies the specified target owns the selected channel; a mismatched
+After [Work synchronization](#synchronizing-the-work-port), PF submits the
+management request. Firmware first verifies the specified target owns the selected channel. A mismatched
 target returns `PermissionDenied` without touching its window or DMA state.
 
 Reset closes access and awaits DMA's real reset handshake before reopening the

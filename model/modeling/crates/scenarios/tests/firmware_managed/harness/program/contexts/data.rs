@@ -137,6 +137,11 @@ impl Transfer {
         Ok(())
     }
 
+    pub(super) async fn retire(self) -> TestResult {
+        self.driver.sync_work_writes().await?;
+        Ok(())
+    }
+
     pub(super) async fn completed(&mut self) -> TestResult<Result<u64, Event>> {
         loop {
             if let Some(response) = self.driver.event().await? {

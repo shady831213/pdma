@@ -74,6 +74,7 @@ pub(in crate::harness) async fn main(
             .submit_drain_context(function, contexts[2])
             .await?;
         controls.push(management.next_response().await?);
+        transfer.retire().await?;
         management.reset_channel(function, channel).await?;
         transfer = Transfer::new(&ports, (&spaces, channel), contexts).await?;
         transfer.submit(false).await?;
@@ -98,6 +99,7 @@ pub(in crate::harness) async fn main(
     controls.push(management.next_response().await?);
     let bytes = transfer.bytes(&spaces.destination.memory_access())?;
     let same_address = transfer.same_address;
+    transfer.retire().await?;
     management.release_channel(function, channel).await?;
     for context in contexts {
         management.submit_destroy_context(function, context).await?;

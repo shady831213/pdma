@@ -108,6 +108,7 @@ class pdma_register_roles_test extends pdma_register_bus_test;
         flow_.channel.read_reg(mask,value);
         if(value!==1) `uvm_fatal("WORK_MASK","Work access failed")
         flow_.channel.write_reg(mask,0);
+        flow_.channel.sync_work_writes();
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass

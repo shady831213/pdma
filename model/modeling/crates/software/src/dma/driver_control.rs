@@ -6,6 +6,13 @@ use pdma_model_contract::dma::{
 };
 
 impl<B: RegisterAccess + Send + Sync, M: Send + Sync> Channel<B, M> {
+    /// Synchronize this owner's Work writes before requesting reset or release.
+    /// Requires an ordered platform read and quiesced software. Keep DMA buffers
+    /// valid until the subsequent management operation succeeds.
+    pub async fn sync_work_writes(&self) -> Result<(), Error<B::Error>> {
+        self.port.control.sync_work_writes(&self.port.bus).await
+    }
+
     /// Reports whether a payload fault is waiting for software repair and resume.
     pub async fn faulted(&self) -> Result<bool, Error<B::Error>> {
         self.port.control.faulted(&self.port.bus).await

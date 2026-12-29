@@ -75,6 +75,30 @@ module DmaRegisterBankTest {
         port.response_ready = 1;
         clk.next();
         port.response_ready = 0;
+        // Read the channel-local synchronization point in a wide container.
+        port.request.address = 8192 + 32'h50;
+        port.request_valid   = 1;
+        clk.next();
+        port.request_valid = 0;
+        $assert(
+            port.response_valid && port.response.status == my_common_cell::RegisterBus::SUCCESS && port.response.data == 1,
+            "WORK_SYNC_READ",
+        );
+        port.response_ready = 1;
+        clk.next();
+        port.response_ready = 0;
+        port.request.write  = 1;
+        port.request.strobe = 8'h0f;
+        port.request_valid  = 1;
+        clk.next();
+        port.request_valid = 0;
+        $assert(
+            port.response_valid && port.response.status == my_common_cell::RegisterBus::ACCESS_ERROR,
+            "WORK_SYNC_READ_ONLY",
+        );
+        port.response_ready = 1;
+        clk.next();
+        port.response_ready = 0;
         // Configure channel 1; channel 0 remains untouched. Exact offsets are independent ABI goldens.
         port.request.write   = 1;
         port.request.wide    = 0;

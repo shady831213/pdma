@@ -136,6 +136,7 @@ pub(in crate::harness) async fn main<M: Send>(
     )?;
     handler.retire();
     reports.close();
+    driver.sync_work_writes().await?;
     finished
         .send(())
         .map_err(|()| "PF stopped before release")?;

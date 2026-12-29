@@ -13,6 +13,31 @@ use std::{
 use support::{Bus, Relocated};
 
 #[tokio::test]
+async fn work_readback_rejects_a_default_bus_response() -> Result<(), Box<dyn std::error::Error>> {
+    use pdma_model_software::dma::{ChannelControl, Error};
+    // Some integrations return zero instead of an error for an unmapped window.
+    struct Unmapped;
+    impl RegisterAccess for Unmapped {
+        type Error = pdma_model_dma::Error;
+        async fn read(&self, _: u32, bytes: &mut [u8]) -> Result<(), Self::Error> {
+            bytes.fill(0);
+            Ok(())
+        }
+        async fn write(&self, _: u32, _: &[u8]) -> Result<(), Self::Error> {
+            Err(Self::Error::Access)
+        }
+    }
+    let bus = Relocated(Bus::new()?);
+    let control = ChannelControl::discover_at(&bus, ChannelId::new(1), 0x4000).await?;
+    control.sync_work_writes(&bus).await?;
+    assert!(matches!(
+        control.sync_work_writes(&Unmapped).await,
+        Err(Error::WorkSync(0))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
 async fn ring_context_setter_selects_the_requested_channel()
 -> Result<(), Box<dyn std::error::Error>> {
     // Given: two reset channels with independent ring selectors.

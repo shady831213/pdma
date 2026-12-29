@@ -54,6 +54,7 @@ fn register_offsets_are_aligned_when_maps_are_nested() -> Result<(), Box<dyn std
                 ("control.irq.cause", 68),
                 ("control.irq.mask", 72),
                 ("control.irq.trap_ack", 76),
+                ("control.work_sync", 80),
             ]
             .map(|(name, offset)| {
                 (
@@ -126,6 +127,7 @@ fn channel_control_metadata_defines_software_access() -> Result<(), Box<dyn std:
             (24, Access::ReadOnly, 0, ResetKind::Zero, 0),
             (28, Access::ReadWrite, 3, ResetKind::Zero, 0),
             (32, Access::WriteOnly, 1, ResetKind::Zero, 0),
+            (36, Access::ReadOnly, 0, ResetKind::Constant, 1),
         ]
     );
     Ok(())

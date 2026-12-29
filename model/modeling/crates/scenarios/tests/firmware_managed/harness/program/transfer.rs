@@ -52,6 +52,8 @@ impl InterruptHandler<Irq> for Handler {
             return Ok(());
         };
         if let Some(completed) = self.completed.take() {
+            // The final Trap acknowledgement belongs to this owner, before the PF can release.
+            self.channel.sync_work_writes().await?;
             let _closed = completed.send(result);
         }
         Ok(())

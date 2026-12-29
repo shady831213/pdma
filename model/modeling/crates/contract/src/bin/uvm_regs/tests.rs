@@ -15,12 +15,13 @@ fn independent_resolved_schema_matches_sv_oracle() {
     for count in [1_usize, 3, 1020] {
         let channel_start = (20 + 4 * count).div_ceil(4096) * 4096;
         let map = DmaRegisters::new(count).unwrap().resolve().unwrap();
-        assert_eq!(map.registers().len(), 5 + 18 * count);
+        assert_eq!(map.registers().len(), 5 + 19 * count);
         for i in 0..count {
             for (suffix, expected) in [
                 ("command.base", 0),
                 ("event.base", 24),
                 ("control.irq.trap_ack", 76),
+                ("control.work_sync", 80),
             ] {
                 let path = format!("DmaRegisters.channels[{i}].{suffix}");
                 let register = map.registers().iter().find(|r| r.path() == path).unwrap();

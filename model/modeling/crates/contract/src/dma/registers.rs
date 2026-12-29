@@ -1,4 +1,5 @@
 mod channel;
+mod rings;
 
 pub use channel::{
     ChannelAdmin, ChannelAdminRaw, ChannelAdminRegisterId, ChannelAdminValues, ChannelAdminView,
@@ -14,13 +15,16 @@ pub use channel::{
     ChannelIrqMaskValues, ChannelIrqMaskView, ChannelIrqMaskViewMut, ChannelRecovery,
     ChannelRecoveryRaw, ChannelRecoveryRegisterId, ChannelRecoveryValues, ChannelRecoveryView,
     ChannelRecoveryViewMut, ChannelRegisters, ChannelRegistersRaw, ChannelRegistersRegisterId,
-    ChannelRegistersValues, ChannelRegistersView, ChannelRegistersViewMut, CommandRegisters,
-    CommandRegistersRaw, CommandRegistersRegisterId, CommandRegistersValues, CommandRegistersView,
-    CommandRegistersViewMut, EventRegisters, EventRegistersRaw, EventRegistersRegisterId,
-    EventRegistersValues, EventRegistersView, EventRegistersViewMut, FaultStatus,
+    ChannelRegistersValues, ChannelRegistersView, ChannelRegistersViewMut, FaultStatus,
     FaultStatusFieldId, FaultStatusRaw, FaultStatusValues, FaultStatusView, FaultStatusViewMut,
     Resume, ResumeFieldId, ResumeRaw, ResumeValues, ResumeView, ResumeViewMut, TrapAck,
-    TrapAckFieldId, TrapAckRaw, TrapAckValues, TrapAckView, TrapAckViewMut,
+    TrapAckFieldId, TrapAckRaw, TrapAckValues, TrapAckView, TrapAckViewMut, WorkSync,
+    WorkSyncFieldId, WorkSyncRaw, WorkSyncValues, WorkSyncView, WorkSyncViewMut,
+};
+pub use rings::{
+    CommandRegisters, CommandRegistersRaw, CommandRegistersRegisterId, CommandRegistersValues,
+    CommandRegistersView, CommandRegistersViewMut, EventRegisters, EventRegistersRaw,
+    EventRegistersRegisterId, EventRegistersValues, EventRegistersView, EventRegistersViewMut,
 };
 
 use crate::register::Switch;

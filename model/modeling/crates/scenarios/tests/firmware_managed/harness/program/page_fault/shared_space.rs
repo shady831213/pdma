@@ -80,6 +80,7 @@ pub(in crate::harness) async fn main<M: Send>(
     let request = task.request;
     task.driver.resume().await?;
     let first_response = setup::completed(&mut task.driver, (&ports.memory, task.fence)).await?;
+    task.driver.sync_work_writes().await?;
     let peer_task = work
         .iter_mut()
         .find(|task| task.channel == peer)
@@ -89,6 +90,7 @@ pub(in crate::harness) async fn main<M: Send>(
     peer_task.driver.resume().await?;
     let second_response =
         setup::completed(&mut peer_task.driver, (&ports.memory, peer_task.fence)).await?;
+    peer_task.driver.sync_work_writes().await?;
     let foreign = foreign_sources
         .handler(function, &session.channels)
         .ok_or("foreign catalog")?;
@@ -129,6 +131,7 @@ pub(in crate::harness) async fn main<M: Send>(
     let last = setup::completed(&mut next_driver, (&ports.memory, fence)).await?;
     next_handler.retire();
     reports.close();
+    next_driver.sync_work_writes().await?;
     session
         .manager
         .release_channel(function, new_channel)

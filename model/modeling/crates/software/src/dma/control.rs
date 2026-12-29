@@ -8,7 +8,7 @@ use pdma_model_contract::dma::ChannelRecovery;
 use pdma_model_contract::dma::{
     ChannelAdmin, ChannelFatalCode, ChannelFatalValues, ChannelId, ChannelIrqCauseValues,
     ChannelIrqMaskValues, ChannelRegisters, DmaAdmin, DmaControl, DmaDiscovery, DmaFatalCode,
-    DmaFatalValues, DmaRegisters, FaultStatusValues,
+    DmaFatalValues, DmaRegisters, FaultStatusValues, WorkSync,
 };
 
 /// Register control without DMA ring ownership or allocation.
@@ -81,6 +81,22 @@ impl ChannelControl {
             u32::try_from(address).map_err(|_| Error::Geometry)?;
         }
         Ok(control)
+    }
+
+    /// Read back prior Work writes on the owner's ordered MMIO path.
+    /// Stop all submitters and interrupt handlers first. A different requester
+    /// or an unordered bridge cannot provide this guarantee. DMA may still be busy.
+    pub async fn sync_work_writes<B: RegisterAccess + Sync>(
+        &self,
+        bus: &B,
+    ) -> Result<(), Error<B::Error>> {
+        let value = self
+            .channel_read_word(bus, CHANNEL + ChannelRegisters::WORK_SYNC.offset())
+            .await?;
+        if u64::from(value) != WorkSync::SPEC.reset_value() {
+            return Err(Error::WorkSync(value));
+        }
+        Ok(())
     }
 
     /// Reports whether a payload fault is waiting for software repair and resume.

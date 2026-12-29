@@ -10,10 +10,16 @@ fn resolved_channels_follow_each_instance_count() -> Result<(), Box<dyn std::err
         let map = DmaRegisters::new(count)?.resolve()?;
         // Then: only its configured channels occur, at the established byte geometry.
         assert_eq!(map.size(), extent);
-        assert_eq!(map.registers().len(), 5 + 18 * count);
+        assert_eq!(map.registers().len(), 5 + 19 * count);
         for index in 0..count {
             let base = 4096 + 4096 * index;
             assert_eq!(ChannelId::new(index).register_offset(count), Some(base));
+            assert!(
+                map.locate(base + 0x50)
+                    .expect("work sync")
+                    .path()
+                    .ends_with(".control.work_sync")
+            );
             assert_eq!(
                 map.locate(base + 36).expect("response producer").offset(),
                 base + 36

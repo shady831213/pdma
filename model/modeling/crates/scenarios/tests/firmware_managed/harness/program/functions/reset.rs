@@ -38,7 +38,7 @@ pub(in crate::harness) async fn resetting(
     let before_reset = old.wait_started(&ports.memory).await?;
     signals.started.send(()).map_err(|()| "peer stopped")?;
     signals.submitted.await?;
-    let destination = old.retire();
+    let destination = old.retire().await?;
     signals
         .reset
         .send(())
@@ -51,7 +51,7 @@ pub(in crate::harness) async fn resetting(
     fresh.start(101).await?;
     let response = fresh.completed().await?;
     let fresh_bytes = fresh.bytes(&ports.memory)?;
-    drop(fresh);
+    fresh.retire().await?;
     grant
         .finished
         .send(())
@@ -84,7 +84,7 @@ pub(in crate::harness) async fn peer(
         .completed
         .send(())
         .map_err(|()| "reset program stopped")?;
-    drop(transfer);
+    transfer.retire().await?;
     grant
         .finished
         .send(())

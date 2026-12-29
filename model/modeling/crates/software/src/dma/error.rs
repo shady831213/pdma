@@ -27,6 +27,8 @@ pub enum Error<B, M = MemoryAccessError> {
     },
     /// A register address cannot be represented.
     Geometry,
+    /// The Work read completed without the expected register value.
+    WorkSync(u32),
     /// No command slot is currently available.
     Full,
     /// An accepted software ring publication must be resumed first.
@@ -54,6 +56,7 @@ impl<B: fmt::Display, M: fmt::Display> fmt::Display for Error<B, M> {
                 requested.index()
             ),
             Self::Geometry => f.write_str("invalid DMA register address"),
+            Self::WorkSync(value) => write!(f, "invalid Work synchronization value {value:#x}"),
             Self::Full => f.write_str("command ring is full"),
             Self::RingBusy => f.write_str("software ring publication is pending"),
             Self::RingIdle => f.write_str("no retained software ring operation"),
@@ -71,6 +74,7 @@ impl<B: StdError + 'static, M: StdError + 'static> StdError for Error<B, M> {
             Self::RegisterCodec(error) => Some(error),
             Self::Ring(error) => Some(error),
             Self::Channel { .. }
+            | Self::WorkSync(_)
             | Self::Geometry
             | Self::Full
             | Self::RingBusy

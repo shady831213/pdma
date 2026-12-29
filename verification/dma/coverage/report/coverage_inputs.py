@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Ordered Work readback in the register roles test and generated register model.
+    '6646d05444f76952a650fc63286d119aaf90feb71d9dc4a1d8e474ff30c1356e',
     # Shared DMA VIP, bench-owned device reset and execution/scenario coverage.
     '294f816454d903b0188ad54f65648bad6e9cd021fdccec9f08a829688a9fb1be',
     # Outstanding global reset and queued read/write return pressure.

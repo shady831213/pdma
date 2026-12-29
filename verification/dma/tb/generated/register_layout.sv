@@ -957,6 +957,21 @@ package ChannelInterruptsLayout;
 endpackage
 
 // Generated schema layout; do not edit.
+package WorkSyncLayout;
+    // Work MMIO readback
+    // An ordered read returns one without changing channel state. The platform must order it after prior Work writes from this requester. It does not wait for DMA commands or memory transactions.
+    localparam logic [63:0] VALUE_OFFSET = 64'd0;
+    localparam logic [63:0] EXTENT = 64'd4;
+    localparam int unsigned VALUE_BYTES = 32'd4;
+    localparam logic [63:0] ALIGNMENT = 64'd4;
+    localparam bit VALUE_ENDIAN_LITTLE = 1'b1;
+    localparam bit VALUE_READ = 1'b1;
+    localparam bit VALUE_WRITE = 1'b0;
+    localparam logic [63:0] VALUE_RESET = 64'h0000000000000001;
+    localparam logic [63:0] VALUE_WRITABLE = 64'h0000000000000000;
+endpackage
+
+// Generated schema layout; do not edit.
 package ChannelRegistersLayout;
     // Channel controls and fatal state
     // Channel-owned configuration, recovery and interrupt groups. Stopping errors require reset; recoverable payload faults retain the command until explicit resume.
@@ -991,10 +1006,21 @@ package ChannelRegistersLayout;
     function automatic logic [63:0] irq_stride();
         return 64'd16;
     endfunction
-    function automatic logic [63:0] extent();
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    function automatic logic [63:0] work_sync_offset();
         return 64'd36;
     endfunction
-    localparam logic [63:0] EXTENT = 64'd36;
+    function automatic logic [63:0] work_sync_count();
+        return 64'd1;
+    endfunction
+    function automatic logic [63:0] work_sync_stride();
+        return 64'd4;
+    endfunction
+    function automatic logic [63:0] extent();
+        return 64'd40;
+    endfunction
+    localparam logic [63:0] EXTENT = 64'd40;
     // Channel processing enable
     // One permits pipeline progress and validates command ring geometry; the first successful enable locks both rings' base addresses and capacities. Event geometry is checked when publishing an error event. Zero pauses processing without clearing cursors, retained work or errors.
     localparam logic [63:0] CONFIG_ENABLE_OFFSET = 64'd0;
@@ -1139,6 +1165,15 @@ package ChannelRegistersLayout;
     // Write one to clear the sticky Trap cause.
     localparam int unsigned IRQ_TRAP_ACK_REQUEST_LSB = 32'd0;
     localparam int unsigned IRQ_TRAP_ACK_REQUEST_BITS = 32'd1;
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    localparam logic [63:0] WORK_SYNC_OFFSET = 64'd36;
+    localparam int unsigned WORK_SYNC_BYTES = 32'd4;
+    localparam bit WORK_SYNC_ENDIAN_LITTLE = 1'b1;
+    localparam bit WORK_SYNC_READ = 1'b1;
+    localparam bit WORK_SYNC_WRITE = 1'b0;
+    localparam logic [63:0] WORK_SYNC_RESET = 64'h0000000000000001;
+    localparam logic [63:0] WORK_SYNC_WRITABLE = 64'h0000000000000000;
 endpackage
 
 // Generated schema layout; do not edit.
@@ -1177,7 +1212,7 @@ package ChannelBlockLayout;
         return 64'd1;
     endfunction
     function automatic logic [63:0] control_stride();
-        return 64'd36;
+        return 64'd40;
     endfunction
     function automatic logic [63:0] extent();
         return 64'd4096;
@@ -1399,6 +1434,15 @@ package ChannelBlockLayout;
     // Write one to clear the sticky Trap cause.
     localparam int unsigned CONTROL_IRQ_TRAP_ACK_REQUEST_LSB = 32'd0;
     localparam int unsigned CONTROL_IRQ_TRAP_ACK_REQUEST_BITS = 32'd1;
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    localparam logic [63:0] CONTROL_WORK_SYNC_OFFSET = 64'd80;
+    localparam int unsigned CONTROL_WORK_SYNC_BYTES = 32'd4;
+    localparam bit CONTROL_WORK_SYNC_ENDIAN_LITTLE = 1'b1;
+    localparam bit CONTROL_WORK_SYNC_READ = 1'b1;
+    localparam bit CONTROL_WORK_SYNC_WRITE = 1'b0;
+    localparam logic [63:0] CONTROL_WORK_SYNC_RESET = 64'h0000000000000001;
+    localparam logic [63:0] CONTROL_WORK_SYNC_WRITABLE = 64'h0000000000000000;
 endpackage
 
 // Generated schema layout; do not edit.

@@ -45,5 +45,6 @@ pub use operations::*;
 pub use registers::{
     Capabilities, CapabilitiesFieldId, CapabilitiesRaw, CapabilitiesValues, CapabilitiesView,
     CapabilitiesViewMut, TrapAck, TrapAckFieldId, TrapAckRaw, TrapAckValues, TrapAckView,
-    TrapAckViewMut,
+    TrapAckViewMut, WorkSync, WorkSyncFieldId, WorkSyncRaw, WorkSyncValues, WorkSyncView,
+    WorkSyncViewMut,
 };

@@ -570,6 +570,21 @@ package pdma_uvm_regs;
     endfunction
   endclass
 
+    // Work MMIO readback
+    // An ordered read returns one without changing channel state. The platform must order it after prior Work writes from this requester. It does not wait for DMA commands or memory transactions.
+  class WorkSync extends uvm_pkg::uvm_reg;
+    `uvm_object_utils(WorkSync)
+    uvm_pkg::uvm_reg_field value_field;
+    function new(string name = "WorkSync");
+      super.new(name, 32, uvm_pkg::UVM_NO_COVERAGE);
+    endfunction
+    virtual function void build();
+      value_field = uvm_pkg::uvm_reg_field::type_id::create("value");
+      value_field.configure(this, 32, 0, "RO", 1, 64'h1, 1, 0, 0);
+      value_field.set_compare(uvm_pkg::UVM_NO_CHECK);
+    endfunction
+  endclass
+
     // Channel controls and fatal state
     // Channel-owned configuration, recovery and interrupt groups. Stopping errors require reset; recoverable payload faults retain the command until explicit resume.
   class ChannelRegisters extends uvm_pkg::uvm_reg_block;
@@ -580,6 +595,9 @@ package pdma_uvm_regs;
     ChannelRecovery recovery_block;
     // Notification enable, causes, masks and Trap acknowledgment.
     ChannelInterrupts irq_block;
+    // Work write synchronization
+    // Read through the current owner's Work window before requesting reset or release. A failed read does not establish ordering.
+    WorkSync work_sync_reg;
     function new(string name = "ChannelRegisters");
       super.new(name, uvm_pkg::UVM_NO_COVERAGE);
     endfunction
@@ -597,6 +615,10 @@ package pdma_uvm_regs;
       this.irq_block.configure(this);
       this.irq_block.build(bus_bytes);
       default_map.add_submap(this.irq_block.default_map, 64'd20);
+      this.work_sync_reg = WorkSync::type_id::create("work_sync_reg");
+      this.work_sync_reg.configure(this);
+      this.work_sync_reg.build();
+      default_map.add_reg(this.work_sync_reg, 64'd36, "RO");
     endfunction
   endclass
 

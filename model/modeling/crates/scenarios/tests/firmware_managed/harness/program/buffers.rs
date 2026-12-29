@@ -114,8 +114,9 @@ impl Transfer {
         read(memory, self.destination, self.length)
     }
 
-    pub(super) fn retire(self) -> MemoryAddress {
-        self.destination
+    pub(super) async fn retire(self) -> TestResult<MemoryAddress> {
+        self.driver.sync_work_writes().await?;
+        Ok(self.destination)
     }
 
     pub(super) async fn wait_started(

@@ -41,6 +41,12 @@ class pdma_channel extends pdma_register_access;
             1<<registers.control_block.config_block.enable_reg.enabled_field.get_lsb_pos());
         configured=1;
     endtask
+    // Call only after stopping submitters and IRQ service on this channel.
+    task sync_work_writes();
+        uvm_reg_data_t value;
+        read_reg(registers.control_block.work_sync_reg,value);
+        if(value!==1) `uvm_fatal("WORK_SYNC","Invalid Work readback")
+    endtask
     function longint unsigned next_command_address();
         return command_address+(producer%cfg.command_capacity)*COMMAND_SIZE;
     endfunction

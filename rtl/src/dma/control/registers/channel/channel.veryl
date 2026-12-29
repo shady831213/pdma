@@ -197,6 +197,19 @@ pub module ChannelRegisters #(
         if candidate.matched {
             decoded = candidate;
         }
+        // Ordered readback traverses the normal Work path. No DMA state or idle check.
+        candidate = RegisterAccess::leaf(
+            req,
+            BASE + L::CONTROL_WORK_SYNC_OFFSET,
+            L::CONTROL_WORK_SYNC_BYTES,
+            L::CONTROL_WORK_SYNC_RESET,
+            L::CONTROL_WORK_SYNC_READ,
+            L::CONTROL_WORK_SYNC_WRITE,
+            L::CONTROL_WORK_SYNC_WRITABLE,
+        );
+        if candidate.matched {
+            decoded = candidate;
+        }
         return decoded;
     }
 

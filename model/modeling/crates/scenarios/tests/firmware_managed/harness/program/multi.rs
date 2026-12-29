@@ -58,7 +58,7 @@ pub(in crate::harness) async fn main(ports: Ports<'_>) -> TestResult<Outcome> {
     old.start(101).await?;
     let partial_bytes = old.wait_started(&ports.memory).await?;
     peer.start(202).await?;
-    let old_destination = old.retire();
+    let old_destination = old.retire().await?;
     let acquire = management.submit_acquire(FunctionId::new(0)).await?.raw();
     let release = management
         .submit_release(FunctionId::new(0), a_id)
@@ -102,8 +102,8 @@ pub(in crate::harness) async fn main(ports: Ports<'_>) -> TestResult<Outcome> {
     let fresh_response = fresh.completed().await?;
     let peer_bytes = peer.bytes(&ports.memory)?;
     let fresh_bytes = fresh.bytes(&ports.memory)?;
-    drop(peer);
-    drop(fresh);
+    peer.retire().await?;
+    fresh.retire().await?;
     correlations
         .extend(release_all(&mut management, [b.channel, c.channel, regrant.channel]).await?);
     for _ in 0..64 {

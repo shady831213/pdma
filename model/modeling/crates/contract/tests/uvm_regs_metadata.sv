@@ -14,7 +14,7 @@ module pdma_uvm_regs_metadata;
     model.default_map.set_base_addr(base);
     model.lock_model();
     model.get_registers(all_regs);
-    if (all_regs.size() != 5 + 18 * channels) $fatal(1, "register count");
+    if (all_regs.size() != 5 + 19 * channels) $fatal(1, "register count");
     if (model.channels_block.size() != channels) $fatal(1, "channel bank size");
     if (model.admin_block.channels_block.size() != channels) $fatal(1, "admin bank size");
     if (model.default_map.get_n_bytes() != bus_bytes) $fatal(1, "bus width");
@@ -29,6 +29,9 @@ module pdma_uvm_regs_metadata;
       if (model.channels_block[i].command_block.base_reg.get_address() != base + channel_start + 4096*i) $fatal(1, "command address");
       if (model.channels_block[i].event_block.base_reg.get_address() != base + channel_start + 4096*i + 24) $fatal(1, "event address");
       if (model.channels_block[i].control_block.irq_block.trap_ack_reg.get_address() != base + channel_start + 4096*i + 76) $fatal(1, "nested address");
+      if (model.channels_block[i].control_block.work_sync_reg.get_address() != base + channel_start + 4096*i + 80) $fatal(1, "Work sync address");
+      if (model.channels_block[i].control_block.work_sync_reg.value_field.get_access() != "RO" ||
+          model.channels_block[i].control_block.work_sync_reg.get_reset() !== 1) $fatal(1, "Work sync readback");
       if (model.channels_block[i].command_block.base_reg.get_n_bits() != 64) $fatal(1, "address width");
       if (model.channels_block[i].command_block.capacity_reg.value_field.get_n_bits() != 32) $fatal(1, "word width");
       if (model.channels_block[i].command_block.consumer_reg.value_field.get_access() != "RO") $fatal(1, "read-only");

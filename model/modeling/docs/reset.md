@@ -187,6 +187,8 @@ Managed Host cannot access the administration block. It submits `ResetChannel`
 or `ReleaseChannel` to firmware; only firmware writes reset registers in this mode.
 Direct-DMA assembly exposes the complete hardware map.
 
+The owner must [synchronize Work writes](function-isolation.md#synchronizing-the-work-port)
+before PF submits either request. Reading `WORK_SYNC` does not drain DMA memory traffic.
 Firmware closes the selected data window before reset and awaits actual completion.
 ResetChannel retains allocation and reopens disabled/unconfigured data access.
 ReleaseChannel frees allocation and leaves access closed. Host must stop old ring/ISR

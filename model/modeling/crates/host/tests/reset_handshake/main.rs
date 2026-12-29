@@ -16,6 +16,21 @@ use std::{
 use support::fixture;
 
 #[tokio::test]
+async fn work_sync_requires_a_successful_read_even_with_dma_in_flight()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cpu = SoftwareEnv::new();
+    let f = fixture(&cpu).await?;
+    // Hardware stays suspended. MMIO synchronization must not await the Copy.
+    cpu.run_main(f.channel.sync_work_writes()).await?;
+    f.fail.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        cpu.run_main(f.channel.sync_work_writes()).await,
+        Err(Error::Bus(pdma_model_dma::Error::Unmapped))
+    ));
+    Ok(())
+}
+
+#[tokio::test]
 async fn reset_stays_pending_after_write_acknowledgement() -> Result<(), Box<dyn std::error::Error>>
 {
     // Given: accepted work remains resident while the pipeline is suspended.

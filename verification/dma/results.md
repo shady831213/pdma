@@ -4,6 +4,48 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Per-channel Work synchronization, 2026-12-29
+
+The seven builds use the RTL and shared VIP at
+[`b990fe7d`](https://github.com/shady831213/pdma/commit/b990fe7dfae359f0b0f1cbb8194512132c56eec6)
+and the [register roles test](tests/dut/registers/ports.svh) at this checkpoint.
+The normalized testbench fingerprint starts with `667b4352e70f`. Use this
+checkpoint's test and review files when reproducing the results.
+
+The first run missed the `WORK_SYNC` decode on every Direct channel except
+channel 0. Managed diagnostics had already walked all registers. The test
+now sets and clears each channel's IRQ mask, reads that channel's `WORK_SYNC`
+and checks the cleared mask. All seven profiles were rebuilt and rerun.
+Every new decode branch was exercised. No exclusions were added.
+
+| Profile | Hardware fingerprint | Passed runs | Functional bins | Selected AXI VIP bins | CDC reviewed | RDC reviewed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | `14de0d1582d8` | 306 | 121/121 | 68/68 | 36 | 2640 |
+| Direct 2 × 64 with atomics | `5a9b7ccec459` | 290 | 125/125 | 80/80 | 36 | 3107 |
+| Managed 2 × 64 | `54be9fb6bbb3` | 291 | 125/125 | 108/108 | 43 | 3113 |
+| Managed 3 × 128 | `e2816690eb4a` | 353 | 138/138 | 96/96 | 43 | 3159 |
+| Direct 8 × 64 | `8f7f8a78a8a5` | 451 | 233/233 | 80/80 | 36 | 8254 |
+| Managed 8 × 64 | `84f9bd1fb0ef` | 451 | 233/233 | 108/108 | 43 | 8260 |
+| Managed 8 × 512 | `d099f832a244` | 466 | 233/233 | 110/110 | 43 | 8326 |
+
+All 2,608 positive runs, 35 bench self-tests and seven additional directed
+register tests passed. All 63 injected failures were rejected. Each
+profile passed the register credit, frontend, admission and window
+ownership proofs. Of 729 assertions, 678 triggered directly. The
+remaining 51 stall checks had nonvacuous companion witnesses.
+No line, condition, branch, FSM or port toggle points remained open after
+review. Internal toggles remain diagnostic. The coverage review self-tests
+passed on default Direct and two-channel Managed.
+
+The last two columns count raw findings matched to reviewed dispositions.
+All 14 CDC/RDC checks had zero unresolved findings. The review changed
+only the RTL and design fingerprints. Fresh connectivity checks confirmed
+the grouped sinks had no loads and the live descriptor outputs had consumers.
+The checker rejected stale, mismatched, incomplete and incorrectly grouped
+policies. These results cover the DMA core. They do not qualify subsystem
+crossings, mapped timing, physical SRAM timing or readback ordering in an
+external interconnect.
+
 ## Shared DMA verification environment, 2026-12-29
 
 The full regression used the RTL and shared VIP at

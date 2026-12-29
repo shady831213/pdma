@@ -200,6 +200,12 @@ own snapshot and qualification results.
 
 ## Qualification status
 
+The [per-channel Work synchronization checkpoint](../../verification/dma/results.md#per-channel-work-synchronization-2026-12-29)
+covers the current `WORK_SYNC` readback on every channel in all seven
+profiles. The complete DMA functional regression, coverage review and
+source-bound CDC/RDC checks passed. Mapped timing below applies to the
+earlier designs measured at those checkpoints.
+
 The [published cell comparison](../../verification/dma/results.md#published-slot-and-stream-cells-2026-12-23)
 identifies the current dependency pins and the measured configurations.
 The [per-channel burst limit checkpoint](../../verification/dma/results.md#per-channel-burst-limits-2026-12-23)

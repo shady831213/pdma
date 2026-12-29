@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Every configured channel reads WORK_SYNC and checks its own IRQ mask.
+    '667b4352e70fb900f443c87acc851ea5246f26b48e6de445c4e37d592cfe8202',
     # Ordered Work readback in the register roles test and generated register model.
     '6646d05444f76952a650fc63286d119aaf90feb71d9dc4a1d8e474ff30c1356e',
     # Shared DMA VIP, bench-owned device reset and execution/scenario coverage.

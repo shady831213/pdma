@@ -242,16 +242,17 @@ See [reset/CDC obligations](../../docs/rtl/reset-cdc.md#vc-spyglass-cdcrdc-æ£€æŸ
 The DMA core uses a register mailbox and separate FIFOs for memory traffic.
 Gray-pointer decode, independent protocol credits, resetless payloads and exact
 unused sinks are reviewed separately in the
-[throughput review](../../docs/rtl/throughput-review.md). For the 2-channel snapshot
-with Atomic32 and Atomic64 enabled, select its reviewed policy:
+[throughput review](../../docs/rtl/throughput-review.md). For the default
+two-channel Direct snapshot, select the policy with both atomic widths disabled.
 
 ```sh
-PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/direct-ports-2ch.tcl" \
+PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/direct-default-2ch.tcl" \
     bash impl/dma/flow/crossings.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/cdc-reviewed" cdc
 ```
 
-For the eight-channel profile with the same capabilities, select
-`dual-atomic-8ch.tcl`. The SG snapshot took
+For Direct snapshots with both atomic widths enabled, select
+`direct-ports-2ch.tcl` or `direct-ports-8ch.tcl` according to channel count.
+The eight-channel SG snapshot took
 about 18 minutes to enumerate raw RDC paths. Set the wall-clock limit on
 that invocation, for example:
 
@@ -299,7 +300,8 @@ bash impl/dma/tests/genus/mapped-memory.sh "$PDMA_RUN_ROOT/map" "$PDMA_RUN_ROOT/
 bash impl/dma/tests/genus/genus-timing.sh "$PDMA_RUN_ROOT/map" "$PDMA_RUN_ROOT/timing-test"
 bash impl/dma/tests/genus/genus-cdc.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/cdc-integration"
 bash impl/dma/tests/vc/crossings.sh "$PDMA_RUN_ROOT/static-tests"
-bash impl/dma/tests/vc/review.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/review-tests"
+PDMA_STATIC_REVIEW="$PWD/impl/dma/reviews/direct-default-2ch.tcl" \
+    bash impl/dma/tests/vc/review.sh "$PDMA_RUN_ROOT/snapshot" "$PDMA_RUN_ROOT/review-tests"
 ```
 
 Set `PDMA_SYNTH_TIMEOUT` in seconds for large profiles such as

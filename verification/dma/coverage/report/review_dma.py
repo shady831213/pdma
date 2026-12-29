@@ -38,6 +38,14 @@ ATOMIC_DISABLED = {
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
 CHANNEL_LIMIT_PROFILES = {
+    # WORK_SYNC adds a read-only leaf after the reviewed channel conditions.
+    '14de0d1582d819c07736a7bf1c481ed668dde0ea88714ec7eddb51e90f25fc5c': 'direct-basic-2',
+    '54be9fb6bbb3335773e92844ce935c36020aa607ef78e616c1f1594f76b8dbec': 'split-2',
+    'd099f832a2445d7baaa880d96a974928793f0b4c818e2bca51d21afb752a0f10': 'split-8',
+    '8f7f8a78a8a5fc4818d2ddece70f47e27af5a875757f64df584211e626eb28c6': 'direct-8',
+    'e2816690eb4aba66d38586228d61ed8a4a330aa3e525cfdf1569b0f2ae36ff33': 'split-wide-3',
+    '84f9bd1fb0ef8e188ec55dfcb6050e17497463b75dadbe8391d0c951dea6be23': 'split-8',
+    '5a9b7ccec459ed9d6b4644ff905913ddb510413d3aa7c18a3e033e76a90c373f': 'direct-2',
     # Application tops under integration/dma. The direct top now precedes
     # managed.sv. RTL contents and reviewed source coordinates are unchanged.
     '9504f48330383afd141849b306e227bcc1d3d919f1955eae091656f6a8931532': 'direct-basic-2',

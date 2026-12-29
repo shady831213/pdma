@@ -64,13 +64,26 @@ class pdma_register_roles_test extends pdma_register_bus_test;
         ch.configure();
     endtask
 `endif
+    // Each owner has its own readback leaf, even on a single Direct port.
+    local task check_work_access(pdma_channel ch);
+        uvm_reg mask=ch.registers.control_block.irq_block.mask_reg;
+        uvm_reg_data_t value;
+        ch.write_reg(mask,1);
+        ch.read_reg(mask,value);
+        if(value!==1) `uvm_fatal("WORK_MASK","Work access failed")
+        ch.write_reg(mask,0);
+        ch.sync_work_writes();
+        ch.read_reg(mask,value);
+        if(value!==0) `uvm_fatal("WORK_MASK","Mask survived ordered readback")
+    endtask
+
     virtual task run_scenario();
         pdma_task_flow flow_=env.device.task_flow();
-        uvm_reg mask=flow_.channel.registers.control_block.irq_block.mask_reg;
         uvm_reg reset_reg=env.device.driver.channel_reset_reg(flow_.channel);
         bit upper=platform.REGISTER_WORD_BYTES==8 && reset_reg.get_address()%8==4;
         uvm_reg_data_t value;
 `ifdef PDMA_SPLIT_CFG
+        uvm_reg mask=flow_.channel.registers.control_block.irq_block.mask_reg;
         pdma_managed_registers model;
         uvm_reg_data_t work_caps;
         int mask_lane=mask.get_address()%platform.REGISTER_WORD_BYTES;
@@ -104,11 +117,7 @@ class pdma_register_roles_test extends pdma_register_bus_test;
         env.device.driver.read_reg(reset_reg,value);
         if(value!==0) `uvm_fatal("DIRECT_ADMIN","Unexpected channel reset")
 `endif
-        flow_.channel.write_reg(mask,1);
-        flow_.channel.read_reg(mask,value);
-        if(value!==1) `uvm_fatal("WORK_MASK","Work access failed")
-        flow_.channel.write_reg(mask,0);
-        flow_.channel.sync_work_writes();
+        foreach(env.device.driver.channels[i]) check_work_access(env.device.driver.channels[i]);
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass

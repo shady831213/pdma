@@ -19,6 +19,7 @@ package subsystem_tests;
     `include "tests/boot/boot_test.svh"
     `include "tests/control/permissions_test.svh"
     `include "tests/control/control_test.svh"
+    `include "tests/control/lifecycle_test.svh"
     `include "tests/mailbox/mailbox_test.svh"
     `include "tests/dma/dma_test.svh"
 endpackage

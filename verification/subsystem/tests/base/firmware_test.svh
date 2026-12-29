@@ -19,7 +19,7 @@ virtual class firmware_test extends management_test;
     endfunction
 
     // Inspect completed instructions independently of address routing.
-    function void write(hart_access item);
+    virtual function void write(hart_access item);
         if (reported) return;
         if (!item.writing && item.address==ADMIN+pdma_rtl_DmaDiscoveryLayout::CHANNEL_NUM_OFFSET) begin
             if(item.data!==CHANNELS) `uvm_fatal("DMA","Discovery mismatch")

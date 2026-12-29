@@ -61,6 +61,8 @@ virtual class management_test extends uvm_test;
         if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Write to unauthorized channel")
         rg.read(status,data,UVM_FRONTDOOR);
         if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Read from unauthorized channel")
+        platform.registers.channels_block[ch].control_block.work_sync_reg.read(status,data,UVM_FRONTDOOR);
+        if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Synchronization bypassed window permissions")
     endtask
 
     task check_permissions();

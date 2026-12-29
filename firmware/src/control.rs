@@ -1,14 +1,16 @@
-//! PF-only acquisition on the reference platform. Interrupts are hints.
+//! PF-only channel management on the reference platform. Interrupts are hints.
 //! Every wake drains published requests until the response ring fills.
+mod channels;
 mod ring;
 use crate::{
     ManagementPort, Registers,
     layout::{
         ContextAttributeRegisters, ContextAttributesAddressSpace, ControlConfiguration,
-        ControlNotificationRegisters, ControlRegisters, ControlRequest, ControlRequestOpcode,
-        ControlResponse, ControlResponseStatus as Status, Switch, WindowControl,
+        ControlNotificationRegisters, ControlRegisters, ControlRequest, ControlRequestOpcode as Op,
+        Switch,
     },
 };
+use channels::Channels;
 use core::ops::Range;
 use ring::Queue;
 
@@ -41,46 +43,6 @@ fn write(port: &mut impl ManagementPort, address: u32, data: u32) -> Result<(), 
     port.write(address, data).map_err(|_| ControlError::Access)
 }
 
-/// Owns allocation for a fresh set of closed, unbound channels.
-struct Channels {
-    registers: Registers,
-    count: u32,
-    allocated: u32,
-}
-impl Channels {
-    fn acquire(
-        &mut self,
-        port: &mut impl ManagementPort,
-        request: ControlRequest,
-    ) -> Result<ControlResponse, ControlError> {
-        let mut response = ControlResponse {
-            id: request.id,
-            channel: request.channel,
-            context: request.context,
-            status: Status::SUCCESS,
-        };
-        if request.function != 0 {
-            response.status = Status::INVALID_FUNCTION;
-        } else if self.allocated == self.count {
-            response.status = Status::NO_RESOURCES;
-        } else {
-            let base = self
-                .registers
-                .window_control(self.allocated)
-                .ok_or(ControlError::Geometry)?;
-            write(port, base + WindowControl::OWNER_OFFSET, request.function)?;
-            write(
-                port,
-                base + WindowControl::OPEN_OFFSET,
-                Switch::default().with_enabled(true).0,
-            )?;
-            response.channel = self.allocated;
-            self.allocated += 1;
-        }
-        Ok(response)
-    }
-}
-
 /// A session lives until cold reset. Discard it after any transport failure.
 pub struct Control {
     config: u32,
@@ -98,9 +60,7 @@ impl Control {
         aperture: Range<u32>,
         count: u32,
     ) -> Result<Self, ControlError> {
-        if !(1..=8).contains(&count)
-            || registers.window_control(count - 1).is_none()
-            || !base.is_multiple_of(4)
+        if !base.is_multiple_of(4)
             || base.checked_add(ControlRegisters::SIZE - 1).is_none()
             || aperture.is_empty()
         {
@@ -113,11 +73,7 @@ impl Control {
             config: base + ControlRegisters::CONFIG_OFFSET,
             notify,
             aperture,
-            channels: Channels {
-                registers,
-                count,
-                allocated: 0,
-            },
+            channels: Channels::new(registers, count)?,
             queue: None,
         })
     }
@@ -155,11 +111,14 @@ impl Control {
                 break;
             };
             let request = ControlRequest::from_words(input.read_words(port)?);
-            if request.opcode != ControlRequestOpcode::ACQUIRE_CHANNEL {
+            if !matches!(
+                request.opcode,
+                Op::ACQUIRE_CHANNEL | Op::RELEASE_CHANNEL | Op::RESET_CHANNEL
+            ) {
                 return Err(ControlError::Unsupported);
             }
             input.publish(port, self.notify)?;
-            let response = self.channels.acquire(port, request)?;
+            let response = self.channels.execute(port, request)?;
             out.write_words(port, response.into_words())?;
             out.publish(port, self.notify)?;
         }

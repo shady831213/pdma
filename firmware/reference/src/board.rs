@@ -22,7 +22,16 @@ const fn address(value: &str) -> u32 {
 
 pub(super) const HOST: core::ops::Range<u32> = address(env!("PF_BASE"))..address(env!("PF_END"));
 
-pub(super) struct Port;
+#[derive(Default)]
+pub(super) struct Port {
+    pub(super) channels: u32,
+}
+
+impl Port {
+    fn channel_reset(&self, address: u32) -> bool {
+        (0..self.channels).any(|id| REGISTERS.channel_reset(id) == Some(address))
+    }
+}
 
 impl ManagementPort for Port {
     type Error = ();
@@ -30,6 +39,7 @@ impl ManagementPort for Port {
     fn read(&mut self, address: u32) -> Result<u32, ()> {
         if !address.is_multiple_of(4)
             || !(address == REGISTERS.dma
+                || self.channel_reset(address)
                 || (CONTROL..CONTROL + 0x1000).contains(&address)
                 || HOST.contains(&address))
         {
@@ -43,7 +53,8 @@ impl ManagementPort for Port {
 
     fn write(&mut self, address: u32, value: u32) -> Result<(), ()> {
         if !address.is_multiple_of(4)
-            || !((REGISTERS.firmware..CONTROL + 0x1000).contains(&address)
+            || !(self.channel_reset(address)
+                || (REGISTERS.firmware..CONTROL + 0x1000).contains(&address)
                 || HOST.contains(&address))
         {
             return Err(());

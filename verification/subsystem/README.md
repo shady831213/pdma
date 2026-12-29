@@ -56,6 +56,7 @@ on a socket to read RAM.
 |---|---|
 | [boot](tests/boot/boot_test.svh) | Firmware reads the channel count, closes both windows and publishes Ready. PF makes progress while the hart sleeps. |
 | [control](tests/control/control_test.svh) | Two requests share a wake. A single response slot forces backpressure. Checks publication order, wraparound, InvalidFunction, NoResources and an empty wake. |
+| [lifecycle](tests/control/lifecycle_test.svh) | Hold a Copy write response while the PF reads WORK_SYNC and requests reset. Observe busy on Admin, release the response, check the old Fence did not execute, then release and reacquire the channel. Check peer retention, duplicate release rejection and a fresh Copy, Fence and Trap. |
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
 | [dma](tests/dma/dma_test.svh) | Checks closed Work reads and writes, a firmware grant, two real DMA copies, Fence64 visibility, Trap delivery and acknowledgement, and a second grant from a DMA-written control request. |
@@ -92,7 +93,7 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma; do
+for test in boot control permissions mailbox dma lifecycle; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
 ```

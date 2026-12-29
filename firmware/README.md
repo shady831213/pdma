@@ -18,11 +18,26 @@ enum codes for firmware to handle and zero output padding.
 Only access live ring cursors individually using their generated offsets.
 Writing a whole queue descriptor can overwrite a peer update.
 
-The [control task](src/control.rs) supports AcquireChannel for PF 0. It
+The [control task](src/control.rs) supports AcquireChannel, ResetChannel and
+ReleaseChannel for PF 0. It
 validates and retains the three ring geometries on attachment. It checks
 response space before taking a request, notifies the PF of command space,
-binds and opens a free window, then publishes and notifies the response.
-Invalid Functions and resource exhaustion receive ordinary error responses.
+executes the request, then publishes and notifies the response.
+Invalid Functions, invalid or unallocated channels and resource exhaustion
+receive ordinary error responses.
+
+The [channel manager](src/control/channels.rs) grants the lowest free channel.
+Before requesting reset or release, the PF must quiesce the owner and
+[synchronize Work writes](../model/modeling/docs/function-isolation.md#synchronizing-the-work-port).
+Firmware closes the window, writes the channel reset word on Admin and polls
+until DMA returns zero. Reset reopens the disabled, unconfigured channel for
+the same owner. Release frees the slot with its window closed. The PF must keep
+the old mappings and buffers valid until the successful response.
+
+Reset blocks this serial service until the memory system makes progress.
+If it stalls, the platform watchdog must handle recovery. A timeout never
+permits buffer reuse or reassignment. A failed reset status read leaves the
+window closed and the response unpublished.
 All memory accesses use aligned words. The board must provide an uncached,
 ordered control aperture or implement equivalent ordering and cache management.
 
@@ -32,7 +47,8 @@ WFI with local external interrupts enabled and global dispatch masked across
 the last flag check. The ISR wakes the task. Only main touches the rings.
 This reference supports Default control memory in the board's low-address
 aperture. Invalid geometry, unsupported operations or transport errors stop
-the reference service. There is no live recovery or channel release yet. The [model firmware](../model/modeling/crates/firmware)
+the reference service. There is no live recovery from a transport failure.
+The [model firmware](../model/modeling/crates/firmware)
 remains the behavioral reference for subsequent management services.
 
 The [reference board](reference/src/board.rs) uses the upstream

@@ -70,9 +70,12 @@ class pf_control;
         sent++;
         memory.write_int(descriptor+CONTROLQUEUE_COMMAND_OFFSET+CONTROLRINGSTATE_PRODUCER_OFFSET,sent);
     endfunction
-    function void submit(longint unsigned id,int unsigned target=0);
+    function void submit(longint unsigned id,int unsigned target=0,
+                         int unsigned opcode=CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,int unsigned channel=0);
         ControlRequest_t entry=request(id,target);
         longint unsigned address=next_request();
+        ControlRequest_set_opcode(entry,opcode);
+        ControlRequest_set_channel(entry,channel);
         for(int i=0;i<CONTROLREQUEST_SIZE;i++) memory.write_byte(address+i,entry[8*i+:8]);
         publish_request();
     endfunction

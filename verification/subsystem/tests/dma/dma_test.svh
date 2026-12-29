@@ -79,6 +79,7 @@ class dma_test extends firmware_test;
         bus.work_active=1;
         flow_.submit_records(batch);
         flow_.expect_interrupt(TASK_SUCCESS);
+        driver.sync_work_writes();
         driver.read_reg(driver.registers.control_block.irq_block.cause_reg,cause);
         if(cause!==0 || bus.irq!=='0 || driver.delivered!=1 ||
            platform.store.reads<=reads || platform.store.writes<=writes)

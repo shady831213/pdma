@@ -1,4 +1,5 @@
 //! Check the embedded transport against the software-visible contract.
+mod lifecycle;
 use pdma_firmware::{Control, ControlError, ManagementPort, Registers};
 use pdma_model_contract::{
     control::{

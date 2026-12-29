@@ -23,16 +23,25 @@ pub fn records() -> Result<String> {
 
 /// Render the firmware register view.
 pub fn registers() -> Result<String> {
-    use pdma_model_contract::dma::{DmaDiscovery, DmaRegisters};
+    use pdma_model_contract::dma::{DmaAdmin, DmaDiscovery, DmaRegisters};
     let mut roots = crate::subsystem::registers();
     roots.add::<DmaDiscovery>();
+    roots.add::<DmaAdmin>();
     let schema = AnalyzedSchema::analyze(roots, &Bindings::new())?;
     let mut out = HEADER.as_bytes().to_vec();
-    // Discovery is the only DMA submap used by the management firmware.
+    // Firmware uses the discovery and Admin apertures, independent of Work access.
     writeln!(
         out,
         "pub const DISCOVERY_OFFSET: u32 = {};",
         DmaRegisters::DISCOVERY.offset()
+    )?;
+    writeln!(
+        out,
+        "pub const ADMIN_OFFSET: u32 = {};",
+        DmaRegisters::new(1)
+            .map_err(|_| invalid("invalid DMA map"))?
+            .admin()
+            .base()
     )?;
     export::generate(&schema, registers::Registers, &mut out)?;
     format_rust(&out)

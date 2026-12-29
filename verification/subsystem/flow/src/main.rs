@@ -121,7 +121,7 @@ fn main() -> io::Result<()> {
     let test = args.next().unwrap_or_default();
     if !matches!(
         test.to_str(),
-        Some("boot" | "control" | "permissions" | "mailbox" | "dma")
+        Some("boot" | "control" | "permissions" | "mailbox" | "dma" | "lifecycle")
     ) {
         return Err(io::Error::other("unknown test"));
     }

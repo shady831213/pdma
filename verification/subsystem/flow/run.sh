@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
-prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma [--seed N] [--random-heap | --heap BASE SIZE]}")
+prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma|lifecycle [--seed N] [--random-heap | --heap BASE SIZE]}")
 build=$(realpath "${2:?missing simulator build}")
 output=$(realpath -m "${3:?missing run directory}")
 test=${4:?expected test name}
@@ -37,6 +37,10 @@ pdma_check_log "$output/rtl.log" "PDMA_${test^^}_COMPLETE"
 case "$test" in
     mailbox) grep -q '^PDMA_RPC_OK ' "$output/rtl.log" ;;
     dma) grep -q '^PDMA_SHARED_COPY_OK ' "$output/rtl.log" ;;
+    lifecycle)
+        grep -Eq '^PDMA_DRAIN_OK channel=1 busy_reads=[1-9][0-9]*$' "$output/rtl.log"
+        grep -qx 'PDMA_REGRANT_OK channel=1 drains=3 requests=7' "$output/rtl.log"
+        ;;
 esac
 for severity in ERROR FATAL; do
     grep -Eq "^UVM_${severity}[[:space:]]*:[[:space:]]*0[[:space:]]*$" "$output/rtl.log"

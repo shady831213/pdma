@@ -11,6 +11,9 @@ use layout::{
     FirmwareBootState, FirmwareRegisters, Switch, WindowControl,
 };
 
+/// Maximum channel population of the reference DMA.
+pub const MAX_CHANNELS: u32 = 8;
+
 /// Byte addresses assigned by the integration platform.
 #[derive(Clone, Copy)]
 pub struct Registers {
@@ -45,6 +48,15 @@ pub fn boot(port: &mut impl ManagementPort, registers: Registers) -> Result<u32,
 }
 
 impl Registers {
+    /// Admin reset word for a hardware channel. Check discovery before use.
+    pub fn channel_reset(self, index: u32) -> Option<u32> {
+        let offset = index.checked_mul(layout::DmaAdmin::CHANNELS_STRIDE)?;
+        self.dma
+            .checked_add(layout::ADMIN_OFFSET + layout::DmaAdmin::CHANNELS_OFFSET)?
+            .checked_add(offset)?
+            .checked_add(layout::ChannelAdmin::RESET_OFFSET)
+    }
+
     fn window_control(self, index: u32) -> Option<u32> {
         let offset = index.checked_mul(ChannelWindowRegisters::WINDOWS_STRIDE)?;
         let window = self
@@ -61,7 +73,7 @@ impl Registers {
             .checked_add(layout::DISCOVERY_OFFSET + DmaDiscovery::CHANNEL_NUM_OFFSET)
             .ok_or(BootError::WindowSetup)?;
         let count = port.read(address).map_err(|_| BootError::WindowSetup)?;
-        if !(1..=8).contains(&count) {
+        if !(1..=MAX_CHANNELS).contains(&count) {
             return Err(BootError::WindowSetup);
         }
         for index in 0..count {

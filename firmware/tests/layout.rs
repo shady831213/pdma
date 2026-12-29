@@ -6,6 +6,26 @@ use pdma_model_contract::{
     memory::{ContextAttributes, ContextAttributesAddressSpace},
 };
 
+#[test]
+fn channel_reset_address_tracks_the_admin_bank_for_every_population() {
+    use pdma_model_contract::dma::{ChannelAdmin, ChannelId};
+    let registers = pdma_firmware::Registers {
+        dma: 0x4000,
+        windows: 0x8000,
+        firmware: 0x9000,
+    };
+    for count in 1..=pdma_firmware::MAX_CHANNELS {
+        for index in 0..count {
+            let base = ChannelId::new(index as usize)
+                .admin_offset(count as usize)
+                .unwrap();
+            let offset = u32::try_from(base + ChannelAdmin::RESET.offset()).unwrap();
+            assert_eq!(registers.channel_reset(index), Some(registers.dma + offset));
+        }
+    }
+    assert_eq!(registers.channel_reset(u32::MAX), None);
+}
+
 fn words<const N: usize>(bytes: &[u8]) -> [u32; N] {
     let mut result = [0; N];
     assert_eq!(bytes.len(), size_of_val(&result));

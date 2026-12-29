@@ -6,7 +6,7 @@ use crate::{
     FetchedCommand, Flow,
 };
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Dispatch, FanOut, Route, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Dispatch, FanOut, Route, Stage, StepOutcome, Then, fan_out, then};
 use pdma_model_contract::dma::{
     AtomicCommand, Command, FenceCommand, FillCommand, SemaphoreCommand, TimestampCommand,
     TrapCommand, WaitCommand, WriteCommand,
@@ -98,14 +98,11 @@ pub(super) type Branches<S> = FanOut<
 >;
 
 pub(super) fn branches<S>(copy: S) -> Branches<S> {
-    FanOut::new(
+    fan_out(
         Fetch,
         Dispatch::new(Select),
-        vec![
-            Branch::Copy(Box::new(Then::new(
-                CheckRanges::default(),
-                Then::new(Install, copy),
-            ))),
+        [
+            Branch::Copy(Box::new(then(CheckRanges::default(), then(Install, copy)))),
             Branch::Write(Execute::default()),
             Branch::Fill(Execute::default()),
             Branch::Wait(Execute::default()),

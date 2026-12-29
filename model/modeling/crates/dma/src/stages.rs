@@ -13,7 +13,7 @@ pub use candidate::{Candidate, CommandRequest, RetainedTask};
 pub use data_path::Hardware;
 pub use execution::{CheckRanges, CommandExecution, PrepareChunk, ReadCopy, WriteCopy};
 pub use fetch::Fetch;
-use hw_model_pipeline::{Stage, Then};
+use hw_model_pipeline::{Stage, Then, then};
 pub use retire::Retire;
 
 /// One concrete chunk transferred through preparation, read and write.
@@ -42,9 +42,9 @@ impl<M: hw_model_io::memory::MemoryAccess<SB>, SB> Dma<M, SB> {
     where
         M::Error: Into<crate::MemoryFailure>,
     {
-        self.hardware_with(CommandExecution::new(Then::new(
+        self.hardware_with(CommandExecution::new(then(
             PrepareChunk::default(),
-            Then::new(ReadCopy::default(), WriteCopy::default()),
+            then(ReadCopy::default(), WriteCopy::default()),
         )))
     }
 }

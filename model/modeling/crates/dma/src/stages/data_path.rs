@@ -4,7 +4,9 @@ mod tests;
 use super::opcodes::{Branches, branches};
 use super::{Candidate, Retire};
 use crate::{CommandRequest, Completion, Dma, Error, Flow, Pipeline, RoundRobin};
-use hw_model_pipeline::{Arbitrate, BranchError, FanIn, MapError, Stage, StepOutcome, Then};
+use hw_model_pipeline::{
+    Arbitrate, BranchError, FanIn, MapError, Stage, StepOutcome, Then, fan_in, map_error, then,
+};
 use pdma_model_contract::dma::ChannelId;
 use std::convert::Infallible;
 
@@ -23,7 +25,7 @@ type Commands<S> = FanIn<
     (),
     Error,
 >;
-type Graph<S> = MapError<Commands<S>, fn(hw_model_pipeline::BranchError<Error>) -> Error>;
+type Graph<S> = MapError<Commands<S>, fn(BranchError<Error>) -> Error>;
 
 /// One finite admission-to-execution graph with DMA-local terminal error handling.
 #[derive(Debug)]
@@ -36,31 +38,14 @@ pub struct Hardware<S = Pipeline> {
 
 impl<S> Hardware<S> {
     pub(super) fn new(pipeline: S, count: usize) -> Self {
+        let candidates = (0..count).map(|index| Candidate::new(ChannelId::new(index)));
+        let arbitration = Arbitrate::snapshots(RoundRobin::default());
+        // An opcode branch reports command failures in Flow. The only possible
+        // outer failure here is a routing error.
+        let task: TaskPath<S> = then(map_error(branches(pipeline), |_| Error::Routing), Retire);
+        let commands = fan_in(candidates, arbitration, task);
         Self {
-            graph: MapError::new(
-                FanIn::new(
-                    (0..count)
-                        .map(|index| Candidate::new(ChannelId::new(index)))
-                        .collect(),
-                    Arbitrate::snapshots(RoundRobin::default()),
-                    Then::new(
-                        MapError::new(
-                            branches(pipeline),
-                            (|error| match error {
-                                BranchError::Application(error) => match error {},
-                                BranchError::InvalidIndex { .. }
-                                | BranchError::DuplicateIndex { .. }
-                                | BranchError::Unavailable { .. }
-                                | BranchError::EmptyInput
-                                | BranchError::InputCount { .. }
-                                | BranchError::OutputCount { .. } => Error::Routing,
-                            }) as fn(BranchError<Infallible>) -> Error,
-                        ),
-                        Retire,
-                    ),
-                ),
-                Error::from as fn(_) -> _,
-            ),
+            graph: map_error(commands, Error::from),
             count,
             input: None,
             busy: false,

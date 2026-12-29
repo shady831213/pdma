@@ -38,6 +38,11 @@ ATOMIC_DISABLED = {
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
 CHANNEL_LIMIT_PROFILES = {
+    # Application tops under integration/dma. The direct top now precedes
+    # managed.sv. RTL contents and reviewed source coordinates are unchanged.
+    '9504f48330383afd141849b306e227bcc1d3d919f1955eae091656f6a8931532': 'direct-basic-2',
+    'be2086e7ad2fdcb6ce8c2cbb68e3b901ab2c93b0f279d414d0a695f3d981b66e': 'direct-2',
+    'f63043b1d76ef9fd1c32d58b3c57bf7b9f4efc989152d8e94236c35075c92052': 'direct-8',
     # Released dependencies. Veryl orders independent files by source path.
     'ea94ad315e0263be659e81a10769e92687c131524843f1eacefdbcd0f46c6116': 'direct-basic-2',
     '077d8c9ebc428e55306c94d77d9fcc1cd3091f10618fe345307e7662f7ac31b8': 'direct-2',

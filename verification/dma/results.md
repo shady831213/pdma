@@ -4,6 +4,41 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Shared DMA verification environment, 2026-12-29
+
+The full regression used the RTL and shared VIP at
+[`d4ebaf9d`](https://github.com/shady831213/pdma/commit/d4ebaf9d296ce89aac743b71be2ef5ef5106abf7).
+The review scripts recognize three new Direct fingerprints. Moving the
+application tops changed the order of two files in the native file list.
+All 76 generated RTL files in each Direct profile matched the
+[published cell checkpoint](#published-slot-and-stream-cells-2026-12-23)
+byte for byte. The review added no exclusions.
+
+| Profile | Hardware fingerprint | Passed runs | Functional bins hit / required | AXI VIP bins hit / selected |
+| --- | --- | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | `9504f4833038` | 306 | 121/121 | 68/68 |
+| Direct 2 × 64 with atomics | `be2086e7ad2f` | 290 | 125/125 | 80/80 |
+| Managed 2 × 64 | `27b45e2afdac` | 291 | 125/125 | 108/108 |
+| Managed 3 × 128 | `652e200e3454` | 353 | 138/138 | 96/96 |
+| Direct 8 × 64 | `f63043b1d76e` | 451 | 233/233 | 80/80 |
+| Managed 8 × 64 | `9feb9006bc44` | 451 | 233/233 | 108/108 |
+| Managed 8 × 512 | `d9f19df73f11` | 466 | 233/233 | 110/110 |
+
+All 2,608 runs and 35 testbench self-checks passed. The checkers rejected
+all 63 injected errors. Each profile passed the register credit, register
+frontend, admission and window ownership proofs. Of 729 assertions, 678
+triggered directly and the remaining 51 stall checks had nonvacuous
+companion witnesses. Review left no open line, condition, branch, FSM or
+port toggle points. Internal toggles remain diagnostic.
+
+The subsequent `WORK_SYNC` register change has separate evidence.
+The native suite passed all 59 tests. The register roles and channel reset
+scenarios both passed on the default Direct 2 × 64, Managed 2 × 64 and
+Managed 8 × 512 profiles. The [subsystem lifecycle test](../subsystem/tests/control/lifecycle_test.svh)
+held a Copy write response across a successful Work readback and observed
+reset busy until the response was released. The full coverage table above
+predates this change.
+
 ## Published slot and stream cells, 2026-12-23
 
 The [Veryl lock file](../../rtl/Veryl.lock) now selects

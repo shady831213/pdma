@@ -176,7 +176,15 @@ def run(report, snapshot, temporary, proofs):
     if count != 1:
         raise ValueError('No functional cross to mutate')
     (temporary / 'functional.txt').write_text(changed)
-    must_reject('missing functional cross', 'bin totals disagree', review.functional_coverage, temporary, channels)
+    must_reject('missing functional cross', 'bin totals disagree',
+                review.functional_coverage, temporary, channels, build)
+    # Correct bin totals under the wrong package must not satisfy the build.
+    owner = 'pdma_vip_pkg::pdma_task_checker::irq_service'
+    if owner not in text:
+        raise ValueError('No channel IRQ group to mutate')
+    (temporary / 'functional.txt').write_text(text.replace(owner, owner.replace('vip', 'env')))
+    must_reject('wrong IRQ covergroup owner', 'Missing or unexpected PDMA covergroup',
+                review.functional_coverage, temporary, channels, build)
 
     review_dir = temporary / 'waivers'
     review_dir.mkdir()

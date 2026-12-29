@@ -109,7 +109,7 @@ def main():
     generate(tool, output, 'group-bins', ['-metric', 'group'])
     groups = (output / 'group-bins/groups.txt').read_text().splitlines()
     header = next(line for line in groups if 'AUTO BIN MAX' in line)
-    owners = ('pdma_vip_pkg::', 'pdma_vip_top.control::')
+    owners = ('pdma_vip_pkg::', 'pdma_env_pkg::', 'pdma_vip_top.control::')
     pdma = [line for line in groups if line.split() and line.split()[-1].startswith(owners)]
     if not pdma:
         raise ValueError('Missing PDMA functional coverage groups')

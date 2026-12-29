@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 source_dir=$(realpath "${1:?Usage: prepare-jarvisuk.sh SOURCE NEW_DEST}")
 dest=$(realpath -m "${2:?Usage: prepare-jarvisuk.sh SOURCE NEW_DEST}")
-pin="$root/verification/dma/dependencies/jarvisuk.lock.json"
+pin="$root/verification/dma_vip/dependencies/jarvisuk.lock.json"
 allocator=src/memory/jvs_memory_allocator.sv
 read -r revision expected < <(python3 - "$pin" <<'PY'
 import json, sys

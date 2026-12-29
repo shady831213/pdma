@@ -9,9 +9,11 @@ and three one-cycle doorbell outputs. The PF and firmware interrupt controllers
 must retain pending notifications. All queue state lives in shared memory.
 
 The [reference composition](../integration/subsystem/managed_reference.veryl)
-connects the Admin write gate to `pdma_rtl::ManagedDma`. Work stays idle.
-A downstream Function gate must enforce the window outputs. The platform
-authenticates the PF and supplies identity and memory routing. Use 32-bit
+connects the Admin write gate to `pdma_rtl::ManagedDma`. The [PF Work gate](src/management/work.veryl)
+checks the channel grant on each read and write address. Closed and foreign
+windows use the DMA's unmapped response. Quiesce the port and drain all
+accepted accesses before changing ownership, including split writes.
+The platform authenticates the PF and supplies identity and memory routing. Use 32-bit
 AXI4-Lite with byte addresses in a common clock domain. The platform supplies
 protocol and clock adaptation where necessary. See the
 [architecture](../docs/rtl/subsystem.md).

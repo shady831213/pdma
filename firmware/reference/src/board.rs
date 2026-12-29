@@ -13,7 +13,14 @@ pub(super) const REGISTERS: Registers = Registers {
 };
 
 pub(super) const CONTROL: u32 = 0x1100_2000;
-pub(super) const HOST: core::ops::Range<u32> = 0x4000_0000..0x4010_0000;
+const fn address(value: &str) -> u32 {
+    match u32::from_str_radix(value, 10) {
+        Ok(n) => n,
+        Err(_) => panic!("invalid board address"),
+    }
+}
+
+pub(super) const HOST: core::ops::Range<u32> = address(env!("PF_BASE"))..address(env!("PF_END"));
 
 pub(super) struct Port;
 

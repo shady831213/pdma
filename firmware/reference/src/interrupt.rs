@@ -14,11 +14,15 @@ use vfw_core::arch::{
 
 const PLIC: Plic = Plic::new(0x0c00_0000, 7);
 const REQUEST: usize = 1;
+#[cfg(feature = "mailbox-test")]
+pub(super) static COUNT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static NOTIFIED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn external() {
     let source = PLIC.claim(0);
     if source == REQUEST {
+        #[cfg(feature = "mailbox-test")]
+        COUNT.fetch_add(1, Ordering::Release);
         NOTIFIED.store(true, Ordering::Release);
     }
     if source != 0 {

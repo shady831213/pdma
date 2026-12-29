@@ -5,6 +5,8 @@
 
 mod board;
 mod interrupt;
+#[cfg(feature = "mailbox-test")]
+mod mailbox;
 
 use pdma_firmware::{Control, boot};
 
@@ -19,10 +21,19 @@ pub extern "C" fn main() -> u32 {
     let Ok(mut control) = Control::new(board::REGISTERS, board::CONTROL, board::HOST, count) else {
         return 1;
     };
+    #[cfg(feature = "mailbox-test")]
+    let mut first = true;
     loop {
         interrupt::wait();
         if control.service(&mut port).is_err() {
             return 1;
+        }
+        #[cfg(feature = "mailbox-test")]
+        if first {
+            first = false;
+            if !mailbox::exercise() {
+                return 11;
+            }
         }
     }
 }

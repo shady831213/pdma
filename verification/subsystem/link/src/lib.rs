@@ -1,6 +1,8 @@
 //! Fixed-width messages on a private local stream. One external memory
 //! operation per hart may be outstanding. Interrupts never consume its reply.
 #![forbid(unsafe_code)]
+pub mod memory;
+pub mod platform;
 
 use std::io::{self, Read, Write};
 
@@ -15,6 +17,7 @@ pub enum Message {
     Interrupt,
     Stop,
     Stopped,
+    Delivered,
 }
 
 impl Message {
@@ -27,6 +30,7 @@ impl Message {
             Self::Interrupt => (5, 0, 0),
             Self::Stop => (6, 0, 0),
             Self::Stopped => (7, 0, 0),
+            Self::Delivered => (8, 0, 0),
         };
         let mut bytes = [kind; 9];
         bytes[1..5].copy_from_slice(&address.to_le_bytes());
@@ -47,6 +51,7 @@ impl Message {
             (5, 0, 0) => Ok(Self::Interrupt),
             (6, 0, 0) => Ok(Self::Stop),
             (7, 0, 0) => Ok(Self::Stopped),
+            (8, 0, 0) => Ok(Self::Delivered),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid cosimulation message",
@@ -63,6 +68,7 @@ mod tests {
         let operations = [
             Message::Write(0xfeed_0010, 0x1234),
             Message::Interrupt,
+            Message::Delivered,
             Message::Reply(0),
             Message::Sleeping,
             Message::Stop,

@@ -7,6 +7,9 @@ use std::sync::{
     OnceLock,
     atomic::{AtomicU32, Ordering},
 };
+#[cfg(not(test))]
+mod mailbox;
+mod memory;
 mod transport;
 use transport::Bridge;
 
@@ -37,6 +40,7 @@ pub extern "C" fn pdma_link_poll() -> u64 {
         }
         Ok(Some(Message::Sleeping)) => 3_u64 << 32,
         Ok(Some(Message::Stopped)) => 4_u64 << 32,
+        Ok(Some(Message::Delivered)) => 5_u64 << 32,
         _ => u64::MAX,
     }
 }

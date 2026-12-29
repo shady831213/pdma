@@ -3,6 +3,7 @@ module pdma_vip_top;
     import uvm_pkg::*;
     import svt_axi_uvm_pkg::*;
     import pdma_vip_pkg::*;
+    import pdma_env_pkg::*;
     import pdma_tests_pkg::*;
     wire reg_clk,core_clk,bus_clk;
 `ifdef PDMA_SPLIT_CFG

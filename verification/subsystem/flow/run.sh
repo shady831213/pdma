@@ -3,10 +3,10 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
-prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions}")
+prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma [--seed N] [--random-heap | --heap BASE SIZE]}")
 build=$(realpath "${2:?missing simulator build}")
 output=$(realpath -m "${3:?missing run directory}")
-test=${4:?expected boot, control or permissions}
+test=${4:?expected test name}
 pdma_environment verification
 check_inputs() {
     (cd "$prepared" && sha256sum --check --status software.sha256)
@@ -17,15 +17,32 @@ check_inputs() {
     cmp "$prepared/rtl/snapshot.sha256" "$build/snapshot.sha256"
 }
 check_inputs
-"$prepared/cosim" "$output" "$build/simv" "$prepared/iss" "$prepared/firmware.elf" \
-    "$test" "${PDMA_SUBSYSTEM_TIMEOUT:-120}"
+image=firmware
+if [[ $test == mailbox ]]; then image=mailbox; fi
+if ! "$prepared/cosim" "$output" "$build/simv" "$prepared/iss" "$prepared/$image.elf" \
+    "$test" "${PDMA_SUBSYSTEM_TIMEOUT:-120}" "${@:5}"; then
+    # A simulator failure also disconnects the ISS. Show the original
+    # diagnostic even if the supervisor reaps the hart first.
+    for log in "$output/rtl.log" "$output/iss.log"; do
+        if [[ -f "$log" ]]; then
+            grep -m1 -A1 -E 'firmware mailbox exit|^UVM_(FATAL|ERROR) |^Fatal:|panicked at' "$log" >&2 || true
+        fi
+    done
+    exit 1
+fi
 if [[ $test != permissions ]]; then
     pdma_check_log "$output/iss.log" PDMA_ISS_COMPLETE
 fi
 pdma_check_log "$output/rtl.log" "PDMA_${test^^}_COMPLETE"
+case "$test" in
+    mailbox) grep -q '^PDMA_RPC_OK ' "$output/rtl.log" ;;
+    dma) grep -q '^PDMA_SHARED_COPY_OK ' "$output/rtl.log" ;;
+esac
 for severity in ERROR FATAL; do
     grep -Eq "^UVM_${severity}[[:space:]]*:[[:space:]]*0[[:space:]]*$" "$output/rtl.log"
 done
 check_inputs
-cp "$prepared/software.sha256" "$build/inputs.sha256" "$output/"
+grep '^PDMA_PF_HEAP ' "$output/rtl.log" > "$output/heap.txt"
+printf '%q ' "$test" "${@:5}" > "$output/scenario.txt"
+cp "$prepared/platform.toml" "$prepared/software.sha256" "$build/inputs.sha256" "$output/"
 echo "PDMA_SUBSYSTEM_PASS $test"

@@ -36,13 +36,13 @@ class pdma_device_env extends uvm_env;
     endfunction
 
     function pdma_task_flow task_flow(int channel_id=0);
-        pdma_task_flow flow_=pdma_task_flow::type_id::create("task_flow");
         if(channel_id<0 || channel_id>=channels.size()) `uvm_fatal("CHANNEL_CONFIG","Requested an unimplemented channel")
-        flow_.device=driver;
-        flow_.channel=channels[channel_id].driver;
-        flow_.irq_handler=channels[channel_id].irq.handler;
-        flow_.checker_=channels[channel_id].checker_;
-        flow_.memory=memory; flow_.allocator=allocator; flow_.observations=observations;
-        return flow_;
+        return channels[channel_id].task_flow(observations);
     endfunction
+
+    task cancel(pdma_task_flow flow_,bit global_scope=0);
+        if(global_scope) driver.finish_reset();
+        else driver.finish_channel_reset(flow_.channel);
+        flow_.retire_after_reset();
+    endtask
 endclass

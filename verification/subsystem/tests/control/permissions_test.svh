@@ -5,6 +5,14 @@ class permissions_test extends management_test;
         super.new(name, parent);
     endfunction
 
+    local task check_discovery();
+        uvm_status_e status;
+        uvm_reg_data_t count;
+        platform.registers.discovery_block.channel_num_reg.read(status,count,UVM_FRONTDOOR);
+        if (status!==UVM_IS_OK || count!==CHANNELS)
+            `uvm_fatal("DISCOVERY","Work discovery must be readable before the first grant")
+    endtask
+
     local task control_access();
         word_t data;
         bus.transfer(bus.pf,1,CONTROL+NOTIFICATION_RESPONSE_OFFSET,1,data,1);
@@ -42,6 +50,7 @@ class permissions_test extends management_test;
                            pdma_rtl_DmaControlLayout::RESET_OFFSET;
         phase.raise_objection(this);
         check_permissions();
+        check_discovery();
         control_access();
 
         bus.transfer(bus.firmware, 1, BOOT_OFFSET, FAILED, data);
@@ -75,6 +84,12 @@ class permissions_test extends management_test;
         bus.transfer(bus.firmware, 1, window(1) + CONTROL_OPEN_OFFSET, 1, data);
         bus.transfer(bus.pf, 0, window(1) + STATUS_READY_OFFSET, 0, data, 1);
         if (data !== 0 || bus.owner[1] !== 7) `uvm_fatal("ACL", "Foreign readiness leaked")
+
+        // A live foreign window cannot be read or modified via PF Work.
+        // The privileged port can still inspect the same channel.
+        expect_work_denied(1);
+        bus.transfer(bus.admin,0,channel_mask+pdma_rtl_DmaRegistersLayout::channels_stride(CHANNELS),0,data);
+        if (data !== 0) `uvm_fatal("ACL","Denied PF write reached foreign channel")
 
         // All responses have returned. This checks cold reset, not live drain.
         power_on();

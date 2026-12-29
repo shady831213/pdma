@@ -41,7 +41,7 @@ class pdma_active_power_cycle_test extends pdma_base_test;
             ch.read_reg(ch.registers.event_block.producer_reg,producer);
             if(producer!==0 || interrupted.job.read_fence(env.memory)!==0)
                 `uvm_fatal("ACTIVE_POR","Abandoned work published an event or Fence")
-            interrupted.cancel(1);
+            env.device.cancel(interrupted, 1);
             // Exercise fresh AXI traffic with the same owner and reused IDs.
             interrupted.open(settings()); interrupted.submit(); interrupted.expect_fence(); interrupted.close();
             env.device.driver.release_channel(ch); interrupted=null; cases++;

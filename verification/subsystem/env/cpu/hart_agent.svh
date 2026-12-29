@@ -12,10 +12,9 @@ typedef struct packed {
 
 class hart_agent extends uvm_component;
     `uvm_component_utils(hart_agent)
-    localparam int unsigned READ=1, WRITE=2, SLEEPING=3, STOPPED=4;
+    localparam int unsigned READ=1, WRITE=2, SLEEPING=3, STOPPED=4, DELIVERED=5;
     localparam int unsigned REPLY=1, INTERRUPT=2, STOP=3;
     virtual subsystem_bus bus;
-    jvs_memory_model memory;
     uvm_analysis_port #(hart_access) accesses;
     int unsigned sleeps, requests;
     bit started, stopped;
@@ -45,12 +44,7 @@ class hart_agent extends uvm_component;
         logic[31:0] result=0;
         hart_access item;
         if(address[1:0]!=0) `uvm_fatal("ISS","Unaligned request")
-        if(address>=HOST && address<HOST+HOST_BYTES) begin
-            if (bus.control_enabled!==1 || bus.address_space!==0 || bus.pasid!==0)
-                `uvm_fatal("ISS","Host access outside enabled PF default mapping")
-            if(writing) memory.write_int(address,payload);
-            else result=memory.read_int(address);
-        end else if(address>=MANAGEMENT && address<MANAGEMENT+'h3000)
+        if(address>=MANAGEMENT && address<MANAGEMENT+'h3000)
             bus.transfer(bus.firmware,writing,address-MANAGEMENT,payload,result);
         else if(address>=ADMIN && address<MANAGEMENT)
             bus.transfer(bus.admin,writing,address-ADMIN,payload,result);
@@ -68,6 +62,7 @@ class hart_agent extends uvm_component;
             case(message[63:32])
                 0: continue;
                 READ,WRITE: transfer(message[63:32]==WRITE,message[31:0]);
+                DELIVERED: bus.delivered++;
                 SLEEPING: sleeps++;
                 STOPPED: stopped=1;
                 default: `uvm_fatal("LINK","Failed ISS link")

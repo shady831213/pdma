@@ -162,7 +162,7 @@ class pdma_atomic_reset_overlap_test extends pdma_base_test;
             if(busy!==1 || first.read_fence(env.memory)!==0)
                 `uvm_fatal("ATOMIC_DRAIN","Owner reset or Fence retired before its atomic returns")
             platform.held[0].suspend_response=0; platform.held.delete();
-            old.cancel();
+            env.device.cancel(old);
             if(platform.channel_count==1) begin peer.open(second); peer.submit(); end
             peer.expect_fence(); peer.close();
         end

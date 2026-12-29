@@ -1,0 +1,35 @@
+`include "configuration.svh"
+`include "uvm_macros.svh"
+package pdma_vip_pkg;
+    timeunit 1ns; timeprecision 1ps;
+    import uvm_pkg::*;
+    import svt_uvm_pkg::*;
+    import svt_mem_uvm_pkg::*;
+    import svt_axi_uvm_pkg::*;
+    import jvs_pkg::*;
+    import pdma_contract_records::*;
+    import pdma_uvm_regs::*;
+    `include "config/configuration.svh"
+    `include "registers/register_adapter.svh"
+    `include "registers/register_port.svh"
+    `include "registers/managed_registers.svh"
+    `include "memory/memory_backing.svh"
+    `include "memory/memory_policy.svh"
+    `include "memory/buffer_allocation.svh"
+    `include "flow/result.svh"
+    `include "software/task.svh"
+    `include "software/write_ops.svh"
+    `include "software/atomic.svh"
+    `include "software/timestamp.svh"
+    `include "software/wait.svh"
+    `include "software/scatter_gather.svh"
+    `include "flow/observation.svh"
+    `include "software/register_access.svh"
+    `include "software/channel_driver.svh"
+    `include "irq/irq_env.svh"
+    `include "memory/memory_response.svh"
+    `include "memory/memory_bus.svh"
+    `include "checking/task_checker.svh"
+    `include "flow/task_flow.svh"
+    `include "channel_env.svh"
+endpackage

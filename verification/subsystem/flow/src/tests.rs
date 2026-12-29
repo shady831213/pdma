@@ -42,3 +42,32 @@ fn timeout_cleans_up() {
         io::ErrorKind::TimedOut
     );
 }
+
+#[test]
+fn reject_invalid_heap_before_starting_either_peer() {
+    let layout = Layout::parse(
+        "[hart]\nbase=0x70000000\nsize=0x80000\n[pf]\nbase=0x50000000\nsize=0x200000",
+    )
+    .unwrap();
+    let check = |args: &str| {
+        options::configure(
+            &mut Command::new("rtl"),
+            layout,
+            args.split_whitespace().map(Into::into),
+        )
+    };
+    check("--heap 0x501ff000 4096 --seed 91").unwrap();
+    check("--seed 91 --random-heap").unwrap();
+    for args in [
+        "--heap 0x501ff000 4097",
+        "--heap 0x4fffffff 100",
+        "--heap 0x50000000 0",
+        "--heap 0x50000000 0xffffffff",
+        "--heap 0x50000000 0x1000 --random-heap",
+        "--random-heap --heap 0x50000000 0x1000",
+        "--seed 91 --seed 123",
+        "--seed 0",
+    ] {
+        assert!(check(args).is_err(), "{args}");
+    }
+}

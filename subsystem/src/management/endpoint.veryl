@@ -29,13 +29,14 @@ module ManagementEndpoint::<B: $std::axi4_lite_prototype> (
         TYPE: my_common_cell::RegisterBus::Response         ,
         MODE: my_common_cell::ReadyValid::SliceMode::Forward,
     ) (
-        clk                         ,
-        rst_n                       ,
-        s_valid: port.request_valid ,
-        s_ready: port.request_ready ,
-        s_data : reply              ,
-        m_valid: port.response_valid,
-        m_ready: port.response_ready,
-        m_data : port.response      ,
+        clk                          ,
+        rst_n                        ,
+        s_valid : port.request_valid ,
+        s_ready : port.request_ready ,
+        s_data  : reply              ,
+        m_valid : port.response_valid,
+        m_ready : port.response_ready,
+        m_data  : port.response      ,
+        occupied: _                  ,
     );
 }

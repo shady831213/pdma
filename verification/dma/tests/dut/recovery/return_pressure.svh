@@ -139,7 +139,7 @@ class pdma_reset_full_writer_atomic_test extends pdma_base_test;
         if(busy!==1 || fill.read_fence(env.memory)!==0)
             `uvm_fatal("WRITE_CREDIT","Reset or Fence completed before released write credit")
         foreach(platform.held[i]) platform.held[i].suspend_response=0;
-        platform.held.delete(); old.cancel();
+        platform.held.delete(); env.device.cancel(old);
         if(platform.channel_count==1) begin peer.open(atom); peer.submit(); end
         if(atom.supported()) peer.expect_fence();
         else begin peer.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(peer.channel); end
@@ -184,7 +184,7 @@ class pdma_copy_foreign_return_test extends pdma_base_test;
             if(busy!==1 || platform.injected!=previous+1)
                 `uvm_fatal("FOREIGN_RETURN","Missing faulting outstanding read at reset")
             platform.held[0].suspend_response=0;
-            old.cancel(); platform.fault_enabled=0;
+            env.device.cancel(old); platform.fault_enabled=0;
             if(independent) begin
                 if(surviving.read_fence(env.memory)!==0)
                     `uvm_fatal("FOREIGN_FENCE","Peer retired with its own return still held")
@@ -242,7 +242,7 @@ class pdma_reset_queued_publication_test extends pdma_base_test;
             platform.hold_write=0;
             foreach(platform.held[i]) platform.held[i].suspend_response=0;
             platform.held.delete();
-            foreach(retired[c]) retired[c].cancel();
+            foreach(retired[c]) env.device.cancel(retired[c]);
             if(diagnostic) begin final_flow.expect_error(EVENT_CODE_UNSUPPORTED); env.device.driver.reset_channel(final_flow.channel); end
             else final_flow.expect_fence();
             final_flow.close(); cases++;

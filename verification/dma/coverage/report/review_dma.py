@@ -321,7 +321,7 @@ def assertion_coverage(assertions, channels, register_ports=None, digest=None):
     return {'measured': expected, 'nonvacuous': expected - len(unhit), 'stall_witnesses': witnesses}
 
 
-def functional_coverage(directory, channels):
+def functional_coverage(directory, channels, build):
     text = (directory / 'functional.txt').read_text()
     groups = {}
     scopes = {}
@@ -344,12 +344,18 @@ def functional_coverage(directory, channels):
             total += measured
             hit += covered
         bucket[name] = {'hit': hit, 'measured': total}
-    pkg = 'pdma_vip_pkg::pdma_'
+    # Historical builds owned all groups in pdma_vip_pkg. Bind the expected
+    # owners to the checked build manifest, never to the groups we happened to see.
+    manifest = (build / 'testbench.sha256').read_text().splitlines()
+    split = any(line.endswith('  ../dma_vip/package.sv') for line in manifest)
+    pkg = 'pdma_env_pkg::pdma_' if split else 'pdma_vip_pkg::pdma_'
     expected = {
         'pdma_vip_top.control::maintenance_results': set(),
         pkg + 'execution_coverage::commands': {f'channel_{i}.command' for i in range(channels)},
         pkg + 'execution_coverage::segments': {f'channel_{i}.segments' for i in range(channels)},
-        pkg + 'task_checker::irq_service': {f'uvm_test_top.env.device.channel_{i}' for i in range(channels)},
+        'pdma_vip_pkg::pdma_task_checker::irq_service': {
+            f'uvm_test_top.env.device.channel_{i}' for i in range(channels)
+        },
     }
     for scenario in ('completed_copies', 'error_events', 'scenarios'):
         expected[pkg + 'scenario_coverage::' + scenario] = {'pdma_vip_top.me.obj.' + scenario}
@@ -411,7 +417,7 @@ def review(report, snapshot, *, qualification=None):
         required.discard('pdma_register_roles_test')
     data.update(snapshot=digest, merged_database=fingerprint, reasons=reasons, missing_tests=sorted(required - tests),
                 assertions=assertion_coverage(assertions, channels, configuration.get('register_ports'), digest),
-                functional=functional_coverage(report / 'dma', channels))
+                functional=functional_coverage(report / 'dma', channels, build))
     if qualification is not None:
         plan, controls, proof_directory = qualification
         if digest in DIRECTIONAL_PROFILES:

@@ -29,14 +29,15 @@ main() {
     cp "$snapshot/configuration.json" "$build/configuration.txt"
     metrics=line+cond+tgl+branch+fsm+assert
     printf '%s\n' "$metrics" > "$build/coverage-metrics.txt"
-    bash "$root/verification/dma/flow/prepare-jarvisuk.sh" "$JVSUK_HOME" "$build/jarvisuk"
+    bash "$root/verification/dma_vip/dependencies/prepare-jarvisuk.sh" "$JVSUK_HOME" "$build/jarvisuk"
     export JVSUK_HOME="$build/jarvisuk"
     (cd "$snapshot" && sha256sum --check --status snapshot.sha256)
     python3 "$root/tools/rtl-flow/ip/bundle.py" checkers "$snapshot" my_common_cell > "$build/checkers.f"
     local -a checkers
     mapfile -t checkers < "$build/checkers.f"
+    export PDMA_VIP_ROOT="$root/verification/dma_vip"
     export PDMA_TB_ROOT="$root/verification/dma"
-    (cd "$PDMA_TB_ROOT" && find tb env tests checkers -type f -print0 | sort -z | xargs -0 sha256sum) > "$build/testbench.sha256"
+    (cd "$PDMA_TB_ROOT" && find tb env tests checkers ../dma_vip -type f -print0 | sort -z | xargs -0 sha256sum) > "$build/testbench.sha256"
     if [[ -f $snapshot/simulation-only.json ]]; then
         echo 'simulation-only' > "$build/hardware.txt"
     else
@@ -49,8 +50,8 @@ main() {
         -type f -print0 | sort -z | xargs -0 sha256sum > "$build/vip.sha256"
     sha256sum "$root/tools/rtl-flow/environment.sh" "$root/tools/rtl-flow/process.sh" "$root/verification/dma/flow/compile.sh" \
         "$root/tools/rtl-flow/ip/bundle.py" \
-        "$root/verification/dma/flow/prepare-jarvisuk.sh" \
-        "$root/verification/dma/dependencies/jarvisuk.lock.json" \
+        "$root/verification/dma_vip/dependencies/prepare-jarvisuk.sh" \
+        "$root/verification/dma_vip/dependencies/jarvisuk.lock.json" \
         "$snapshot/snapshot.sha256" "$build/hardware.txt" "$build/sources.f" "$build/testbench.sha256" "$build/configuration.txt" "$build/coverage-metrics.txt" > "$build/flow.sha256"
     pdma_execute "${PDMA_COMPILE_TIMEOUT:-1200}" "$build/console.log" "${PDMA_SIM_COMPILER:-vcs}" \
         -full64 -sverilog -ntb_opts uvm-1.2 -timescale=1ns/1ps -j4 \

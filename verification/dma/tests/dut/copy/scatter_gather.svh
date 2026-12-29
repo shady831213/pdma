@@ -57,7 +57,7 @@ class pdma_sg_recovery_test extends pdma_base_test;
             end
             platform.fault_enabled=0;
             if(reset_instead) begin
-                env.device.driver.request_channel_reset(flow_.channel); flow_.cancel();
+                env.device.driver.request_channel_reset(flow_.channel); env.device.cancel(flow_);
                 flow_.open(settings(64)); flow_.submit();
             end else begin
                 for(int i=boundary;i<job.length;i++) env.memory.write_byte(job.address_at(0,i),~job.expected[i]);

@@ -9,12 +9,12 @@ master configuration and sequencer as the bus agent. PDMA generates its RAL
 hierarchy from contract; it does not duplicate the vendor's protocol adapter.
 
 [jarvisuk](https://github.com/shady831213/jarvisuk) is an external Apache-2.0
-dependency pinned by [jarvisuk.lock.json](dependencies/jarvisuk.lock.json).
+dependency pinned by [jarvisuk.lock.json](../dma_vip/dependencies/jarvisuk.lock.json).
 Set `JVSUK_HOME` to a Git checkout containing that revision. Preparation archives
 the pinned upstream tree into the build directory without modifying the supplied
 checkout or incorporating uncommitted edits. The allocator fix is upstream;
 no local patch is applied. The manifest records dependency and preparation hashes.
-See the [dependency preparation contract](dependencies/README.md).
+See the [dependency preparation contract](../dma_vip/dependencies/README.md).
 
 The `pdma_clock_config` override corrects integer truncation in that revision's
 initial phase calculation and supplies a full period: the transaction already

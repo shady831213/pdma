@@ -70,7 +70,7 @@ class pdma_multichannel_park_test extends pdma_base_test;
         end
         platform.fault_enabled=0;
         if(flows.size()>1) begin
-            env.device.driver.request_channel_reset(flows[0].channel); flows[0].cancel(); cases++;
+            env.device.driver.request_channel_reset(flows[0].channel); env.device.cancel(flows[0]); cases++;
         end else begin flows[0].close(); cases++; end
         // No source reread is permitted for the retained successful reads.
         for(int i=1;i+1<flows.size();i++) begin
@@ -106,7 +106,7 @@ class pdma_multichannel_reset_test extends pdma_base_test;
         for(int i=1;i<flows.size();i++) flows[i].submit();
         platform.hold_write=0;
         foreach(platform.held[i]) platform.held[i].suspend_response=0;
-        platform.held.delete(); flows[0].cancel(); cases++;
+        platform.held.delete(); env.device.cancel(flows[0]); cases++;
         for(int i=1;i<flows.size();i++) begin flows[i].expect_fence(); flows[i].close(); cases++; end
         flows[0]=env.device.task_flow(0); flows[0].open(settings(64)); flows[0].submit();
         flows[0].expect_fence(); flows[0].close(); cases++;
@@ -139,7 +139,7 @@ class pdma_reset_reordered_b_test extends pdma_base_test;
         env.device.driver.read_reg(env.device.driver.channel_reset_reg(old.channel),busy);
         if(!busy[0]) `uvm_fatal("RESET_DRAIN","Reset completed while its B was withheld")
         platform.held[0].suspend_response=0; platform.held.delete();
-        old.cancel(); cases++;
+        env.device.cancel(old); cases++;
         if(!independent) begin
             peer.open(single_burst_copy()); peer.submit(); peer.expect_fence();
         end

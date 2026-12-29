@@ -1,6 +1,6 @@
 # Managed PDMA 子系统
 
-2026-12-28。本文区分目标接口和参考配置下已验证的控制通路。软硬件可见行为以
+本文区分目标接口和参考配置下已验证的控制通路与数据通路。软硬件可见行为以
 [系统规范](../../model/modeling/docs/spec.md)为准。
 
 ## 集成边界
@@ -55,7 +55,8 @@ CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片
 [ManagedReference](../../integration/subsystem/managed_reference.veryl) 把两通道 `ManagedDma`
 和 [ManagementRegisters](../../subsystem/src/management/registers.veryl)
 接在一起。参考实例的寄存器、core 和 bus 使用同一时钟，CPU 在验证环境内。
-原 DMA 的独立时钟端口保留。参考顶层没有向外开放未受保护的 Work 端口。
+原 DMA 的独立时钟端口保留。参考顶层向可信 PF 提供独立的管理端口和
+[受窗口保护的 Work 端口](../../subsystem/src/management/work.veryl)。
 
 | 使用者 | 参考板字节地址 | 实际访问 |
 | --- | --- | --- |
@@ -63,15 +64,24 @@ CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片
 | Firmware | `0x1100_0000` 起 | 启动状态与 Admin 对 Work 的写权限 |
 | Firmware | `0x1100_1000` 起 | 各通道的 open 与 owner |
 | Firmware | `0x1100_2000` 起 | 读取控制通道配置，写响应和事件 doorbell |
-| Firmware | `0x4000_0000` 起的 1 MiB | 映射 PF 共享内存，仅支持 Default |
+| Firmware | 默认从 `0x4000_0000` 起的 1 MiB | 映射 PF 共享内存，仅支持 Default |
 | Host PF | 管理口局部偏移 `0x2000` 起 | 配置 bootstrap、内存属性和 enable，写请求 doorbell |
 | Host PF | 管理口局部偏移 `0`、`0x1000` 起 | 读取启动状态和自身窗口的 ready |
+| Host PF | Work 口的 discovery 和 channel 区域 | 可读公开配置，只读写已打开且归 PF 所有的 channel |
 
-主机和固件各用一个 32 位 AXI4-Lite 前端。两个前端分别保存响应，读数据在
+PF 的管理口和固件的管理口各用一个 32 位 AXI4-Lite 前端。两个前端分别保存响应，读数据在
 请求被接受时采样。同一拍写入与观察同一字段时读到旧值。接受写入的边沿
 更新寄存器，响应被阻塞时不重复提交。窗口保存 owner 和 open，关闭只清 open。
 写 owner 前固件还须保证旧流量已排空。硬件只能检查窗口是否关闭。
 启用 Admin 写入后，软件必须自行串行化对同一 Work 状态的修改。
+
+PF Work 口按生成的 channel 基址和步长过滤窗口。基址之前的区域沿用 DMA
+Work 口的译码规则，允许只读 discovery，Admin 不可见。AR、AW 各用一级独立的
+寄存切片，在地址握手时锁定授权结果。已接受的地址不会因窗口随后改变
+而重新译码。未授权地址映射到最后一个窗口之外，由 DMA 返回总线错误，
+不会访问原寄存器。写数据与地址可独立交付。关闭窗口只阻止新的地址获准，
+不撤销已经接受的传输。重绑前必须阻止新提交，并排空已接收的地址、数据、
+响应和 DMA 访存。这一版仅验证冷启动和首次分配。
 
 参考板由 Terminus 加载 ELF，在 CPU 本地 RAM 启动。固件读取真实 DMA discovery，
 按 schema 给出的 stride 逐个关闭窗口，再发布 Ready。PF 在独立端口观察启动状态。
@@ -101,14 +111,33 @@ Host 必须对等待设置上限。启动路径和权限验证见[复现步骤](
    不支持的操作或非法内存配置会停止服务，需要平台超时处理。
 
 RTL 只处理配置和通知。固件与 PF 各自拥有对应的游标和队列操作。
-验证环境用一个 JarvisUK 内存对象同时承载 PF 和固件所见的控制环。
-两边独立运行，ISS 的 WFI 或阻塞式访存不会暂停 RTL 时钟。
-[验证说明](../../verification/subsystem/README.md)记录了接口、检查点和复现命令。
-该联合仿真不建立 CPU 指令和总线周期的定量关系。
+## 参考系统的共享内存和中断
 
-## 下一步验收
+Terminus 和 RTL 仿真器在同一台机器的不同进程中运行。每次仿真独占一份
+文件映射。PF 软件通过 JarvisUK 分配内存，固件经控制窗口访问，DMA 通过
+AXI 从端访问。同一地址对应同一份字节。控制窗口只在启用且地址属性匹配时
+对固件开放。CPU 本地 RAM 和 PF 共享内存彼此独立，DMA 不能访问 CPU RAM。
+[参考板配置](../../firmware/reference/platform.toml)给出两者的基址和大小，默认分别为
+256 KiB 和 1 MiB。修改板级地址空间需要重新准备镜像。每次仿真可在既有 PF
+窗口内指定或随机选择分配范围，控制环和 DMA buffer 共用一个分配器。CPU MMIO、请求中断和停止握手走进程间消息通道。
+ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
 
-1. 接入受保护的 Work、IRQ 和 DMA 访存身份通路，跑通一次申请、Copy、Fence、
-   释放，并验证越权访问、错误事件和回收。引入独立时钟后单独验证 CDC/RDC。
+- **验证用 mailbox** 位于 CPU RAM。只有测试镜像携带该队列。vhost 通过
+  mailbox_rs 读取请求，在仿真线程调用 SV 服务。一次 RPC 等待期间再次
+  触发请求 doorbell。PLIC 接收中断，固件在恢复中断使能后执行 ISR。
+  正常管理协议仍使用 PF 控制环，无需启动验证服务。
+- **DMA 数据闭环** 使用普通镜像。PF 取得 channel 0 后通过 Work 提交两条
+  Copy、Fence64 和 Trap。第一条 Copy 写入下一条空闲请求槽，第二条读取
+  固件已写好的响应槽。PF 在对应 channel 的电平中断到达后确认原因、应答、
+  检查 Fence 和复制内容，然后释放响应槽、发布下一条请求并敲 doorbell。
+  固件从 DMA 写过的槽读出请求，返回匹配的标识并授予 channel 1。
+
+[验证说明](../../verification/subsystem/README.md)记录了检查点和复现命令。
+联合仿真不建立 CPU 指令和总线周期的定量关系，也不模拟缓存一致性。
+
+## 后续验收
+
+1. 补齐有流量时的 channel 回收、错误事件和 DMA fatal 处理。验证其他
+   Function 的 Work、IRQ 及访存身份隔离。引入独立时钟后单独验证 CDC/RDC。
 2. 验证独立于固件的 quiesce 和再次启动。覆盖半笔寄存器写、背压、乱序返回、
    原子操作和外部停顿。任何旧事务都不能借用重启后的 owner 或映射。

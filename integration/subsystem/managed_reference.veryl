@@ -1,12 +1,12 @@
-/// Two-channel reference for control-plane verification. CPU, memory, address
-/// routing and host are external. Work is tied idle until there is a real
-/// Function gate. Only the two management apertures and DMA Admin are live.
+/// Reference board with a trusted PF, independent firmware apertures and
+/// a channel-windowed PF Work port. CPU and memory remain platform-owned.
 pub module ManagedReference (
     clk            : input   clock                                                                      ,
     rst_n          : input   reset_async_low                                                            ,
     admin          : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
     firmware       : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
     pf             : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    pf_work        : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
     memory         : modport $std::axi4_if::<$std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>>::master       ,
     request_irq    : output  logic                                                                      ,
     response_irq   : output  logic                                                                      ,
@@ -41,19 +41,12 @@ pub module ManagedReference (
         owner                        ,
     );
     inst work     : $std::axi4_lite_if::<Reg>;
-    assign work.arvalid = 0;
-    assign work.araddr  = 0;
-    assign work.arprot  = 0;
-    assign work.arid    = 0;
-    assign work.rready  = 1;
-    assign work.awvalid = 0;
-    assign work.awaddr  = 0;
-    assign work.awprot  = 0;
-    assign work.awid    = 0;
-    assign work.wvalid  = 0;
-    assign work.wdata   = 0;
-    assign work.wstrb   = 0;
-    assign work.bready  = 1;
+    // AXI4-Lite carries no transaction IDs.
+    assign work.awid = 0;
+    assign work.arid = 0;
+    inst permissions: PfWorkPort::<Reg> #(CHANNELS: 2) (
+        clk, rst_n, opened, owner, host: pf_work, dma: work,
+    );
     inst dma: pdma_rtl::ManagedDma::<Reg, Mem, 8, 8> #(
         CHANNEL_COUNT: 2,
     ) (

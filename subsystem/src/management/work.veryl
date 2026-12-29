@@ -1,0 +1,93 @@
+/// One physical PF Work port. Sample the permission and address together.
+/// The DMA owns AXI responses, including split writes and unmapped errors.
+/// The platform must drain accepted work before reassigning a channel.
+module PfWorkPort::<B: $std::axi4_lite_prototype> #(
+    param CHANNELS: u32 = 2,
+    param PF_ID   : u32 = 0,
+) (
+    clk   : input   clock                                               ,
+    rst_n : input   reset_async_low                                     ,
+    opened: input   logic                          <CHANNELS>           ,
+    owner : input   u32                                       [CHANNELS],
+    host  : modport $std::axi4_lite_if::<B>::slave                      ,
+    dma   : modport $std::axi4_lite_if::<B>::master                     ,
+) {
+    alias package Map = pdma_rtl::DmaRegistersLayout;
+    const BASE  : u32 = Map::channels_offset(CHANNELS as u64) as u32;
+    const STRIDE: u32 = Map::channels_stride(CHANNELS as u64) as u32;
+    // Just beyond the last channel. The unmodified Work decoder responds
+    // UNMAPPED and cannot touch a channel, discovery or Admin register.
+    const UNMAPPED: u32 = Map::extent(CHANNELS as u64) as u32;
+
+    struct Address {
+        addr: B::addr_t ,
+        prot: B::proto_t,
+    }
+    var read : Address;
+    var write: Address;
+    var ar   : Address;
+    var aw   : Address;
+    always_comb {
+        // The Work decoder below the channel bank already exposes
+        // read-only discovery and rejects the Admin region.
+        read.addr  = if host.araddr <: BASE ? host.araddr : UNMAPPED;
+        write.addr = if host.awaddr <: BASE ? host.awaddr : UNMAPPED;
+        read.prot  = host.arprot;
+        write.prot = host.awprot;
+        for i in 0..CHANNELS {
+            if opened[i] && owner[i] == PF_ID {
+                if host.araddr >= BASE + i * STRIDE && host.araddr <: BASE + (i + 1) * STRIDE {
+                    read.addr = host.araddr;
+                }
+                if host.awaddr >= BASE + i * STRIDE && host.awaddr <: BASE + (i + 1) * STRIDE {
+                    write.addr = host.awaddr;
+                }
+            }
+        }
+    }
+    inst read_address: my_common_cell::ReadyValidSlice #(
+        TYPE: Address                                       ,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
+    ) (
+        clk                   ,
+        rst_n                 ,
+        s_valid : host.arvalid,
+        s_ready : host.arready,
+        s_data  : read        ,
+        m_valid : dma.arvalid ,
+        m_ready : dma.arready ,
+        m_data  : ar          ,
+        occupied: _           ,
+    );
+    inst write_address: my_common_cell::ReadyValidSlice #(
+        TYPE: Address                                       ,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
+    ) (
+        clk                   ,
+        rst_n                 ,
+        s_valid : host.awvalid,
+        s_ready : host.awready,
+        s_data  : write       ,
+        m_valid : dma.awvalid ,
+        m_ready : dma.awready ,
+        m_data  : aw          ,
+        occupied: _           ,
+    );
+    assign dma.araddr  = ar.addr;
+    assign dma.arprot  = ar.prot;
+    assign dma.awaddr  = aw.addr;
+    assign dma.awprot  = aw.prot;
+    assign dma.wdata   = host.wdata;
+    assign dma.wstrb   = host.wstrb;
+    assign dma.wvalid  = host.wvalid;
+    assign host.wready = dma.wready;
+    assign host.bvalid = dma.bvalid;
+    assign host.bresp  = dma.bresp;
+    assign host.bid    = 0;
+    assign dma.bready  = host.bready;
+    assign host.rvalid = dma.rvalid;
+    assign host.rdata  = dma.rdata;
+    assign host.rresp  = dma.rresp;
+    assign host.rid    = 0;
+    assign dma.rready  = host.rready;
+}

@@ -68,7 +68,7 @@ class pdma_device_fatal_irq_test extends pdma_base_test;
         failed.channel.read_reg(failed.channel.registers.event_block.producer_reg,producer);
         if(platform.injected==0 || producer!==0 || failed.job.read_fence(env.memory)!==0)
             `uvm_fatal("DEVICE_FATAL_EFFECT","Missing fault injection or an unexpected event/Fence publication")
-        platform.fault_enabled=0; env.device.driver.request_reset(); failed.cancel(1);
+        platform.fault_enabled=0; env.device.driver.request_reset(); env.device.cancel(failed, 1);
         failed.open(settings()); failed.submit(); failed.expect_fence(); failed.close(); cases++;
     endtask
 endclass

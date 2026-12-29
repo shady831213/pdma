@@ -12,6 +12,8 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # Shared DMA VIP, bench-owned device reset and execution/scenario coverage.
+    '294f816454d903b0188ad54f65648bad6e9cd021fdccec9f08a829688a9fb1be',
     # Outstanding global reset and queued read/write return pressure.
     'e3b68c744f0d3d7c9d371a90f5a5eae126e56a2a12dc6f07281b40b69f432f3f',
     # Independent execution queue checks and aligned, full-strobe Copy measurements.

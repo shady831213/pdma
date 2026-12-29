@@ -41,6 +41,9 @@ impl Link {
     }
     fn interrupt(&self) {
         self.request.send().expect("request interrupt");
+        Message::Delivered
+            .send(&self.outbound)
+            .expect("PLIC delivery observation");
     }
 
     fn exchange(&self, op: Message) -> Result<u32, String> {
@@ -137,6 +140,7 @@ mod tests {
         let responder = thread::spawn(move || {
             assert_eq!(Message::receive(&rtl).unwrap(), Message::Read(0x4000));
             Message::Interrupt.send(&rtl).unwrap();
+            assert_eq!(Message::receive(&rtl).unwrap(), Message::Delivered);
             Message::Reply(0xaabbccdd).send(&rtl).unwrap();
         });
         assert_eq!(link.exchange(Message::Read(0x4000)).unwrap(), 0xaabbccdd);

@@ -1,0 +1,8 @@
+# Byte addresses in the RV32 reference board's physical address space.
+[hart]
+base = 0x8000_0000
+size = 0x0004_0000
+
+[pf]
+base = 0x4000_0000
+size = 0x0010_0000

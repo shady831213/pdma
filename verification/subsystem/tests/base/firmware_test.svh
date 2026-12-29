@@ -1,6 +1,5 @@
 virtual class firmware_test extends management_test;
     hart_agent cpu;
-    jvs_memory_aa_model memory;
     uvm_analysis_imp #(hart_access,firmware_test) observer;
     local bit discovered, reported;
     local bit [CHANNELS-1:0] closed;
@@ -9,10 +8,9 @@ virtual class firmware_test extends management_test;
     endfunction
     function void build_phase(uvm_phase phase);
         super.build_phase(phase);
-        memory=new("host_memory");
         cpu=hart_agent::type_id::create("cpu",this);
         cpu.bus=bus;
-        cpu.memory=memory;
+
         observer=new("observer",this);
     endfunction
     function void connect_phase(uvm_phase phase);

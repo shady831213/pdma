@@ -11,3 +11,5 @@ crate-type = ["staticlib"]
 [dependencies]
 pdma-cosim-link = { path = "../link" }
 crossbeam-queue = "0.3"
+futures = "0.3"
+vhost = { git = "https://github.com/shady831213/vhost", rev = "464561d2ae19dd6e296ec8939eed808a43f3d963", features = ["ptr32", "cache_line_64"] }

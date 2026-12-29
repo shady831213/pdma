@@ -234,7 +234,7 @@
   },
   "lite-id": {
     "reason": "The testbench ties the optional AXI-Lite request IDs to zero. A successful read and write response must echo zero whenever valid.",
-    "evidence": "verification/dma/tb/dut.sv; verification/dma/tb/register_port.sv",
+    "evidence": "verification/dma/tb/register_port.sv; verification/dma_vip/bindings/lite.svh",
     "witnesses": [
       "lite_read_response_id",
       "lite_write_response_id"

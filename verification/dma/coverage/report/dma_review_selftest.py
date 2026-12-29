@@ -125,7 +125,7 @@ def run(report, snapshot, temporary, proofs):
     altered.mkdir()
     shutil.copyfile(build / 'flow.sha256', altered / 'flow.sha256')
     manifest = (build / 'testbench.sha256').read_text()
-    changed, n = re.subn(r'^\w+(  env/checking/task_checker.svh)$',
+    changed, n = re.subn(r'^\w+(  (?:env|\.\./dma_vip)/checking/task_checker.svh)$',
                          sha256(b'changed checker').hexdigest() + r'\1', manifest, flags=re.M)
     if n != 1:
         raise ValueError('No checking oracle in the testbench manifest')

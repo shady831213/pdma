@@ -1,5 +1,5 @@
 `include "uvm_macros.svh"
-package pdma_vip_pkg;
+package pdma_env_pkg;
     timeunit 1ns; timeprecision 1ps;
     import uvm_pkg::*;
     import svt_uvm_pkg::*;
@@ -9,33 +9,12 @@ package pdma_vip_pkg;
     import pdma_contract_records::*;
     import pdma_uvm_regs::*;
     import pdma_rtl_CommandState::*;
-    `include "env/configuration.svh"
-    `include "env/register_adapter.svh"
-    `include "env/register_port.svh"
-    `include "env/managed_registers.svh"
+    import pdma_vip_pkg::*;
     `include "env/clocks.svh"
-    `include "env/memory/memory_backing.svh"
-    `include "env/memory/memory_policy.svh"
-    `include "env/memory/buffer_allocation.svh"
-    `include "env/result.svh"
-    `include "env/software/task.svh"
-    `include "env/software/write_ops.svh"
-    `include "env/software/atomic.svh"
-    `include "env/software/timestamp.svh"
-    `include "env/software/wait.svh"
-    `include "env/software/scatter_gather.svh"
-    `include "env/coverage/observation.svh"
     `include "env/coverage/execution_phases.svh"
-    `include "env/software/register_access.svh"
-    `include "env/software/channel_driver.svh"
     `include "env/software/device_driver.svh"
-    `include "env/irq/irq_env.svh"
-    `include "env/memory/memory_response.svh"
-    `include "env/checking/task_checker.svh"
     `include "env/coverage/performance.svh"
     `include "env/coverage/scenario_coverage.svh"
-    `include "env/flow/task_flow.svh"
-    `include "env/channel_env.svh"
     `include "env/device_env.svh"
     `include "env/environment.svh"
 endpackage

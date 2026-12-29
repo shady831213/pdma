@@ -75,7 +75,7 @@ module pdma_vip_dut(svt_axi_if host_bus,
         `undef PDMA_FETCH
         // Follow this channel's stored context even while a peer owns the engine.
         `define PDMA_EXEC integration.dma.core.datapath.execution
-        pdma_vip_pkg::pdma_execution_coverage phases;
+        pdma_env_pkg::pdma_execution_coverage phases;
         pdma_rtl_CommandState::Phase prior_command;
         int unsigned prior_segment;
         bit sample_command, sample_segment;
@@ -133,50 +133,7 @@ module pdma_vip_dut(svt_axi_if host_bus,
     assert property(@(posedge control.core_clk) disable iff(!control.core_rst_n)
         control.fatal_irq == (integration.dma.core.control.global_irq_enable && control.fatal))
         else $fatal(1,"DMA_FATAL_IRQ_LEVEL");
-    assign memory_bus.slave_if[0].awaddr=memory.awaddr;
-    assign memory_bus.slave_if[0].awvalid=memory.awvalid;
-    assign memory_bus.slave_if[0].awid=memory.awid;
-    assign memory_bus.slave_if[0].awlen=memory.awlen;
-    assign memory_bus.slave_if[0].awsize=memory.awsize;
-    assign memory_bus.slave_if[0].awburst=memory.awburst;
-    assign memory_bus.slave_if[0].awlock=memory.awlock;
-    assign memory_bus.slave_if[0].awcache=memory.awcache;
-    assign memory_bus.slave_if[0].awprot=memory.awprot;
-    assign memory_bus.slave_if[0].awqos=memory.awqos;
-    assign memory_bus.slave_if[0].awregion=memory.awregion;
-    assign memory_bus.slave_if[0].awuser=memory.awuser;
-    assign memory.awready=memory_bus.slave_if[0].awready;
-    assign memory_bus.slave_if[0].wdata=memory.wdata;
-    assign memory_bus.slave_if[0].wstrb=memory.wstrb;
-    assign memory_bus.slave_if[0].wlast=memory.wlast;
-    assign memory_bus.slave_if[0].wuser=memory.wuser;
-    assign memory_bus.slave_if[0].wvalid=memory.wvalid;
-    assign memory.wready=memory_bus.slave_if[0].wready;
-    assign memory.bvalid=memory_bus.slave_if[0].bvalid;
-    assign memory.bid=memory_bus.slave_if[0].bid;
-    assign memory.bresp=__std_axi4_config::resp_variants'(memory_bus.slave_if[0].bresp);
-    assign memory.buser=memory_bus.slave_if[0].buser;
-    assign memory_bus.slave_if[0].bready=memory.bready;
-    assign memory_bus.slave_if[0].araddr=memory.araddr;
-    assign memory_bus.slave_if[0].arvalid=memory.arvalid;
-    assign memory_bus.slave_if[0].arid=memory.arid;
-    assign memory_bus.slave_if[0].arlen=memory.arlen;
-    assign memory_bus.slave_if[0].arsize=memory.arsize;
-    assign memory_bus.slave_if[0].arburst=memory.arburst;
-    assign memory_bus.slave_if[0].arlock=memory.arlock;
-    assign memory_bus.slave_if[0].arcache=memory.arcache;
-    assign memory_bus.slave_if[0].arprot=memory.arprot;
-    assign memory_bus.slave_if[0].arqos=memory.arqos;
-    assign memory_bus.slave_if[0].arregion=memory.arregion;
-    assign memory_bus.slave_if[0].aruser=memory.aruser;
-    assign memory.arready=memory_bus.slave_if[0].arready;
-    assign memory.rvalid=memory_bus.slave_if[0].rvalid;
-    assign memory.rid=memory_bus.slave_if[0].rid;
-    assign memory.rdata=memory_bus.slave_if[0].rdata;
-    assign memory.rresp=__std_axi4_config::resp_variants'(memory_bus.slave_if[0].rresp);
-    assign memory.ruser=memory_bus.slave_if[0].ruser;
-    assign memory.rlast=memory_bus.slave_if[0].rlast;
-    assign memory_bus.slave_if[0].rready=memory.rready;
+    `include "bindings/memory.svh"
 `ifdef SVT_ACE5_ENABLE
     assign memory_bus.slave_if[0].awatop=control.awatop;
 `else

@@ -3,7 +3,6 @@ class pdma_task_flow extends uvm_object;
     pdma_task job;
     pdma_channel channel;
     jvs_irq_handler irq_handler;
-    pdma_device device;
     pdma_task_checker checker_;
     pdma_memory memory;
     jvs_memory_allocator allocator;
@@ -137,10 +136,10 @@ class pdma_task_flow extends uvm_object;
             `uvm_fatal("TASK_LIFETIME","Stopped work requires a completed reset before buffer release")
         job.deallocate(allocator,memory); published=0;
     endtask
-    task cancel(bit global_scope=0);
+    // The platform must observe reset completion before releasing the job.
+    task retire_after_reset();
         pdma_result result=new;
-        if(global_scope) device.finish_reset();
-        else device.finish_channel_reset(channel);
+        if(channel.configured) `uvm_fatal("TASK_LIFETIME","Reset still outstanding")
         result.channel_id=channel.channel_id; result.outcome=TASK_RESET;
         checker_.check(job,result,TASK_RESET,memory);
         publish_observation(result);

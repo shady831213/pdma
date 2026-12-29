@@ -99,7 +99,7 @@ class pdma_wait_reset_test extends pdma_maintenance_test;
         env.control.request_maintenance(0,job.source_context,1);
         env.device.driver.request_channel_reset(flow_.channel);
         env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_ChannelStopped,1,platform.poll_limit);
-        flow_.cancel();
+        env.device.cancel(flow_);
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass
@@ -275,7 +275,7 @@ class pdma_wait_reset_fault_return_test extends pdma_maintenance_test;
         if(!busy[env.device.driver.channel_reset_reg(flow_.channel).request_field.get_lsb_pos()] || job.read_fence(env.memory)!==0)
             `uvm_fatal("WAIT_RESET","An outstanding operand did not hold reset and the successor")
         platform.hold_read_end=0; platform.held[0].suspend_response=0;
-        flow_.cancel();
+        env.device.cancel(flow_);
         if(!platform.injected) `uvm_fatal("WAIT_RESET","The retiring operand did not receive the injected fault")
         platform.fault_enabled=0;
         flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;

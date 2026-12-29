@@ -4,6 +4,9 @@
 // Host and CPU have separate, fixed permissions.
 interface subsystem_bus(input logic clk);
     bit rst_n;
+    bit rpc_waiting, rpc_done;
+    int unsigned delivered;
+    import "DPI-C" function void pdma_host_enable(input int unsigned enabled);
     wire request_irq, response_irq, event_irq, control_enabled;
     wire [31:0] address_space, pasid;
     wire gate, fatal, fatal_irq;
@@ -12,7 +15,11 @@ interface subsystem_bus(input logic clk);
     `PDMA_REGISTER_INTERFACE admin();
     `PDMA_REGISTER_INTERFACE firmware();
     `PDMA_REGISTER_INTERFACE pf();
+    `PDMA_REGISTER_INTERFACE work();
     `PDMA_MEMORY_INTERFACE memory();
+
+    always @(rst_n or control_enabled or address_space or pasid)
+        pdma_host_enable(rst_n===1 && control_enabled===1 && address_space===0 && pasid===0);
 
     typedef virtual `PDMA_REGISTER_INTERFACE port_t;
     typedef logic [31:0] word_t;
@@ -86,24 +93,17 @@ interface subsystem_bus(input logic clk);
             $fatal(1, "unexpected AXI response addr=%h write=%b status=%b data=%h", address, writing, status, result);
     endtask
 
-    // A booting subsystem must not issue work or require a memory response.
-    initial begin
-        memory.arready = 0;
-        memory.awready = 0;
-        memory.wready = 0;
-        memory.rvalid = 0;
-        memory.bvalid = 0;
-        memory.rid = 0;
-        memory.rdata = 0;
-        memory.rresp = memory.rresp.first();
-        memory.rlast = 0;
-        memory.ruser = 0;
-        memory.bid = 0;
-        memory.bresp = memory.bresp.first();
-        memory.buser = 0;
-    end
+    bit work_active;
+    function automatic bit authorized(logic[34:0] user);
+        logic[2:0] ch=user[34:32];
+        return !$isunknown(user) && ch<$bits(opened) && opened[ch]===1 &&
+            owner[ch]===0 && user[31:0]==0;
+    endfunction
     always @(posedge clk) if (rst_n) begin
-        if ({memory.arvalid, memory.awvalid, memory.wvalid, event_irq, fatal, fatal_irq, irq} !== '0)
-            $fatal(1, "Unexpected DMA activity at boot");
+        if ({event_irq, fatal, fatal_irq} !== '0) $fatal(1,"Unexpected fatal or event");
+        if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid,irq} !== '0)
+            $fatal(1,"DMA active outside granted workload");
+        if (memory.arvalid && !authorized(memory.aruser)) $fatal(1,"Read without grant");
+        if (memory.awvalid && !authorized(memory.awuser)) $fatal(1,"Write without grant");
     end
 endinterface

@@ -37,12 +37,21 @@ remains the behavioral reference for subsequent management services.
 
 The [reference board](reference/src/board.rs) uses the upstream
 [vfw_core](https://github.com/shady831213/vfw_rs) startup ABI, a single RV32IMAC
-hart and 256 KiB of local RAM. Its linker script binds vfw regions to this
-RAM. A different board can replace the memory map, early initialization,
+hart and, by default, 256 KiB of local RAM. [platform.toml](reference/platform.toml)
+defines the base and size of hart RAM and PF shared memory. The board build
+generates the linker memory region and the firmware's PF access bounds from
+that file. Set `PDMA_BOARD` to an alternate board file when preparing the
+[co-simulation images](../verification/subsystem/README.md). A different board can replace the memory map, early initialization,
 MMIO access, trap handling and idle policy. Unsafe code is confined to the
 reference board and its entry ABI. Unexpected traps stop the hart. A failed
 register operation reported by a port is distinct from a CPU that cannot
 publish its report. The PF must bound its wait.
+
+The optional `mailbox-test` feature adds the verification RPC to the reference
+image only. Its [linker script](reference/mailbox-test.x) places the vfw queue
+in the ELF's `.mailbox` section. The simulator resolves that section by name.
+A blocking call masks local interrupts, so its reply must be independent of
+the calling hart's ISR. Normal firmware never waits for a verification peer.
 
 Run the [subsystem tests](../verification/subsystem/README.md) to build and execute
 the ELF. The generator uses `rustfmt` from the active Rust toolchain. Run

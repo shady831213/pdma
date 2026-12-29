@@ -170,7 +170,7 @@ if '-metric' in args and args[args.index('-metric')+1]=='group':
     # Native brief reports omit groups whose type-level bins are all covered.
     detail='Group : pdma_vip_pkg::partial\n'
     if 'brief' not in args:
-        detail+='Group : pdma_vip_pkg::complete\n'
+        detail+='Group : pdma_env_pkg::complete\n'
         detail+='Group : pdma_vip_top.control::maintenance_results\n'
     (result/'grpinfo.txt').write_text(detail)
     (result/'groups.txt').write_bytes(Path('../report/groups.txt').read_bytes())
@@ -204,7 +204,7 @@ if '-report' in args:
     report.mkdir()
     (report/'dashboard.txt').write_text('fixture coverage report\n')
     (report/'groups.txt').write_text('COVERED EXPECTED AUTO BIN MAX\n1 2 pdma_vip_pkg::partial\n'
-                                     '1 1 pdma_vip_pkg::complete\n1 1 pdma_vip_top.control::maintenance_results\n')
+                                     '1 1 pdma_env_pkg::complete\n1 1 pdma_vip_top.control::maintenance_results\n')
 URG
 chmod +x "$fixture/urg"
 if PDMA_COVERAGE_TOOL="$fixture/urg" bash "$flow/coverage.sh" "$fixture/build" "$evidence/tb" "$evidence/tb-coverage" > "$evidence/tb-coverage.log" 2>&1; then exit 1; fi
@@ -213,7 +213,8 @@ printf 'PASS TB selftest coverage excluded from DUT reports\n' >> "$evidence/sui
 PDMA_COVERAGE_TOOL="$fixture/urg" bash "$flow/coverage.sh" "$fixture/build" "$evidence/failure" "$evidence/coverage" > "$evidence/coverage.log" 2>&1
 cmp "$evidence/failure/results.txt" "$evidence/coverage/regression-results.txt"
 grep -Fxq 'total  3/3  100.00%' "$evidence/coverage/dma/external-ports.txt"
-grep -Fxq 'Group : pdma_vip_pkg::complete' "$evidence/coverage/dma/functional.txt"
+grep -Fxq 'Group : pdma_vip_pkg::partial' "$evidence/coverage/dma/functional.txt"
+grep -Fxq 'Group : pdma_env_pkg::complete' "$evidence/coverage/dma/functional.txt"
 grep -Fxq 'Group : pdma_vip_top.control::maintenance_results' "$evidence/coverage/dma/functional.txt"
 mkdir "$evidence/split-coverage"
 for input in merge merge-result.json report; do ln -s "$evidence/coverage/$input" "$evidence/split-coverage/$input"; done

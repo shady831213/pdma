@@ -80,3 +80,17 @@ fn emit_sv_roundtrip_against_independent_rust_codecs() {
     std::fs::create_dir_all(&destination).unwrap();
     std::fs::write(destination.join("records_roundtrip.sv"), bench).unwrap();
 }
+
+#[test]
+fn subsystem_can_submit_control_and_dma_work_in_one_package() {
+    let output = Command::new(env!("CARGO_BIN_EXE_pdma-sv-records"))
+        .arg("--subsystem")
+        .output()
+        .expect("run generator");
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("ControlRequest_set_opcode"));
+    assert!(text.contains("CopyCommand_set_copy_length"));
+    assert!(text.contains("FenceCommand_set_word"));
+    assert!(text.contains("Event_get_"));
+}

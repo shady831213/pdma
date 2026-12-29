@@ -77,7 +77,9 @@ the normative chapters or claim completed RTL qualification.
 The DMA core remains independently integrable. The separate
 [managed reference](../../../docs/rtl/subsystem.md) exercises the firmware
 and peripheral boundary with an external CPU, including PF control rings,
-doorbell delivery and channel acquisition. The
+doorbell delivery, channel acquisition and PF Work permissions. The reference
+test shares PF memory across firmware, host software and the DMA AXI target,
+and checks data movement through Fence and Trap completion. The
 [managed subsystem reset contract](reset.md#managed-subsystem-reset)
 also covers integration obligations beyond the managed reference.
 

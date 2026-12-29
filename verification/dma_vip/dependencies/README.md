@@ -9,9 +9,9 @@ The dependency lock pins the selected JarvisUK revision and the allocator's
 SHA-256. The DMA bench uses instance-sized pin interfaces from that revision.
 
 ```sh
-revision=$(python3 -c 'import json; print(json.load(open("verification/dma/dependencies/jarvisuk.lock.json"))["revision"])')
+revision=$(python3 -c 'import json; print(json.load(open("verification/dma_vip/dependencies/jarvisuk.lock.json"))["revision"])')
 GIT_MASTER=1 git -C "$JVSUK_HOME" fetch origin "$revision"
-bash verification/dma/flow/prepare-jarvisuk.sh "$JVSUK_HOME" "$BUILD/jarvisuk"
+bash verification/dma_vip/dependencies/prepare-jarvisuk.sh "$JVSUK_HOME" "$BUILD/jarvisuk"
 export JVSUK_HOME="$BUILD/jarvisuk"
 ```
 

@@ -14,3 +14,10 @@ bench = false
 [dependencies]
 pdma-firmware = { path = ".." }
 vfw_core = { git = "https://github.com/shady831213/vfw_rs", rev = "e849da8343194083caa69c4aed27343b41927f90", features = ["max_cores_1"] }
+vfw_mailbox = { git = "https://github.com/shady831213/vfw_rs", rev = "e849da8343194083caa69c4aed27343b41927f90", optional = true, features = ["max_chs_1", "ptr32", "cache_line_64"] }
+
+[features]
+mailbox-test = ["dep:vfw_mailbox"]
+
+[build-dependencies]
+toml = "0.5"

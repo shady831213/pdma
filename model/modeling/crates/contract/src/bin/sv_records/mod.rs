@@ -9,19 +9,19 @@ use std::{error::Error, io::Write};
 
 /// Exports the DMA record roots and their recursively discovered dependencies.
 pub fn generate() -> Result<String, Box<dyn Error>> {
-    let mut definitions = SchemaSet::new();
+    with_dma(SchemaSet::new())
+}
+
+/// A subsystem testbench submits management requests and DMA commands.
+pub fn subsystem() -> Result<String, Box<dyn Error>> {
+    with_dma(crate::subsystem::records())
+}
+
+fn with_dma(mut definitions: SchemaSet) -> Result<String, Box<dyn Error>> {
     definitions.add::<Command>();
     definitions.add::<Event>();
     definitions.add::<Segment>();
-    render(definitions)
-}
 
-/// Host control rings are software records. They do not enter the RTL package.
-pub fn subsystem() -> Result<String, Box<dyn Error>> {
-    render(crate::subsystem::records())
-}
-
-fn render(definitions: SchemaSet) -> Result<String, Box<dyn Error>> {
     let schema = AnalyzedSchema::analyze(definitions, &Bindings::new())?;
     let mut backend = SvRecordBackend::new();
     let outputs = prepare_entries(

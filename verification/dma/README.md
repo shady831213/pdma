@@ -21,11 +21,12 @@ testbench suites, checker mutations and profile-specific seed plans. The
 [coverage report tools](coverage/report/) read the native databases and check
 results against the reviewed points and formal evidence in [coverage/](coverage/).
 
-The DMA bench is under `tb/`, with protocol VIP agents and jarvisuk memory,
-clock and IRQ components assembled under `env/`. The device and channel drivers
-under `env/software/` service their respective interrupts through MMIO. Scenarios under
-`tests/dut/` orchestrate task flows under `env/flow/`. Each task flow explicitly
-invokes its checker under `env/checking/` before releasing buffers. Successful
+The DMA bench is under `tb/`. Its `env/` assembles the [shared DMA VIP](../README.md)
+with clocks, device-level control and coverage. The [device driver](env/software/device_driver.svh)
+and [channel driver](../dma_vip/software/channel_driver.svh) service their respective
+interrupts through MMIO. Scenarios under `tests/dut/` use the shared
+[task flow](../dma_vip/flow/task_flow.svh), which calls the
+[checker](../dma_vip/checking/task_checker.svh) before releasing buffers. Successful
 tasks release their own buffers after Fence completion. After a stopping error
 the scenario resets the affected channel before closing its task. Closing a
 task does not reset a channel or wait for unrelated submissions.
@@ -53,12 +54,12 @@ or device driver and must drain accepted traffic. See
 [dependencies](dependencies.md) for external inputs and adapter boundaries.
 Measured checkpoints and their coverage gaps are in [results](results.md).
 
-`env/package.sv` owns reusable environment classes and includes no scenarios.
-`tests/package.sv` owns DUT scenarios and TB selftests. `tb/top.sv` imports both packages.
+`env/package.sv` assembles the DMA environment using `pdma_vip_pkg`.
+`tests/package.sv` owns DUT scenarios and TB selftests.
 Under [tests/dut/](tests/dut/), scenarios cover Copy and SG, command semantics,
 channel lifecycle, context maintenance, error recovery and register access.
-Shared software command builders live with the
-drivers in `env/software/`. Scenario-only AXI observations live in `tests/support/`.
+Shared command builders live in [the VIP software directory](../dma_vip/software/).
+Scenario-only AXI observations live in `tests/support/`.
 Generated contract packages live under `tb/generated/`, assembly and checker binds
 remain under `tb/`, and DMA lifecycle assertions live under `checkers/`.
 The software task owns payload/Fence allocation and descriptor construction;
@@ -375,7 +376,7 @@ alignments replace handwritten descriptor offsets. Regenerate with
 Rust codec fixtures independently check Copy/Fence images and Event decoding in
 SystemVerilog.
 
-`tb/generated/register_model.sv` is the generated UVM register model. Regenerate with
+`../dma_vip/registers/generated/register_model.sv` is the generated UVM register model. Regenerate with
 `bash tools/rtl-flow/contract/uvm-registers.sh --write` and verify with `--check`. Its generator
 selects the DMA roots in contract's `src/bin/uvm_regs`; its renderer is the optional
 schema `UvmRegisterBackend`. SV record rendering likewise uses schema's builtin
@@ -420,7 +421,7 @@ inline alternatives contribute case-qualified enum and bit metadata.
 `flow/schema.sh NEW_RUN TOP PASS_MARKER SOURCE...` compiles and runs a standalone
 generated-package oracle using the same deployment configuration. For the RAL
 oracle, select top `pdma_uvm_regs_metadata`, marker `RAL_METADATA_PASS`, and sources
-`tb/generated/register_model.sv` and the contract's `tests/uvm_regs_metadata.sv`. It checks
+`../dma_vip/registers/generated/register_model.sv` and the contract's `tests/uvm_regs_metadata.sv`. It checks
 enum constants, relocated maps, 32/64-bit buses and parameterized banks. The SV
 schema's `sv_records` test can retain its standalone oracle with
 `SCHEMA_SV_INLINE_FIXTURE`; its top and marker are `inline_union_metadata` and

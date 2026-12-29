@@ -21,7 +21,7 @@ virtual class pdma_reset_test extends pdma_base_test;
         platform.hold_write=0;
         foreach(platform.held[i]) platform.held[i].suspend_response=0;
         platform.held.delete();
-        flow_.cancel(global_scope);
+        env.device.cancel(flow_, global_scope);
         job=settings(16); flow_.open(job); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;
     endtask
 endclass
@@ -181,7 +181,7 @@ class pdma_reset_fault_edge_test extends pdma_base_test;
                 env.device.driver.request_channel_reset(flow_.channel);
                 if(platform.injected!=old_faults+1 || job.read_fence(env.memory)!==0)
                     `uvm_fatal("FAULT_RESET_EDGE","Missing fault or unexpected successor Fence")
-                flow_.cancel(); platform.fault_enabled=0;
+                env.device.cancel(flow_); platform.fault_enabled=0;
                 uvm_callbacks#(svt_axi_port_monitor,svt_axi_port_monitor_callback)::delete(monitor_,terminal);
                 cases++;
             end
@@ -216,7 +216,7 @@ class pdma_global_reset_stream_test extends pdma_base_test;
             platform.hold_write=0;
             foreach(platform.held[i]) platform.held[i].suspend_response=0;
             platform.held.delete();
-            flow_.cancel(1);
+            env.device.cancel(flow_, 1);
             flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close();
             cases++;
         end

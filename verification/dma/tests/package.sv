@@ -10,6 +10,7 @@ package pdma_tests_pkg;
     import pdma_uvm_regs::*;
     import pdma_rtl_MaintenanceState::*;
     import pdma_vip_pkg::*;
+    import pdma_env_pkg::*;
     `include "tests/tb_selftest/mutation.svh"
     `include "tests/support/axi_read_witness.svh"
     `include "tests/dut/base.svh"

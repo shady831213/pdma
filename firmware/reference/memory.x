@@ -2,9 +2,7 @@
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 EXTERN(_start)
-MEMORY {
-    RAM (rwx) : ORIGIN = 0x80000000, LENGTH = 256K
-}
+INCLUDE regions.x
 _num_cores = 1;
 _stack_size = 16K;
 _heap_size = 64K;

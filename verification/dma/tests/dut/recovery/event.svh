@@ -150,8 +150,8 @@ class pdma_event_channel_reset_test extends pdma_event_boundary_test;
         end
         ch.await_reg(reset_reg,'1,0);
         check_unpublished(flow_);
-        flow_.cancel(global_scope);
-        if(peer!=null) peer.cancel(1);
+        env.device.cancel(flow_, global_scope);
+        if(peer!=null) env.device.cancel(peer, 1);
         flow_.open(settings()); flow_.submit(); flow_.expect_fence(); flow_.close();
         cases++;
     endtask

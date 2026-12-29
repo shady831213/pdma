@@ -44,7 +44,7 @@ class control_test extends firmware_test;
     task main_phase(uvm_phase phase);
         word_t data;
         phase.raise_objection(this);
-        pf=new(bus,memory);
+        pf=new(bus,platform.memory,platform.allocator);
         fork monitor_responses(); join_none
         boot_hart();
         pf.publish();

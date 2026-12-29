@@ -12,7 +12,7 @@ outside the data path.
 | Layer | Responsibility | Current status |
 | --- | --- | --- |
 | Copy Engine core | Channel arbitration, command execution, completion, fault/resume and independent channel reset | Rust functional model and DMA RTL for nine command families, plus context Drain/Abort |
-| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Managed model implemented. The [control-plane reference](docs/rtl/subsystem.md) runs RV32 firmware against real DMA Admin and management registers |
+| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Managed model implemented. The [reference subsystem](docs/rtl/subsystem.md) runs RV32 firmware, grants PF Work access and executes DMA commands against shared memory |
 | Integration platform | Trusted requester identity, memory backing/translation, interconnect and interrupt transport | Injected model capabilities; actual PCIe/IOMMU integration unimplemented |
 
 Function/context isolation and Default/PASID bindings are modeled under the
@@ -46,7 +46,8 @@ AXI5 profiles can enable native Atomic and Semaphore independently for
 32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
 The managed reference leaves the CPU outside PDMA. PF control rings and
 doorbell interrupts drive real firmware acquisition on the reference board.
-The Work port stays idle pending Function enforcement and data-path integration.
+The PF Work aperture admits only its open channels. The reference system
+uses a single Default address space shared by firmware, PF software and DMA.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 [verification results](verification/dma/results.md).
 
@@ -59,8 +60,9 @@ See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 | `subsystem/` | Managed peripheral RTL consuming the DMA package |
 | `integration/` | Concrete DMA profiles and managed reference composition |
 | `firmware/` | Bare-metal control firmware and reference RISC-V board |
-| [`verification/subsystem/`](verification/subsystem/README.md) | Terminus and UVM boot, control and permissions tests |
-| `verification/dma/` | System-level RTL testbench, VIP integration and scenarios |
+| [`verification/subsystem/`](verification/subsystem/README.md) | Terminus and UVM tests for boot, permissions, control rings, mailbox RPC and DMA |
+| [`verification/dma_vip/`](verification/README.md) | Shared AXI agents, DMA register model, channel drivers, IRQ service and task checks |
+| `verification/dma/` | Standalone DMA testbench, coverage and scenarios |
 | `impl/dma/` | Synthesis, timing constraints and CDC/RDC analysis |
 | `tools/rtl-flow/` | Toolchain and shared flow integration |
 | `docs/rtl/` | RTL architecture decisions and model-to-hardware mapping |

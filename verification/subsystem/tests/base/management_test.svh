@@ -1,8 +1,9 @@
 virtual class management_test extends uvm_test;
     virtual subsystem_bus bus;
+    subsystem_platform platform;
     typedef logic [31:0] word_t;
     localparam word_t WINDOWS = 'h1000;
-    localparam int CHANNELS = 2;
+    localparam int CHANNELS = `PDMA_CHANNEL_COUNT;
     localparam word_t READY = BOOT_STATE_READY << BOOT_STATE_LSB;
     localparam word_t FAILED = (BOOT_STATE_FAILED << BOOT_STATE_LSB) |
                                (BOOT_ERROR_WINDOWSETUP << BOOT_ERROR_LSB);
@@ -11,8 +12,17 @@ virtual class management_test extends uvm_test;
         super.new(name, parent);
     endfunction
 
+    // A scenario can select defaults before explicit run options apply.
+    virtual function void configure(subsystem_configuration cfg);
+    endfunction
+
     function void build_phase(uvm_phase phase);
+        subsystem_configuration cfg=new;
         super.build_phase(phase);
+        configure(cfg);
+        cfg.apply_options();
+        platform=subsystem_platform::type_id::create("platform",this);
+        platform.cfg=cfg;
         if (!uvm_config_db#(virtual subsystem_bus)::get(this, "", "bus", bus))
             `uvm_fatal("BOOT", "Missing bus")
     endfunction
@@ -41,6 +51,16 @@ virtual class management_test extends uvm_test;
         word_t data;
         bus.transfer(bus.pf, 0, BOOT_OFFSET, 0, data);
         if (value !== data) `uvm_fatal("BOOT", $sformatf("observed %h expected %h", data, value))
+    endtask
+
+    task expect_work_denied(int ch);
+        uvm_status_e status;
+        uvm_reg_data_t data;
+        uvm_reg rg=platform.registers.channels_block[ch].control_block.irq_block.mask_reg;
+        rg.write(status,1,UVM_FRONTDOOR);
+        if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Write to unauthorized channel")
+        rg.read(status,data,UVM_FRONTDOOR);
+        if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Read from unauthorized channel")
     endtask
 
     task check_permissions();

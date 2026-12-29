@@ -21,7 +21,7 @@ class pdma_sg_reset_receipt_test extends pdma_base_test;
     endtask
     protected virtual task configure_owner_return(); endtask
     protected virtual task finish_returns(pdma_task_flow owner,pdma_task_flow peer);
-        owner.cancel();
+        env.device.cancel(owner);
         if(peer!=null) begin
             if(peer.job.read_fence(env.memory)!==0)
                 `uvm_fatal("SG_RESET_PEER","A foreign list receipt completed the peer")
@@ -92,8 +92,8 @@ class pdma_sg_reset_malformed_receipt_test extends pdma_sg_reset_receipt_test;
         platform.fault_enabled=0;
         env.device.driver.request_reset();
         if(peer!=null) platform.held[1].suspend_response=0;
-        owner.cancel(1);
-        if(peer!=null) peer.cancel(1);
+        env.device.cancel(owner, 1);
+        if(peer!=null) env.device.cancel(peer, 1);
     endtask
 endclass
 
@@ -139,7 +139,7 @@ class pdma_sg_reset_walk_test extends pdma_base_test;
                 join
                 platform.held.delete();
                 if(job.read_fence(env.memory)!==0) `uvm_fatal("SG_RESET_WALK","Fence overtook the interrupted SG Copy")
-                flow_.cancel(); cases++;
+                env.device.cancel(flow_); cases++;
             end
         end
         begin
@@ -184,7 +184,7 @@ class pdma_sg_span_reset_test extends pdma_base_test;
             for(int i=0;i<beat_bytes;i++)
                 if(env.memory.read_byte(job.address_at(1,i))!==job.expected[i])
                     `uvm_fatal("SG_RESET_DATA","Accepted first-span write lost its data")
-            platform.held.delete(); flow_.cancel(); cases++;
+            platform.held.delete(); env.device.cancel(flow_); cases++;
         end
         begin
             pdma_sg_task next_job=new;

@@ -4,7 +4,11 @@ use nix::{
     sys::signal::{Signal, killpg},
     unistd::Pid,
 };
-use pdma_cosim_link::SOCKET;
+use pdma_cosim_link::{
+    SOCKET,
+    platform::{BOARD_ENV, FILE_ENV, Layout},
+};
+mod options;
 use std::{
     env,
     fs::{self, File},
@@ -111,20 +115,39 @@ fn main() -> io::Result<()> {
     let dir = path()?;
     let mut rtl = Command::new(path()?.canonicalize()?);
     let mut iss = Command::new(path()?.canonicalize()?);
-    iss.arg(path()?.canonicalize()?);
+    let elf = path()?.canonicalize()?;
+    iss.arg(&elf);
+    rtl.env("PDMA_COSIM_ELF", &elf);
     let test = args.next().unwrap_or_default();
-    if test != "boot" && test != "control" && test != "permissions" {
+    if !matches!(
+        test.to_str(),
+        Some("boot" | "control" | "permissions" | "mailbox" | "dma")
+    ) {
         return Err(io::Error::other("unknown test"));
+    }
+    iss.env_remove("PDMA_MAILBOX_TEST");
+    if test == "mailbox" {
+        iss.env("PDMA_MAILBOX_TEST", "1");
     }
     rtl.arg(format!("+UVM_TESTNAME={}_test", test.to_string_lossy()));
     let secs = args
         .next()
         .and_then(|s| s.to_str()?.parse::<u64>().ok())
-        .filter(|s| *s > 0 && args.next().is_none())
+        .filter(|s| *s > 0)
         .ok_or_else(|| io::Error::other("expected positive timeout"))?;
     let interrupted = Arc::new(AtomicBool::new(false));
     let flag = interrupted.clone();
     ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
+    // Created on the simulation host. Drop peers before unlinking the file.
+    let shared = tempfile::NamedTempFile::new()?;
+    let board = fs::read_to_string(elf.with_file_name("platform.toml"))?;
+    let layout = Layout::parse(&board)?;
+    options::configure(&mut rtl, layout, args)?;
+    layout.initialize(shared.as_file())?;
+    rtl.env(BOARD_ENV, &board);
+    iss.env(BOARD_ENV, &board);
+    rtl.env(FILE_ENV, shared.path());
+    iss.env(FILE_ENV, shared.path());
     let mut peers = Vec::new();
     if test != "permissions" {
         peers.push(("iss", &mut iss));

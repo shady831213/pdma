@@ -221,7 +221,8 @@ corresponding owners.
 | `rtl/src/dma/{registers,execution,memory}` | Register interface/storage, command/window lifetime, bus endpoints respectively |
 | `common_cell` dependency from my-veryl-cells | Reusable hardware, component-owned constraint queries and passive custody checker definitions |
 | `tech_cell_generic` dependency from my-veryl-cells | Generic RAM providers; no technology deployment |
-| `verification/dma/env` | Platform/VIP assembly, software operations, flow lifetime, result checking and passive observations |
+| [`verification/dma_vip`](../../verification/README.md) | AXI integration, channel drivers, IRQ handling, task lifetime and result checking shared with the managed subsystem |
+| `verification/dma/env` | Standalone platform assembly, device-level software, reset and coverage collection |
 | `verification/dma/tests` | Independently selectable DUT/TB scenarios and standalone oracles |
 | `verification/dma/tb` | DUT/VIP wiring, explicit binds and generated software-facing packages |
 | `impl/dma` | Integration profiles, explicit full-design reviews and design qualification |
@@ -245,7 +246,8 @@ the pinned packages. See [tool ownership](../../tools/rtl-flow/README.md).
    Genus/VC logic lives under tools. The old DC implementation path was removed.
    Earlier DC results remain history, not current qualification.
 4. **Mixed verification source roles.** Environment and scenario packages are
-   separate. Generated SV lives under `tb/generated`; checker definitions and DUT
+   separate. The standalone layouts live under `tb/generated` and both benches use
+   the register model in `dma_vip/registers/generated`. Checker definitions and DUT
    binds have different owners. Software task construction/allocation is separate
    from observed results and passive coverage data. Channels still own rings.
 5. **Incomplete process ownership.** Compile, simulation, schema, coverage and

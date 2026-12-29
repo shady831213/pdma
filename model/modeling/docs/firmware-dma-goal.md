@@ -43,8 +43,10 @@ measured DMA configurations. They do not qualify additional peripheral hardware.
 
 The [managed reference](../../../docs/rtl/subsystem.md) runs RV32 firmware
 against the DMA discovery and permission registers. A PF can acquire channels
-through the shared control rings and interrupt path. Next enforce Work
-access and verify a managed grant, Copy, Fence and release. Validate integration reset separately at transaction level.
+through the shared control rings and interrupt path. The reference PF Work
+port gates channel access by owner and open state. A granted channel can copy
+a control response and populate the next request using Copy, Fence64 and Trap.
+Live channel release and integration reset still need transaction-level verification.
 The platform continues to supply the CPU and its memory system.
 
 The 2026-10-29 overlap clarification restates software ownership: no hardware

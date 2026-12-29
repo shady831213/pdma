@@ -152,7 +152,7 @@ class pdma_abort_parked_reset_test extends pdma_base_test;
             env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_ChannelStopped,scope,platform.poll_limit);
             if(job.read_fence(env.memory)!==0) `uvm_fatal("ABORT_RESET","Faulting Fence became visible")
             platform.hold_read_end=0; platform.held[0].suspend_response=0;
-            platform.held.delete(); platform.fault_enabled=0; flow_.cancel();
+            platform.held.delete(); platform.fault_enabled=0; env.device.cancel(flow_);
             env.control.request_maintenance(0,job.fence_context,scope);
             env.control.expect_maintenance(pdma_rtl_MaintenanceState::Status_Success,0,platform.poll_limit);
             flow_.open(single_burst_copy()); flow_.submit(); flow_.expect_fence(); flow_.close(); cases++;

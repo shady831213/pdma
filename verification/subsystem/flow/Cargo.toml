@@ -9,3 +9,4 @@ publish = false
 pdma-cosim-link = { path = "../link" }
 nix = { version = "0.31", features = ["signal"] }
 ctrlc = { version = "3.5", features = ["termination"] }
+tempfile = "3"

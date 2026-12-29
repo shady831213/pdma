@@ -1,5 +1,5 @@
 use crate::{Completion, Dma, Error, Flow};
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 
 #[cfg(test)]
 mod tests;
@@ -17,9 +17,9 @@ impl<M, SB> Stage<Dma<M, SB>> for Retire {
         &mut self,
         dma: &mut Dma<M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<(), Error> {
+    ) -> StepOutcome<(), Error> {
         let Some(outputs) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         let mut result = Ok(());
         for (_, flow) in outputs {
@@ -44,6 +44,6 @@ impl<M, SB> Stage<Dma<M, SB>> for Retire {
             }
             result = result.and(outcome);
         }
-        Ok(StepOutcome::Complete(result))
+        StepOutcome::Complete(result)
     }
 }

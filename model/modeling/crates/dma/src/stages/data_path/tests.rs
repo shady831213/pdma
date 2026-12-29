@@ -1,6 +1,6 @@
 use crate::{ChunkInput, CommandRequest, Dma, Error, ExecutionContext, Fetch, Flow, Retire};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Operation, Stage, StepOutcome};
 use pdma_model_contract::dma::{ChannelBlock, ChannelId, Command, CommandRegisters};
 use std::{cell::Cell, convert::Infallible, rc::Rc};
 
@@ -34,25 +34,24 @@ fn reset_waits_for_resident_child_to_observe_and_complete_cleanup() -> TestResul
             &mut self,
             context: &mut ExecutionContext<'_, M, SB>,
             input: &mut Option<Self::Input>,
-        ) -> StepResult<Self::Output, Infallible> {
+        ) -> StepOutcome<Self::Output, Infallible> {
             if self.pending.is_none() {
                 self.pending = input.take();
             }
             let Some(pending) = self.pending.as_ref() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             self.entered.set(true);
             if let Err(error) = pending.lifecycle(context) {
                 self.observations.set(self.observations.get() + 1);
                 if self.observations.get() == 2 {
-                    let pending = self
-                        .pending
-                        .take()
-                        .ok_or(hw_model_pipeline::RunError::Exhausted)?;
-                    return Ok(StepOutcome::Complete(Ok(pending.stop(error))));
+                    let Some(pending) = self.pending.take() else {
+                        return StepOutcome::InProgress;
+                    };
+                    return StepOutcome::Complete(Ok(pending.stop(error)));
                 }
             }
-            Ok(StepOutcome::InProgress)
+            StepOutcome::InProgress
         }
     }
     // Given: the execution graph owns unfinished local work.
@@ -177,10 +176,10 @@ fn custom_domain_stop_passes_through_retirement() -> TestResult {
             &mut self,
             _: &mut ExecutionContext<'_, M, SB>,
             input: &mut Option<Self::Input>,
-        ) -> StepResult<Self::Output, Infallible> {
-            Ok(input.take().map_or(StepOutcome::InProgress, |flow| {
+        ) -> StepOutcome<Self::Output, Infallible> {
+            input.take().map_or(StepOutcome::InProgress, |flow| {
                 StepOutcome::Complete(Ok(flow.stop(Error::Routing)))
-            }))
+            })
         }
     }
     let mut dma = crate::stages::tests::queued_copy(0x1100, false)?;
@@ -217,7 +216,7 @@ fn custom_tail_preserves_first_domain_stop() -> TestResult {
     assert_eq!(stopped.status(), Err(Error::Reset));
     let mut input = Some(vec![(0, stopped)]);
     assert_eq!(
-        Retire.step(&mut dma, &mut input)?,
+        Retire.step(&mut dma, &mut input),
         StepOutcome::Complete(Err(Error::Reset))
     );
     assert!(input.is_none());

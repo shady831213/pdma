@@ -5,7 +5,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
 use pdma_model_dma::{ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy};
 use support::{TestResult, command, setup, submit};
 
@@ -20,9 +20,9 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for FillChunk {
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(mut payload) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         if let Some(data) = payload.data_mut() {
             match data.bytes_mut() {
@@ -30,10 +30,10 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for FillChunk {
                     assert_eq!(bytes.len(), 4);
                     bytes.fill(0x5a);
                 }
-                Err(error) => return Ok(StepOutcome::Complete(Ok(payload.stop(error)))),
+                Err(error) => return StepOutcome::Complete(Ok(payload.stop(error))),
             }
         }
-        Ok(StepOutcome::Complete(Ok(payload)))
+        StepOutcome::Complete(Ok(payload))
     }
 }
 

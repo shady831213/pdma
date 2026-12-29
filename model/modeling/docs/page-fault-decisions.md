@@ -715,7 +715,7 @@ or a second execution trait. Static-only composition remains the framework contr
 
 Moving state into hardware must not make asynchronous cancellation reset it.
 Drivers retain unaccepted input and terminal receipts; canceling a driving future
-does not flush the stages. Results and call errors survive cancellation during
+does not flush the stages. Terminal results, including typed stage failures, survive cancellation during
 the terminal yield without replaying effects.
 
 A contextless flush prototype exposed a real lifecycle bug: it erased Selected's
@@ -754,8 +754,8 @@ care because several children may have accepted work: on the first domain/routin
 error it stops admission and discards its own unaccepted values, but continues
 accepted children until they complete before reporting the retained error. It must
 not silently drop those continuations, reset them, or report premature completion.
-Call errors do not establish termination and preserve graph state for further
-driving. Canceling a driving future likewise does not terminate hardware.
+A driver budget can run out between steps. The graph and operation retain
+their state for the next call. Canceling a driving future likewise does not terminate hardware.
 
 This correction keeps lifecycle semantics in the hardware model and value-flow
 semantics in the generic framework. Custom DMA stages share the same obligation:
@@ -784,7 +784,12 @@ data, bubbles and domain stops. Execution stages have Error=Infallible: they rep
 domain stops as data, so Then reaches Retire on every such path. Custom stages
 retain Flow while busy, observe lifecycle before further effects, and return its
 typed result after local cleanup. They do not manually release ownership tickets.
-Raw RunError is still a driving error that retains unfinished work.
+In hw-model-pipeline 0.3 a stage returns StepOutcome directly. A blocked child
+returns InProgress so other active ports can advance in the same sweep. Returning
+a driving error from a waiting child used to skip later ports, which could include
+the producer needed to unblock it. RunError now belongs to drivers. BudgetExhausted
+permits resumption and Exhausted rejects driving after terminal delivery.
+Internal routing errors in an accepted command travel in its Flow to Retire.
 
 Retire consumes the completed Flow and updates its hardware owner. Publication
 still owns response writes and IRQ updates; parking still owns fault checkpoints
@@ -874,9 +879,9 @@ An empty child result alone does not imply continuation. A retained stop, releas
 grant, or stored stopping response ends this execution path; a next chunk requires
 valid lifecycle and installed traversal with remaining bytes. A real completion
 is forwarded unchanged. Fault parking therefore exits even if software has already
-written RESUME, since that does not restore the old grant. Raw driving errors
-preserve the pending input and child's continuation; reset is handled by child
-steps and subsequent ordinary retirement, not forced cleanup by the composite.
+written RESUME, since that does not restore the old grant. Budget exhaustion
+preserves the pending input and the child's continuation. Child steps and
+ordinary retirement handle reset.
 
 Continue requests and their RR special case are removed. Occupied execution
 backpressures all candidates; fresh or resumed work is arbitrated after the owner

@@ -7,7 +7,7 @@ use pdma_model_contract::dma::{
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryAccessError, MemoryRegion, SharedMemory};
-use hw_model_pipeline::{Arbitration, Operation, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{Arbitration, Operation, Stage, StepOutcome, Then};
 use pdma_model_dma::{Candidate, CommandRequest, Dma, Fetch, FetchedCommand, RoundRobin};
 use std::cell::RefCell;
 
@@ -175,10 +175,10 @@ impl<M, SB> Stage<Dma<M, SB>> for WorkChannel {
         &mut self,
         _: &mut Dma<M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
-        Ok(input.take().map_or(StepOutcome::InProgress, |task| {
+    ) -> StepOutcome<Self::Output, Self::Error> {
+        input.take().map_or(StepOutcome::InProgress, |task| {
             StepOutcome::Complete(Ok(task.map(|command| command.channel())))
-        }))
+        })
     }
 }
 

@@ -1,5 +1,5 @@
 use super::*;
-use hw_model_pipeline::{HardwareDriver, Stage, StepResult, Then};
+use hw_model_pipeline::{HardwareDriver, Stage, Then};
 use pdma_model_dma::{Completion, ExecutionContext, PrepareChunk, ReadCopy, WriteCopy};
 use std::{cell::Cell, rc::Rc};
 
@@ -13,14 +13,14 @@ impl Stage<ExecutionContext<'_, Paged>> for ObserveCompletion {
         &mut self,
         _: &mut ExecutionContext<'_, Paged>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(completion) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         if completion.data().is_some() {
             self.0.set(self.0.get() + 1);
         }
-        Ok(StepOutcome::Complete(Ok(completion)))
+        StepOutcome::Complete(Ok(completion))
     }
 }
 

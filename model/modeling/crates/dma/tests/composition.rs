@@ -8,7 +8,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
-use hw_model_pipeline::{HardwareDriver, Operation, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{HardwareDriver, Operation, Stage, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Event, EventCode, EventRaw, EventRegisters,
 };
@@ -27,17 +27,17 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for InvertPayload {
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(mut payload) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         if let Some(data) = payload.data_mut() {
             match data.bytes_mut() {
                 Ok(bytes) => bytes.iter_mut().for_each(|byte| *byte = !*byte),
-                Err(error) => return Ok(StepOutcome::Complete(Ok(payload.stop(error)))),
+                Err(error) => return StepOutcome::Complete(Ok(payload.stop(error))),
             }
         }
-        Ok(StepOutcome::Complete(Ok(payload)))
+        StepOutcome::Complete(Ok(payload))
     }
 }
 
@@ -124,13 +124,13 @@ fn failed_read_consumes_its_transient_state_without_repeating_the_event() -> Tes
     let mut state = Some(chunk);
     // When: the owner reports the read failure at its originating stage.
     assert!(
-        matches!(read.step(&mut device.execution_context(), &mut state)?, StepOutcome::Complete(Ok(flow)) if flow.status() == Err(Error::Halted))
+        matches!(read.step(&mut device.execution_context(), &mut state), StepOutcome::Complete(Ok(flow)) if flow.status() == Err(Error::Halted))
     );
     // Then: consumed input cannot replay the memory access or report a second event.
     assert!(state.is_none());
     assert!(matches!(
         read.step(&mut device.execution_context(), &mut state),
-        Ok(StepOutcome::InProgress)
+        StepOutcome::InProgress
     ));
     assert_eq!(
         support::read_word(

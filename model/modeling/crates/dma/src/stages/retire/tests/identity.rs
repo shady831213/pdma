@@ -56,7 +56,7 @@ fn substituted_progress_cannot_select_a_different_channel_than_its_flow_owner() 
     );
     let mut failed = Some(vec![(0, output.finish())]);
     assert_eq!(
-        Retire.step(&mut owner, &mut failed)?,
+        Retire.step(&mut owner, &mut failed),
         StepOutcome::Complete(Err(Error::Routing))
     );
     finish(&mut Retire, &mut other, vec![(0, other_owner)])?;

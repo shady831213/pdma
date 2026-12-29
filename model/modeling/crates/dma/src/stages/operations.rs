@@ -5,7 +5,7 @@ mod word;
 
 use crate::{Completion, ExecutionContext, FetchedCommand, Flow, MemoryFailure};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_contract::dma::{Event, EventCode};
 
 #[derive(Debug)]
@@ -44,7 +44,7 @@ where
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.state.is_none() {
             self.state = input.take().map(|flow| {
                 let value = flow.value.and_then(|fetched| {
@@ -57,29 +57,26 @@ where
         }
         Flow::advance(&mut self.state, context, |state, context| {
             let Some(operand) = state.as_ref().copied() else {
-                return Ok(StepOutcome::Complete(Ok(None)));
+                return StepOutcome::Complete(Ok(None));
             };
             let work = context.work();
             match context.ready(work) {
                 Ok(true) => {}
-                Ok(false) => return Ok(StepOutcome::InProgress),
+                Ok(false) => return StepOutcome::InProgress,
                 Err(error) => {
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Err(error)));
+                    return StepOutcome::Complete(Err(error));
                 }
             }
             let result = operand.execute(context);
             match result {
-                Ok(Progress::More) => return Ok(StepOutcome::InProgress),
+                Ok(Progress::More) => return StepOutcome::InProgress,
                 Ok(Progress::Yield) => {
                     *context.active = None;
                     context.changed();
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Ok(None)));
+                    return StepOutcome::Complete(Ok(None));
                 }
                 Err(Failure::Fault) => {
-                    *state = None;
-                    return Ok(StepOutcome::Complete(context.park(work).map(|()| None)));
+                    return StepOutcome::Complete(context.park(work).map(|()| None));
                 }
                 Ok(Progress::Done) => {}
                 Err(Failure::Stop(code)) => {
@@ -89,12 +86,10 @@ where
                         .as_ref()
                         .map_or(0, |accepted| accepted.fill_completed);
                     let event = Event::stopping(operand.id(), code, bytes_completed);
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Err(context.report(&event))));
+                    return StepOutcome::Complete(Err(context.report(&event)));
                 }
             }
-            *state = None;
-            Ok(StepOutcome::Complete(Ok(Some(Completion { work }))))
+            StepOutcome::Complete(Ok(Some(Completion { work })))
         })
     }
 }

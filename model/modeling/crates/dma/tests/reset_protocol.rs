@@ -6,7 +6,7 @@ use pdma_model_contract::dma::ChannelConfiguration;
 /// Shared raw-bus fixtures.
 pub mod support;
 
-use hw_model_pipeline::{Operation, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRegisters, CommandRegisters, DmaControl, DmaRegisters,
     EventRegisters,
@@ -32,10 +32,10 @@ impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for CommandExit {
         &mut self,
         _: &mut pdma_model_dma::ExecutionContext<'_, M>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
-        Ok(input.take().map_or(StepOutcome::InProgress, |flow| {
+    ) -> StepOutcome<Self::Output, Self::Error> {
+        input.take().map_or(StepOutcome::InProgress, |flow| {
             StepOutcome::Complete(Ok(flow))
-        }))
+        })
     }
 }
 

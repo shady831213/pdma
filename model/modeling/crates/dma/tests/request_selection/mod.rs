@@ -131,7 +131,7 @@ fn busy_read_retains_its_chunk_and_leaves_the_next_offer_untouched() -> TestResu
     let mut read = ReadCopy::default();
     let mut input = Some(chunk);
     assert!(matches!(
-        read.step(&mut device.execution_context(), &mut input)?,
+        read.step(&mut device.execution_context(), &mut input),
         StepOutcome::InProgress
     ));
     assert!(input.is_none());
@@ -142,12 +142,11 @@ fn busy_read_retains_its_chunk_and_leaves_the_next_offer_untouched() -> TestResu
     let request = context.install_progress(progress);
     let mut next = Some(finish(&mut PrepareChunk::default(), &mut context, request)?);
     assert!(matches!(
-        read.step(&mut device.execution_context(), &mut next)?,
+        read.step(&mut device.execution_context(), &mut next),
         StepOutcome::InProgress
     ));
     device.write(enable, &1_u32.to_le_bytes())?;
-    let StepOutcome::Complete(Ok(payload)) =
-        read.step(&mut device.execution_context(), &mut next)?
+    let StepOutcome::Complete(Ok(payload)) = read.step(&mut device.execution_context(), &mut next)
     else {
         return Err("retained chunk was lost".into());
     };

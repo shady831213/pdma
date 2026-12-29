@@ -189,10 +189,7 @@ fn pipeline_copies_with_an_independent_flat_store() -> TestResult {
     let mut completed = false;
     // When
     for _ in 0..32 {
-        match hardware
-            .step(&mut device.execution_context(), &mut state)
-            .map_err(|error| format!("{error:?}"))?
-        {
+        match hardware.step(&mut device.execution_context(), &mut state) {
             StepOutcome::InProgress => {}
             StepOutcome::Complete(result) => {
                 assert_eq!(

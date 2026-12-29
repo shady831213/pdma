@@ -44,9 +44,7 @@ fn stopping_irq_and_event_occupancy_follow_their_independent_causes() -> TestRes
     )?);
     // When
     for _ in 0..32 {
-        let outcome = hardware
-            .step(&mut device.execution_context(), &mut state)
-            .map_err(|error| format!("{error:?}"))?;
+        let outcome = hardware.step(&mut device.execution_context(), &mut state);
         // Then
         let irq = device.irq();
         let published = read_word(&mut device, EVENT_PRODUCER)?;

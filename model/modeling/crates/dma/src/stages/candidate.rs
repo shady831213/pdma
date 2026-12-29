@@ -1,5 +1,5 @@
 use crate::{CommandSnapshot, Dma, Error, Work};
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_contract::dma::ChannelId;
 use pdma_model_contract::ring::Ring;
 
@@ -56,11 +56,11 @@ impl<M, SB> Stage<Dma<M, SB>> for Candidate {
         &mut self,
         device: &mut Dma<M, SB>,
         input: &mut Option<()>,
-    ) -> StepResult<Self::Output, Error> {
+    ) -> StepOutcome<Self::Output, Error> {
         if input.take().is_none() {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         }
-        Ok(StepOutcome::Complete(device.command_request(self.0)))
+        StepOutcome::Complete(device.command_request(self.0))
     }
 }
 

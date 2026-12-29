@@ -1,4 +1,4 @@
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_dma::{ChunkInput, ExecutionContext, Flow};
 use std::{cell::Cell, rc::Rc};
 
@@ -14,28 +14,26 @@ impl<M> Stage<ExecutionContext<'_, M>> for Stalled {
         &mut self,
         context: &mut ExecutionContext<'_, M>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.0.is_none() {
             self.0 = input.take();
         }
         let Some(flow) = self.0.as_ref() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         self.1.set(self.1.get().max(1));
-        Ok(match flow.lifecycle(context) {
+        match flow.lifecycle(context) {
             Ok(()) => StepOutcome::InProgress,
             Err(error) => {
                 self.1.set(self.1.get() + 1);
                 if self.1.get() == 2 {
-                    return Ok(StepOutcome::InProgress);
+                    return StepOutcome::InProgress;
                 }
-                StepOutcome::Complete(Ok(self
-                    .0
-                    .take()
-                    .ok_or(hw_model_pipeline::RunError::Exhausted)?
-                    .stop(error)))
+                self.0.take().map_or(StepOutcome::InProgress, |flow| {
+                    StepOutcome::Complete(Ok(flow.stop(error)))
+                })
             }
-        })
+        }
     }
 }
 
@@ -48,7 +46,7 @@ impl<M> Stage<ExecutionContext<'_, M>> for PendingTail {
         &mut self,
         _: &mut ExecutionContext<'_, M>,
         _: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
-        Ok(StepOutcome::InProgress)
+    ) -> StepOutcome<Self::Output, Self::Error> {
+        StepOutcome::InProgress
     }
 }

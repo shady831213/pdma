@@ -58,7 +58,7 @@ fn read_failure_publishes_before_any_downstream_stage_runs() -> TestResult {
     );
     let mut write = WriteCopy::default();
     assert!(matches!(
-        write.step(&mut dma.execution_context(), &mut output)?,
+        write.step(&mut dma.execution_context(), &mut output),
         StepOutcome::Complete(Ok(_))
     ));
     assert_eq!(read_word(&mut dma, producer)?, 1);
@@ -78,8 +78,7 @@ fn failing_read_reports_fatal_storage_failure_without_a_publisher() -> TestResul
     let mut stage = Then::new(PrepareChunk::default(), ReadCopy::default());
     let mut finished = false;
     for _ in 0..64 {
-        if let StepOutcome::Complete(result) =
-            stage.step(&mut dma.execution_context(), &mut input)?
+        if let StepOutcome::Complete(result) = stage.step(&mut dma.execution_context(), &mut input)
         {
             assert_eq!(
                 result?.status(),
@@ -136,7 +135,7 @@ fn reset_between_chunk_preparation_and_read_prevents_error_publication() -> Test
     let mut chunk = None;
     for _ in 0..64 {
         if let StepOutcome::Complete(result) =
-            prepare.step(&mut dma.execution_context(), &mut input)?
+            prepare.step(&mut dma.execution_context(), &mut input)
         {
             chunk = Some(result?);
             break;
@@ -152,7 +151,7 @@ fn reset_between_chunk_preparation_and_read_prevents_error_publication() -> Test
     dma.write(reset, &1_u32.to_le_bytes())?;
     assert_eq!(read_word(&mut dma, reset)?, 1);
     let StepOutcome::Complete(result) =
-        ReadCopy::default().step(&mut dma.execution_context(), &mut chunk)?
+        ReadCopy::default().step(&mut dma.execution_context(), &mut chunk)
     else {
         return Err("stale read did not terminate".into());
     };
@@ -161,7 +160,7 @@ fn reset_between_chunk_preparation_and_read_prevents_error_publication() -> Test
     assert!(!dma.irq());
     let mut terminal = Some(vec![(0, flow.finish())]);
     assert_eq!(
-        pdma_model_dma::Retire.step(&mut dma, &mut terminal)?,
+        pdma_model_dma::Retire.step(&mut dma, &mut terminal),
         StepOutcome::Complete(Err(pdma_model_dma::Error::Reset))
     );
     assert_eq!(read_word(&mut dma, reset)?, 0);

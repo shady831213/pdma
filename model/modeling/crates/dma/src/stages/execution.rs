@@ -8,7 +8,7 @@ pub use validate::CheckRanges;
 pub(super) use validate::Install;
 
 use crate::{ChunkInput, Completion, Error, ExecutionContext, Flow};
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use std::convert::Infallible;
 
 /// Executes successive chunks of one accepted command through the same child graph.
@@ -47,16 +47,16 @@ where
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if !self.busy {
             let Some(input) = input.take() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             self.input = Some(input);
             self.busy = true;
         }
-        let output = match self.chunks.step(context, &mut self.input)? {
-            StepOutcome::InProgress => return Ok(StepOutcome::InProgress),
+        let output = match self.chunks.step(context, &mut self.input) {
+            StepOutcome::InProgress => return StepOutcome::InProgress,
             StepOutcome::Complete(Ok(output)) => output,
             StepOutcome::Complete(Err(error)) => match error {},
         };
@@ -82,17 +82,17 @@ where
         match next {
             Ok(Some(next)) => {
                 self.input = Some(Flow::new(output.work, Ok(Some(next))));
-                Ok(StepOutcome::InProgress)
+                StepOutcome::InProgress
             }
             Ok(None) => {
                 self.input = None;
                 self.busy = false;
-                Ok(StepOutcome::Complete(Ok(output)))
+                StepOutcome::Complete(Ok(output))
             }
             Err(error) => {
                 self.input = None;
                 self.busy = false;
-                Ok(StepOutcome::Complete(Ok(output.stop(error))))
+                StepOutcome::Complete(Ok(output.stop(error)))
             }
         }
     }

@@ -6,7 +6,7 @@ use crate::{
     FetchedCommand, Flow,
 };
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Dispatch, FanOut, Route, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{Dispatch, FanOut, Route, Stage, StepOutcome, Then};
 use pdma_model_contract::dma::{
     AtomicCommand, Command, FenceCommand, FillCommand, SemaphoreCommand, TimestampCommand,
     TrapCommand, WaitCommand, WriteCommand,
@@ -47,7 +47,7 @@ where
         &mut self,
         dma: &mut Dma<M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let context = &mut dma.execution_context();
         match self {
             Self::Copy(copy) => copy.step(context, input),
@@ -59,9 +59,9 @@ where
             Self::Fence(stage) => stage.step(context, input),
             Self::Trap(stage) => stage.step(context, input),
             Self::Timestamp(stage) => stage.step(context, input),
-            Self::Empty => Ok(input.take().map_or(StepOutcome::InProgress, |flow| {
+            Self::Empty => input.take().map_or(StepOutcome::InProgress, |flow| {
                 StepOutcome::Complete(Ok(flow.finish()))
-            })),
+            }),
         }
     }
 }

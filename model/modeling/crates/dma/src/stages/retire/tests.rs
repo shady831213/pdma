@@ -98,16 +98,16 @@ fn wrong_report_owner_cannot_stop_or_publish_into_a_channel() -> TestResult {
 }
 
 #[test]
-fn raw_error_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestResult {
+fn stall_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestResult {
     use crate::{ExecutionContext, Flow};
-    use hw_model_pipeline::{RunError, Stage, StepResult};
+    use hw_model_pipeline::Stage;
     use std::convert::Infallible;
 
-    struct RawTail {
+    struct StalledTail {
         pending: Option<Flow<crate::Completion>>,
-        called: bool,
+        entered: std::rc::Rc<std::cell::Cell<bool>>,
     }
-    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for RawTail {
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for StalledTail {
         type Input = Flow<crate::Completion>;
         type Output = Flow<crate::Completion>;
         type Error = Infallible;
@@ -115,23 +115,24 @@ fn raw_error_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestRe
             &mut self,
             context: &mut ExecutionContext<'_, M, SB>,
             input: &mut Option<Self::Input>,
-        ) -> StepResult<Self::Output, Infallible> {
+        ) -> StepOutcome<Self::Output, Infallible> {
             if self.pending.is_none() {
                 self.pending = input.take();
             }
             let Some(pending) = self.pending.as_ref() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
-            if !self.called {
-                self.called = true;
-                return Err(RunError::Exhausted);
+            if !self.entered.replace(true) {
+                return StepOutcome::InProgress;
             }
             let error = pending.lifecycle(context).err();
-            let output = self.pending.take().ok_or(RunError::Exhausted)?;
-            Ok(StepOutcome::Complete(Ok(match error {
+            let Some(output) = self.pending.take() else {
+                return StepOutcome::InProgress;
+            };
+            StepOutcome::Complete(Ok(match error {
                 Some(error) => output.stop(error),
                 None => output,
-            })))
+            }))
         }
     }
     // Given: an ordinary copy followed by a tail that consumes its owned result.
@@ -140,28 +141,26 @@ fn raw_error_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestRe
         Then::new(PrepareChunk::default(), ReadCopy::default()),
         WriteCopy::default(),
     ));
+    let entered = std::rc::Rc::new(std::cell::Cell::new(false));
     let mut hardware = dma.hardware_with(Then::new(
         pipeline,
-        RawTail {
+        StalledTail {
             pending: None,
-            called: false,
+            entered: std::rc::Rc::clone(&entered),
         },
     ));
     let mut operation = Operation::new(());
-    let mut raw_error = false;
-    // When: the post-execution tail returns a raw error after consuming the Flow.
+    // The post-execution tail accepts the owned Flow and stalls before retirement.
     for _ in 0..256 {
-        match operation.step(&mut hardware, &mut dma) {
-            Err(RunError::Exhausted) => {
-                raw_error = true;
-                break;
-            }
-            result => {
-                let _ = result?;
-            }
+        assert_eq!(
+            operation.step(&mut hardware, &mut dma)?,
+            StepOutcome::InProgress
+        );
+        if entered.get() {
+            break;
         }
     }
-    assert!(raw_error);
+    assert!(entered.get());
     assert!(!operation.is_complete());
     assert!(dma.channels.get(1).ok_or("channel")?.resident.is_some());
     assert_eq!(
@@ -188,5 +187,55 @@ fn raw_error_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestRe
     dma.memory
         .read(0x1300.into(), MemoryAlignment::ONE, &mut bytes)?;
     assert_eq!(bytes, [1, 3, 5, 7]);
+    Ok(())
+}
+
+#[test]
+fn invalid_chunk_reaches_retire_without_a_memory_effect_or_a_stranded_owner() -> TestResult {
+    use crate::{Chunk, ExecutionContext, Flow};
+    use hw_model_pipeline::Stage;
+    use std::convert::Infallible;
+
+    struct Oversize;
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Oversize {
+        type Input = Flow<Chunk>;
+        type Output = Flow<Chunk>;
+        type Error = Infallible;
+        fn step(
+            &mut self,
+            _: &mut ExecutionContext<'_, M, SB>,
+            input: &mut Option<Self::Input>,
+        ) -> StepOutcome<Self::Output, Infallible> {
+            let Some(mut flow) = input.take() else {
+                return StepOutcome::InProgress;
+            };
+            if let Some(chunk) = flow.data_mut() {
+                chunk.length = crate::COPY_CHUNK_BYTES + 1;
+            }
+            StepOutcome::Complete(Ok(flow))
+        }
+    }
+    let mut dma = queued_channel(ChannelId::new(1))?;
+    let chunks = Then::new(
+        Then::new(PrepareChunk::default(), Oversize),
+        Then::new(ReadCopy::default(), WriteCopy::default()),
+    );
+    let mut hardware = dma.hardware_with(crate::CommandExecution::new(chunks));
+    let mut op = Operation::new(());
+    for _ in 0..128 {
+        if let StepOutcome::Complete(result) = op.step(&mut hardware, &mut dma)? {
+            assert_eq!(result, Err(Error::Routing));
+            break;
+        }
+    }
+    assert!(op.is_complete());
+    let channel = dma.channels.get(1).ok_or("channel")?;
+    assert!(channel.resident.is_none());
+    assert!(channel.work.is_none());
+    assert_eq!(channel.event.pointers().producer, 0);
+    let mut destination = [0; 4];
+    dma.memory
+        .read(0x1300.into(), MemoryAlignment::ONE, &mut destination)?;
+    assert_eq!(destination, [0; 4]);
     Ok(())
 }

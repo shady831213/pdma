@@ -4,9 +4,7 @@ mod tests;
 use super::opcodes::{Branches, branches};
 use super::{Candidate, Retire};
 use crate::{CommandRequest, Completion, Dma, Error, Flow, Pipeline, RoundRobin};
-use hw_model_pipeline::{
-    Arbitrate, BranchError, FanIn, MapError, Stage, StepOutcome, StepResult, Then,
-};
+use hw_model_pipeline::{Arbitrate, BranchError, FanIn, MapError, Stage, StepOutcome, Then};
 use pdma_model_contract::dma::ChannelId;
 use std::convert::Infallible;
 
@@ -77,26 +75,25 @@ where
     type Input = ();
     type Output = ();
     type Error = Error;
-    fn step(&mut self, dma: &mut Dma<M, SB>, input: &mut Option<()>) -> StepResult<(), Error> {
+    fn step(&mut self, dma: &mut Dma<M, SB>, input: &mut Option<()>) -> StepOutcome<(), Error> {
         if !self.busy {
             if input.take().is_none() {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             }
             self.input = Some(vec![(); self.count]);
             self.busy = true;
         }
         let result = self.graph.step(dma, &mut self.input);
-        if matches!(result, Ok(StepOutcome::Complete(_))) {
+        if matches!(result, StepOutcome::Complete(_)) {
             self.busy = false;
             self.input = None;
         }
         match result {
-            Ok(StepOutcome::Complete(Err(
-                Error::Reset | Error::Halted | Error::ChannelFatal(_),
-            ))) => Ok(StepOutcome::Complete(Ok(()))),
-            Ok(StepOutcome::Complete(result)) => Ok(StepOutcome::Complete(result.map(|_| ()))),
-            Ok(StepOutcome::InProgress) => Ok(StepOutcome::InProgress),
-            Err(error) => Err(error),
+            StepOutcome::Complete(Err(Error::Reset | Error::Halted | Error::ChannelFatal(_))) => {
+                StepOutcome::Complete(Ok(()))
+            }
+            StepOutcome::Complete(result) => StepOutcome::Complete(result.map(|_| ())),
+            StepOutcome::InProgress => StepOutcome::InProgress,
         }
     }
 }

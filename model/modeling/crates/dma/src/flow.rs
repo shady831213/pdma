@@ -1,7 +1,7 @@
 use crate::channel::CopyState;
 use crate::{COPY_CHUNK_BYTES, Error, ExecutionContext, Work};
 use hw_model_io::memory::MemoryAddress;
-use hw_model_pipeline::{StepOutcome, StepResult};
+use hw_model_pipeline::StepOutcome;
 use pdma_model_contract::dma::{ChannelId, Command, ContextId};
 use std::convert::Infallible;
 
@@ -74,25 +74,25 @@ impl<T> Flow<T> {
         operation: impl FnOnce(
             &mut Option<T>,
             &mut crate::SelectedResources<'_, M, S>,
-        ) -> StepResult<Option<U>, Error>,
-    ) -> StepResult<Flow<U>, Infallible> {
+        ) -> StepOutcome<Option<U>, Error>,
+    ) -> StepOutcome<Flow<U>, Infallible> {
         let Some(flow) = state.as_mut() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         let work = flow.work;
         let result = match (&mut flow.value, work) {
             (Err(error), _) => StepOutcome::Complete(Err(*error)),
             (Ok(_), None) => StepOutcome::Complete(Ok(None)),
             (Ok(data), Some(identity)) => match context.select(identity) {
-                Ok(mut selected) => operation(data, &mut selected)?,
+                Ok(mut selected) => operation(data, &mut selected),
                 Err(error) => StepOutcome::Complete(Err(error)),
             },
         };
         match result {
-            StepOutcome::InProgress => Ok(StepOutcome::InProgress),
+            StepOutcome::InProgress => StepOutcome::InProgress,
             StepOutcome::Complete(value) => {
                 *state = None;
-                Ok(StepOutcome::Complete(Ok(Flow::new(work, value))))
+                StepOutcome::Complete(Ok(Flow::new(work, value)))
             }
         }
     }

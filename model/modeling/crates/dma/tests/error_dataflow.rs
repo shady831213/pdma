@@ -10,7 +10,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, StepResult, Then};
+use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
 use pdma_model_dma::{
     Chunk, Completion, ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy,
 };
@@ -26,14 +26,14 @@ impl<T> Stage<ExecutionContext<'_, SharedMemory>> for Observe<T> {
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(value) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         let (data, visits) = self.0.get();
         self.0
             .set((data + usize::from(value.data().is_some()), visits + 1));
-        Ok(StepOutcome::Complete(Ok(value)))
+        StepOutcome::Complete(Ok(value))
     }
 }
 

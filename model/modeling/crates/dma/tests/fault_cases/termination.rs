@@ -1,11 +1,12 @@
 use super::*;
-use hw_model_pipeline::{RunError, Stage, StepResult};
+use hw_model_pipeline::{RunError, Stage};
 use pdma_model_contract::dma::ChannelId;
 use pdma_model_dma::{ChunkInput, Error, ExecutionContext, Pipeline};
 
 struct PeerFailure {
     pipeline: Pipeline,
-    raw_error: bool,
+    stall: bool,
+    entered: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl Stage<ExecutionContext<'_, Paged>> for PeerFailure {
@@ -16,30 +17,29 @@ impl Stage<ExecutionContext<'_, Paged>> for PeerFailure {
         &mut self,
         device: &mut ExecutionContext<'_, Paged>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
-        if self.raw_error
+    ) -> StepOutcome<Self::Output, Self::Error> {
+        if self.stall
             && input
                 .as_ref()
                 .is_some_and(|flow| flow.lifecycle(device).is_err())
         {
-            self.raw_error = false;
-            return Ok(StepOutcome::Complete(Ok(input
-                .take()
-                .ok_or(hw_model_pipeline::RunError::Exhausted)?
-                .stop(Error::Reset))));
+            self.stall = false;
+            return input.take().map_or(StepOutcome::InProgress, |flow| {
+                StepOutcome::Complete(Ok(flow.stop(Error::Reset)))
+            });
         }
         if input
             .as_ref()
             .and_then(pdma_model_dma::Flow::data)
             .is_some_and(|work| work.channel() == ChannelId::new(1))
         {
-            if self.raw_error {
-                Err(RunError::Exhausted)
+            if self.stall {
+                self.entered.set(true);
+                StepOutcome::InProgress
             } else {
-                Ok(StepOutcome::Complete(Ok(input
-                    .take()
-                    .ok_or(hw_model_pipeline::RunError::Exhausted)?
-                    .stop(Error::Routing))))
+                input.take().map_or(StepOutcome::InProgress, |flow| {
+                    StepOutcome::Complete(Ok(flow.stop(Error::Routing)))
+                })
             }
         } else {
             self.pipeline.step(device, input)
@@ -48,20 +48,22 @@ impl Stage<ExecutionContext<'_, Paged>> for PeerFailure {
 }
 
 #[test]
-fn peer_pipeline_termination_preserves_parked_hardware_until_reset() -> TestResult {
-    for raw_error in [false, true] {
-        // Given: one faulted channel and a peer whose custom pipeline will terminate.
+fn peer_failure_or_backpressure_preserves_parked_hardware_until_reset() -> TestResult {
+    for stall in [false, true] {
+        // Given: one faulted channel and a peer whose custom pipeline will stop or stall.
         let (mut device, _, _) = super::peers::pair()?;
         let pipeline = crate::support::chunk_pipeline();
+        let entered = std::rc::Rc::new(std::cell::Cell::new(false));
         let mut engine = device.hardware_with(PeerFailure {
             pipeline,
-            raw_error,
+            stall,
+            entered: std::rc::Rc::clone(&entered),
         });
         let mut state = Operation::new(());
         let mut terminal = None;
         for _ in 0..512 {
             match state.step(&mut engine, &mut device) {
-                Ok(StepOutcome::InProgress) => {}
+                Ok(StepOutcome::InProgress) if !entered.get() => {}
                 Ok(StepOutcome::Complete(Ok(()))) => {
                     state = Operation::new(());
                 }
@@ -73,22 +75,29 @@ fn peer_pipeline_termination_preserves_parked_hardware_until_reset() -> TestResu
         }
         assert_eq!(fault_status(&mut device)?, 1);
         assert_eq!(device.memory.faults.get(), 1);
-        // When: the peer fails and software requests explicit channel resets.
-        let expected = if raw_error {
-            Err(RunError::Exhausted)
+        // When: the peer stops or stalls and software requests explicit channel resets.
+        if stall {
+            assert_eq!(terminal, Some(Ok(StepOutcome::InProgress)));
+            assert!(entered.get());
+            assert_eq!(
+                state.step(&mut engine, &mut device)?,
+                StepOutcome::InProgress
+            );
         } else {
-            Ok(StepOutcome::Complete(Err(Error::Routing)))
-        };
-        assert_eq!(terminal, Some(expected));
-        assert_eq!(
-            state.step(&mut engine, &mut device),
-            Err(RunError::Exhausted)
-        );
+            assert_eq!(
+                terminal,
+                Some(Ok(StepOutcome::Complete(Err(Error::Routing))))
+            );
+            assert_eq!(
+                state.step(&mut engine, &mut device),
+                Err(RunError::Exhausted)
+            );
+        }
         for index in 0..2 {
             let reset = ChannelId::new(index).admin_offset(2).ok_or("reset")?;
             device.write(reset, &1_u32.to_le_bytes())?;
         }
-        if raw_error {
+        if stall {
             assert!(!state.is_complete());
             for _ in 0..128 {
                 if let StepOutcome::Complete(result) = state.step(&mut engine, &mut device)? {

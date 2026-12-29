@@ -216,8 +216,11 @@ application. Transform code accesses `Payload::bytes_mut()`; it cannot replace
 validated addresses or lengths. `Flow<T>` preserves the identity through data,
 bubbles and domain stops. Accepted execution uses an Infallible stage-error port:
 domain failures travel as Flow data through Then, so a child error cannot bypass
-retirement. Raw driving errors leave the continuation unfinished. Unit output
-remains valid in the generic pipeline crate.
+retirement. A stage returns `StepOutcome` directly. Use `InProgress` for
+backpressure and keep accepted work in the stage. A malformed internal transfer
+travels as `Error::Routing` in the original Flow so retirement can release the
+owner. Only drivers report `RunError`. Unit output remains valid in the generic
+pipeline crate.
 
 Error reporting is a Channel operation, not a separately driven pipeline.
 The stage detecting a stopping error calls its generation-guarded owner operation.

@@ -3,7 +3,7 @@ use pdma_model_contract::dma::ChannelConfiguration;
 /// Shared raw-bus fixtures.
 pub mod support;
 
-use hw_model_pipeline::{HardwareDriver, Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{HardwareDriver, Stage, StepOutcome};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRegisters, CommandRegisters, DmaAdmin, DmaDiscovery, EventRegisters,
 };
@@ -20,22 +20,20 @@ impl<M> Stage<ExecutionContext<'_, M>> for Stalled {
         &mut self,
         context: &mut ExecutionContext<'_, M>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.1.is_none() {
             self.1 = input.take();
         }
         let Some(flow) = self.1.as_ref() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         self.0.set(true);
-        Ok(match flow.lifecycle(context) {
+        match flow.lifecycle(context) {
             Ok(()) => StepOutcome::InProgress,
-            Err(error) => StepOutcome::Complete(Ok(self
-                .1
-                .take()
-                .ok_or(hw_model_pipeline::RunError::Exhausted)?
-                .stop(error))),
-        })
+            Err(error) => self.1.take().map_or(StepOutcome::InProgress, |flow| {
+                StepOutcome::Complete(Ok(flow.stop(error)))
+            }),
+        }
     }
 }
 

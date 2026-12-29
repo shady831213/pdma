@@ -101,7 +101,7 @@ impl<M, S> ExecutionContext<'_, M, S> {
     }
 }
 
-impl<M, S> SelectedResources<'_, M, S> {
+impl<'a, M, S> SelectedResources<'a, M, S> {
     /// Observes reset, halt and parked-task abort independently of data readiness.
     ///
     /// # Errors
@@ -177,7 +177,7 @@ impl<M, S> SelectedResources<'_, M, S> {
         Ok(channel.enabled() && !channel.registers.values.recovery.fault_status.faulted())
     }
 
-    pub(crate) fn memory_for(&self, work: Work, selector: u32) -> BoundMemory<'_, M, S> {
+    pub(crate) fn memory_for(&self, work: Work, selector: u32) -> BoundMemory<'a, M, S> {
         BoundMemory::new(
             self.memory,
             (self.sideband)(DmaAccess {

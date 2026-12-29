@@ -1,7 +1,7 @@
 use crate::channel::RangeCheck;
 use crate::{ChunkInput, CopyProgress, ExecutionContext, FetchedCommand, Flow, Work};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{RunError, Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 
 /// Incrementally validates the freshly fetched descriptor exactly once.
 #[derive(Debug, Default)]
@@ -17,10 +17,10 @@ impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for CheckRanges
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.state.is_none() {
             let Some(input) = input.take() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             let work = input.work;
             let value = input.value.and_then(|value| {
@@ -45,27 +45,26 @@ impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for CheckRanges
         }
         Flow::advance(&mut self.state, context, |state, context| {
             let Some((work, scan)) = state.as_mut() else {
-                return Ok(StepOutcome::Complete(Ok(None)));
+                return StepOutcome::Complete(Ok(None));
             };
             match context.ready(*work) {
                 Ok(true) => {}
-                Ok(false) => return Ok(StepOutcome::InProgress),
+                Ok(false) => return StepOutcome::InProgress,
                 Err(error) => {
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Err(error)));
+                    return StepOutcome::Complete(Err(error));
                 }
             }
             let work = *work;
             scan.advance(&context.memory_for(work, scan.command.sg_context))
-                .map_or(Ok(StepOutcome::InProgress), |progress| {
+                .map_or(StepOutcome::InProgress, |progress| {
                     if progress.status.is_err() {
-                        let event = progress.event().ok_or(RunError::Exhausted)?;
-                        *state = None;
-                        return Ok(StepOutcome::Complete(Err(context.report(&event))));
+                        let Some(event) = progress.event() else {
+                            return StepOutcome::Complete(Err(crate::Error::Routing));
+                        };
+                        return StepOutcome::Complete(Err(context.report(&event)));
                     }
                     let output = CopyProgress { work, progress };
-                    *state = None;
-                    Ok(StepOutcome::Complete(Ok(Some(output))))
+                    StepOutcome::Complete(Ok(Some(output)))
                 })
         })
     }
@@ -82,10 +81,10 @@ impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Install {
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(input) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
-        Ok(StepOutcome::Complete(Ok(context.install_progress(input))))
+        StepOutcome::Complete(Ok(context.install_progress(input)))
     }
 }

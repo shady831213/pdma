@@ -40,13 +40,13 @@ impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for Tail {
         &mut self,
         context: &mut pdma_model_dma::ExecutionContext<'_, M>,
         input: &mut Option<Self::Input>,
-    ) -> hw_model_pipeline::StepResult<Self::Output, Self::Error> {
+    ) -> hw_model_pipeline::StepOutcome<Self::Output, Self::Error> {
         if self.state.is_none() && input.is_none() {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         }
         if self.state.is_none() {
             let Some(completion) = input.take() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             self.state = Some(TailState {
                 completion: Some(completion),
@@ -59,27 +59,28 @@ impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for Tail {
             .and_then(|state| state.completion.as_ref())
             .and_then(|flow| flow.lifecycle(context).err())
         {
-            let mut state = self
-                .state
-                .take()
-                .ok_or(hw_model_pipeline::RunError::Exhausted)?;
-            return Ok(StepOutcome::Complete(Ok(state
+            let Some(mut state) = self.state.take() else {
+                return StepOutcome::InProgress;
+            };
+            return state
                 .completion
                 .take()
-                .ok_or(hw_model_pipeline::RunError::Exhausted)?
-                .stop(error))));
+                .map_or(StepOutcome::InProgress, |flow| {
+                    StepOutcome::Complete(Ok(flow.stop(error)))
+                });
         }
         self.entered.set(true);
-        Ok(if self.release.get() {
+        if self.release.get() {
             self.completed.set(self.completed.get() + 1);
-            StepOutcome::Complete(Ok(self
-                .state
+            self.state
                 .take()
                 .and_then(|mut state| state.completion.take())
-                .ok_or(hw_model_pipeline::RunError::Exhausted)?))
+                .map_or(StepOutcome::InProgress, |flow| {
+                    StepOutcome::Complete(Ok(flow))
+                })
         } else {
             StepOutcome::InProgress
-        })
+        }
     }
 }
 

@@ -54,7 +54,7 @@ fn early_error_retires_later_residents_and_preserves_first_error() -> TestResult
     assert!(dma.resetting());
     let mut input = Some(vec![(7, first), (3, later)]);
     // When: a collection contains distinct errors in input order.
-    let result = Retire.step(&mut dma, &mut input)?;
+    let result = Retire.step(&mut dma, &mut input);
     // Then: later cleanup completes reset and the first error wins.
     assert_eq!(result, StepOutcome::Complete(Err(Error::Routing)));
     assert!(input.is_none());
@@ -74,11 +74,11 @@ fn empty_collection_completes_but_absent_input_waits() -> TestResult {
     // Given: an idle DMA with no offered result collection.
     let mut dma = queued_channel(ChannelId::new(0))?;
     // When: retirement polls absence, then accepts an empty completed collection.
-    assert_eq!(Retire.step(&mut dma, &mut None)?, StepOutcome::InProgress);
+    assert_eq!(Retire.step(&mut dma, &mut None), StepOutcome::InProgress);
     let mut empty = Some(Vec::new());
     // Then: the empty collection completes and is consumed.
     assert_eq!(
-        Retire.step(&mut dma, &mut empty)?,
+        Retire.step(&mut dma, &mut empty),
         StepOutcome::Complete(Ok(()))
     );
     assert!(empty.is_none());
@@ -94,7 +94,7 @@ fn unowned_bubble_completes_without_retiring_resident_work() -> TestResult {
         return Err("fetch bubble required".into());
     };
     // When: retirement consumes only the bubble.
-    let result = Retire.step(&mut dma, &mut Some(vec![(8, bubble.finish())]))?;
+    let result = Retire.step(&mut dma, &mut Some(vec![(8, bubble.finish())]));
     // Then: the real owner remains live.
     assert_eq!(result, StepOutcome::Complete(Ok(())));
     assert_eq!(
@@ -110,7 +110,7 @@ fn branch_index_does_not_select_the_completion_channel() -> TestResult {
     let mut dma = queued_channel(ChannelId::new(1))?;
     let completion = fetched(&mut dma, ChannelId::new(1))?.finish();
     // When: the receipt carries opcode branch zero rather than channel one.
-    let result = Retire.step(&mut dma, &mut Some(vec![(0, completion)]))?;
+    let result = Retire.step(&mut dma, &mut Some(vec![(0, completion)]));
     // Then: its own resident and accepted ownership are released.
     assert_eq!(result, StepOutcome::Complete(Ok(())));
     let channel = dma.channels.get(1).ok_or("channel")?;
@@ -127,7 +127,7 @@ fn yielded_wait_retains_accepted_work_after_collection_retirement() -> TestResul
     let flow = waiting(&mut dma)?;
     assert!(flow.data().is_none());
     // When: its receipt reaches the common collection boundary.
-    let result = Retire.step(&mut dma, &mut Some(vec![(3, flow)]))?;
+    let result = Retire.step(&mut dma, &mut Some(vec![(3, flow)]));
     // Then: accepted ownership survives while residency and grant are released.
     assert_eq!(result, StepOutcome::Complete(Ok(())));
     let channel = dma.channels.first().ok_or("channel")?;
@@ -152,7 +152,7 @@ fn stale_generation_cannot_clear_replacement_residency() -> TestResult {
     configure_channel(&mut replacement, id)?;
     let current = fetched(&mut replacement, id)?;
     // When: an old generation's receipt is misrouted into the replacement context.
-    let result = Retire.step(&mut replacement, &mut Some(vec![(0, stale)]))?;
+    let result = Retire.step(&mut replacement, &mut Some(vec![(0, stale)]));
     // Then: generation rejection leaves the current resident, accepted work and grant intact.
     assert_eq!(result, StepOutcome::Complete(Err(Error::Reset)));
     let channel = replacement.channels.get(1).ok_or("channel")?;

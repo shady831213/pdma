@@ -4,7 +4,6 @@ use pdma_model_contract::dma::{
 };
 
 use super::*;
-use hw_model_pipeline::RunError;
 use pdma_model_dma::{CommandExecution, Completion, Flow};
 use std::{cell::Cell, rc::Rc};
 
@@ -23,7 +22,7 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for InterruptedChunk {
         &mut self,
         context: &mut ExecutionContext<'_, SharedMemory>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.pending.is_none() {
             self.pending = input.take();
             if self.pending.is_some() {
@@ -31,18 +30,20 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for InterruptedChunk {
             }
         }
         let Some(pending) = self.pending.as_ref() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         if !self.interrupted {
             self.interrupted = true;
-            return Err(RunError::Exhausted);
+            return StepOutcome::InProgress;
         }
         let lifecycle = pending.lifecycle(context);
-        let completion = self.pending.take().ok_or(RunError::Exhausted)?;
-        Ok(StepOutcome::Complete(Ok(match lifecycle {
+        let Some(completion) = self.pending.take() else {
+            return StepOutcome::InProgress;
+        };
+        StepOutcome::Complete(Ok(match lifecycle {
             Ok(()) => completion,
             Err(error) => completion.stop(error),
-        })))
+        }))
     }
 }
 
@@ -61,9 +62,9 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for CommandTail {
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(completion) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         self.calls.set(self.calls.get() + 1);
         assert_eq!(
@@ -72,10 +73,9 @@ impl Stage<ExecutionContext<'_, SharedMemory>> for CommandTail {
         );
         let byte = self
             .memory
-            .read_buffer::<[u8; 1]>(self.final_address, MemoryAlignment::ONE)
-            .map_err(|_| RunError::Exhausted)?;
-        assert_eq!(byte, [0xa5]);
-        Ok(StepOutcome::Complete(Ok(completion)))
+            .read_buffer::<[u8; 1]>(self.final_address, MemoryAlignment::ONE);
+        assert!(matches!(byte, Ok([0xa5])));
+        StepOutcome::Complete(Ok(completion))
     }
 }
 
@@ -150,8 +150,8 @@ fn custom_command_tail_receives_only_final_completion_for_multiple_chunks() -> T
 }
 
 #[test]
-fn raw_child_error_retains_command_and_resumes_without_replaying_committed_chunk() -> TestResult {
-    // Given: a chunk-local stage consumes its first result before returning a raw error.
+fn stalled_child_retains_command_and_resumes_without_replaying_committed_chunk() -> TestResult {
+    // Given: a chunk-local stage consumes its first result before stalling.
     let (mut device, memory) = setup(0x1100, 2)?;
     let descriptor = {
         let original = command();
@@ -192,19 +192,15 @@ fn raw_child_error_retains_command_and_resumes_without_replaying_committed_chunk
     let pipeline = CommandExecution::new(chunks);
     let mut hardware = device.hardware_with(pipeline);
     let mut operation = Operation::new(());
-    let mut interrupted = false;
     for _ in 0..1024 {
-        match operation.step(&mut hardware, &mut device) {
-            Err(RunError::Exhausted) => {
-                interrupted = true;
-                break;
-            }
-            outcome => {
-                let _ = outcome?;
-            }
+        assert_eq!(
+            operation.step(&mut hardware, &mut device)?,
+            StepOutcome::InProgress
+        );
+        if calls.get() == 1 {
+            break;
         }
     }
-    assert!(interrupted);
     assert!(!operation.is_complete());
     assert!(device.command_request(ChannelId::new(0))?.is_none());
     assert_eq!(calls.get(), 1);

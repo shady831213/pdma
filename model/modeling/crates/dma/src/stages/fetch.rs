@@ -2,7 +2,7 @@ use crate::SelectedResources;
 use crate::channel::Accepted;
 use crate::{CommandAdmission, CommandRequest, CommandSnapshot, Dma, Error, FetchedCommand, Flow};
 use hw_model_io::memory::{BoundMemory, MemoryAccess};
-use hw_model_pipeline::{Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_contract::dma::{ContextId, DmaAccess};
 use pdma_model_contract::ring::Ring;
 
@@ -18,32 +18,26 @@ impl<M: MemoryAccess<SB>, SB> Stage<Dma<M, SB>> for Fetch {
         &mut self,
         dma: &mut Dma<M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(request) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         let Some(request) = request else {
-            return Ok(StepOutcome::Complete(Ok(Flow::new(None, Ok(None)))));
+            return StepOutcome::Complete(Ok(Flow::new(None, Ok(None))));
         };
         let current = dma.command_request(request.channel());
         if current != Ok(Some(request)) {
-            return Ok(StepOutcome::Complete(Ok(Flow::new(
-                None,
-                current.map(|_| None),
-            ))));
+            return StepOutcome::Complete(Ok(Flow::new(None, current.map(|_| None))));
         }
         let work = match request {
             CommandRequest::Fetch(snapshot) => snapshot.work,
             CommandRequest::Resume(task) => task.work,
         };
         let Some(channel) = dma.channels.get_mut(work.channel.index()) else {
-            return Ok(StepOutcome::Complete(Ok(Flow::new(
-                None,
-                Err(Error::Unmapped),
-            ))));
+            return StepOutcome::Complete(Ok(Flow::new(None, Err(Error::Unmapped))));
         };
         if channel.resident.is_some() {
-            return Ok(StepOutcome::Complete(Ok(Flow::new(None, Ok(None)))));
+            return StepOutcome::Complete(Ok(Flow::new(None, Ok(None))));
         }
         channel.resident = Some(work);
         if matches!(request, CommandRequest::Resume(_)) {
@@ -66,7 +60,7 @@ impl<M: MemoryAccess<SB>, SB> Stage<Dma<M, SB>> for Fetch {
                     })
                 }),
         };
-        Ok(StepOutcome::Complete(Ok(Flow::new(Some(work), value))))
+        StepOutcome::Complete(Ok(Flow::new(Some(work), value)))
     }
 }
 

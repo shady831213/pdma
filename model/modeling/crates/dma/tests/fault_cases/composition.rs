@@ -1,5 +1,5 @@
 use super::*;
-use hw_model_pipeline::{Stage, StepResult, Then};
+use hw_model_pipeline::{Stage, Then};
 use pdma_model_dma::{CheckRanges, ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy};
 
 pub(super) struct InvertPayload;
@@ -12,17 +12,17 @@ impl Stage<ExecutionContext<'_, Paged>> for InvertPayload {
         &mut self,
         _: &mut ExecutionContext<'_, Paged>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         let Some(mut work) = input.take() else {
-            return Ok(StepOutcome::InProgress);
+            return StepOutcome::InProgress;
         };
         if let Some(data) = work.data_mut() {
             match data.bytes_mut() {
                 Ok(bytes) => bytes.iter_mut().for_each(|byte| *byte = !*byte),
-                Err(error) => return Ok(StepOutcome::Complete(Ok(work.stop(error)))),
+                Err(error) => return StepOutcome::Complete(Ok(work.stop(error))),
             }
         }
-        Ok(StepOutcome::Complete(Ok(work)))
+        StepOutcome::Complete(Ok(work))
     }
 }
 
@@ -136,7 +136,7 @@ fn standalone_range_validation_cannot_consume_parked_work() -> TestResult {
     let mut complete = false;
     for _ in 0..16 {
         if let StepOutcome::Complete(result) =
-            validation.step(&mut device.dma.execution_context(), &mut state)?
+            validation.step(&mut device.dma.execution_context(), &mut state)
         {
             let _progress = result?;
             complete = true;

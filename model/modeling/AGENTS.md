@@ -283,7 +283,7 @@ Firmware can consume DMA and peripheral contracts without owning those interface
   results to release it. Then connects branch assembly directly to Retire; do not
   restore an Opcodes stage solely to unwrap a singleton collection.
   Accepted execution uses Error=Infallible; domain stops travel as Flow data so Then
-  cannot bypass retirement. Preserve raw driving errors as unfinished continuations.
+  cannot bypass retirement. Carry internal routing failures in the owning Flow.
   Do not restore Selected or move its lifecycle observation into Hardware. Track resident identity
   separately from accepted ownership and active grant. Parking releases the grant;
   error reporting keeps ownership/residency until the common Retire boundary. Do not clear the
@@ -391,8 +391,9 @@ Firmware can consume DMA and peripheral contracts without owning those interface
   and accepted progress lives inside the stage. None means no offered input;
   Some(None) is a domain bubble for optional inputs. Stage itself is the continuation;
   no external flush/cancel hook or exposed private state is allowed. Domain reset
-  belongs to context and is observed by stages in step. A call error preserves the
-  continuation, rather than proving hardware completion. Fan error handling stops
+  belongs to context and is observed by stages in step. Stage::step returns
+  StepOutcome directly. Keep RunError at the driver boundary. Resume retained
+  work after BudgetExhausted. Exhausted rejects driving after delivery. Fan error handling stops
   new admissions and waits for accepted children to complete through step before
   reporting its retained error. Stage completion releases invocation-local intermediate state and transfers its
   output; InProgress retains unfinished work. Async hardware driving yields after

@@ -1,6 +1,9 @@
-use crate::{COPY_CHUNK_BYTES, Chunk, Completion, ExecutionContext, Flow, MemoryFailure, Payload};
+use crate::{
+    COPY_CHUNK_BYTES, Chunk, Completion, Error, ExecutionContext, Flow, MemoryFailure, Payload,
+    SelectedResources,
+};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{RunError, Stage, StepOutcome, StepResult};
+use hw_model_pipeline::{Stage, StepOutcome};
 use pdma_model_contract::dma::EventCode;
 
 /// Reads a concrete bounded chunk and transfers its bytes to the next stage.
@@ -20,10 +23,10 @@ where
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.state.is_none() {
             let Some(input) = input.take() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             self.state = Some(input);
         }
@@ -39,65 +42,60 @@ where
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        *state = None;
-                        return Ok(StepOutcome::Complete(Err(error)));
+                        return StepOutcome::Complete(Err(error));
                     }
                 }
             }
             let Some(chunk) = state.as_ref() else {
-                return Ok(StepOutcome::Complete(Ok(None)));
+                return StepOutcome::Complete(Ok(None));
             };
             match context.ready(chunk.work) {
                 Ok(true) => {}
-                Ok(false) => return Ok(StepOutcome::InProgress),
+                Ok(false) => return StepOutcome::InProgress,
                 Err(error) => {
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Err(error)));
-                }
-            }
-            let mut bytes = [0; COPY_CHUNK_BYTES];
-            if chunk.length > 0 {
-                let output = bytes.get_mut(..chunk.length).ok_or(RunError::Exhausted)?;
-                if let Err(error) = context.memory_for(chunk.work, chunk.source_context).read(
-                    chunk.source,
-                    MemoryAlignment::ONE,
-                    output,
-                ) {
-                    match error.into() {
-                        MemoryFailure::PageFault { .. } => {
-                            let Some(chunk) = state.take() else {
-                                return Err(RunError::Exhausted);
-                            };
-                            let work = chunk.work;
-                            context
-                                .selected
-                                .work
-                                .as_mut()
-                                .ok_or(RunError::Exhausted)?
-                                .unread = Some(chunk);
-                            let result = context.park(work).map(|()| None);
-                            return Ok(StepOutcome::Complete(result));
-                        }
-                        MemoryFailure::Access => {
-                            let progress = context
-                                .selected
-                                .work
-                                .as_ref()
-                                .and_then(|work| work.progress.as_ref())
-                                .ok_or(RunError::Exhausted)?;
-                            let event = progress.event_with(EventCode::ReadError);
-                            *state = None;
-                            return Ok(StepOutcome::Complete(Err(context.report(&event))));
-                        }
-                    }
+                    return StepOutcome::Complete(Err(error));
                 }
             }
             let Some(chunk) = state.take() else {
-                return Err(RunError::Exhausted);
+                return StepOutcome::Complete(Err(Error::Routing));
             };
-            Ok(StepOutcome::Complete(Ok(Some(Payload { chunk, bytes }))))
+            StepOutcome::Complete(read_chunk(context, chunk))
         })
     }
+}
+
+fn read_chunk<M: MemoryAccess<SB>, SB>(
+    context: &mut SelectedResources<'_, M, SB>,
+    chunk: Chunk,
+) -> Result<Option<Payload>, Error>
+where
+    M::Error: Into<MemoryFailure>,
+{
+    let mut bytes = [0; COPY_CHUNK_BYTES];
+    if !chunk.is_empty() {
+        let output = bytes.get_mut(..chunk.length).ok_or(Error::Routing)?;
+        let work = chunk.work;
+        if let Err(error) = context.memory_for(work, chunk.source_context).read(
+            chunk.source,
+            MemoryAlignment::ONE,
+            output,
+        ) {
+            let accepted = context.selected.work.as_mut().ok_or(Error::Routing)?;
+            match error.into() {
+                MemoryFailure::PageFault { .. } => {
+                    accepted.unread = Some(chunk);
+                    context.park(work)?;
+                    return Ok(None);
+                }
+                MemoryFailure::Access => {
+                    let progress = accepted.progress.as_ref().ok_or(Error::Routing)?;
+                    let event = progress.event_with(EventCode::ReadError);
+                    return Err(context.report(&event));
+                }
+            }
+        }
+    }
+    Ok(Some(Payload { chunk, bytes }))
 }
 
 /// Consumes actual payload bytes and commits traversal only after a successful write.
@@ -117,10 +115,10 @@ where
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
         input: &mut Option<Self::Input>,
-    ) -> StepResult<Self::Output, Self::Error> {
+    ) -> StepOutcome<Self::Output, Self::Error> {
         if self.state.is_none() {
             let Some(input) = input.take() else {
-                return Ok(StepOutcome::InProgress);
+                return StepOutcome::InProgress;
             };
             self.state = Some(input);
         }
@@ -137,80 +135,60 @@ where
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        *state = None;
-                        return Ok(StepOutcome::Complete(Err(error)));
+                        return StepOutcome::Complete(Err(error));
                     }
                 }
             }
             let Some(payload) = state.as_ref() else {
-                return Ok(StepOutcome::Complete(Ok(None)));
+                return StepOutcome::Complete(Ok(None));
             };
             let work = payload.chunk.work;
             match context.ready(work) {
                 Ok(true) => {}
-                Ok(false) => return Ok(StepOutcome::InProgress),
+                Ok(false) => return StepOutcome::InProgress,
                 Err(error) => {
-                    *state = None;
-                    return Ok(StepOutcome::Complete(Err(error)));
+                    return StepOutcome::Complete(Err(error));
                 }
             }
-            if payload.chunk.length > 0 {
-                let bytes = match payload.bytes() {
-                    Ok(bytes) => bytes,
-                    Err(error) => {
-                        *state = None;
-                        return Ok(StepOutcome::Complete(Err(error)));
-                    }
-                };
-                match context
-                    .memory_for(work, payload.chunk.destination_context)
-                    .write(payload.chunk.destination, MemoryAlignment::ONE, bytes)
-                {
-                    Ok(()) => {
-                        let progress = context
-                            .selected
-                            .work
-                            .as_mut()
-                            .and_then(|accepted| accepted.progress.as_mut())
-                            .ok_or(RunError::Exhausted)?;
-                        if let Err(error) = progress.commit(payload.chunk.length) {
-                            *state = None;
-                            return Ok(StepOutcome::Complete(Err(error)));
-                        }
-                    }
-                    Err(error) => match error.into() {
-                        MemoryFailure::PageFault { .. } => {
-                            let Some(payload) = state.take() else {
-                                return Err(RunError::Exhausted);
-                            };
-                            context
-                                .selected
-                                .work
-                                .as_mut()
-                                .ok_or(RunError::Exhausted)?
-                                .payload = Some(Box::new(payload));
-                            return Ok(StepOutcome::Complete(context.park(work).map(|()| None)));
-                        }
-                        MemoryFailure::Access => {
-                            let progress = context
-                                .selected
-                                .work
-                                .as_ref()
-                                .and_then(|accepted| accepted.progress.as_ref())
-                                .ok_or(RunError::Exhausted)?;
-                            let event = progress.event_with(EventCode::WriteError);
-                            *state = None;
-                            return Ok(StepOutcome::Complete(Err(context.report(&event))));
-                        }
-                    },
-                }
-            }
-            *state = None;
-            let accepted = context.selected.work.as_mut().ok_or(RunError::Exhausted)?;
-            let progress = accepted.progress.as_ref().ok_or(RunError::Exhausted)?;
-            Ok(StepOutcome::Complete(Ok(
-                (progress.remaining == 0).then_some(Completion { work })
-            )))
+            let Some(payload) = state.take() else {
+                return StepOutcome::Complete(Err(Error::Routing));
+            };
+            StepOutcome::Complete(write_chunk(context, payload))
         })
     }
+}
+
+fn write_chunk<M: MemoryAccess<SB>, SB>(
+    context: &mut SelectedResources<'_, M, SB>,
+    payload: Payload,
+) -> Result<Option<Completion>, Error>
+where
+    M::Error: Into<MemoryFailure>,
+{
+    let work = payload.chunk.work;
+    let memory = (!payload.chunk.is_empty())
+        .then(|| context.memory_for(work, payload.chunk.destination_context));
+    let accepted = context.selected.work.as_mut().ok_or(Error::Routing)?;
+    let progress = accepted.progress.as_mut().ok_or(Error::Routing)?;
+    if let Some(memory) = memory {
+        match memory.write(
+            payload.chunk.destination,
+            MemoryAlignment::ONE,
+            payload.bytes()?,
+        ) {
+            Ok(()) => progress.commit(payload.chunk.length)?,
+            Err(error) => match error.into() {
+                MemoryFailure::PageFault { .. } => {
+                    accepted.payload = Some(Box::new(payload));
+                    context.park(work)?;
+                    return Ok(None);
+                }
+                MemoryFailure::Access => {
+                    let event = progress.event_with(EventCode::WriteError);
+                    return Err(context.report(&event));
+                }
+            },
+        }
+    }
+    Ok((progress.remaining == 0).then_some(Completion { work }))
 }

@@ -17,6 +17,8 @@ package subsystem_env_pkg;
     localparam int unsigned CONTROL='h2000;
     `include "env/configuration.svh"
     `include "env/memory/shared_memory.svh"
+    `include "env/memory/function_memory.svh"
+    `include "env/function_env.svh"
     `include "env/cpu/hart_agent.svh"
     `include "env/software/pf_control.svh"
     `include "env/environment.svh"

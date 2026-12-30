@@ -10,7 +10,12 @@ interface subsystem_bus(input logic clk);
     wire request_irq, response_irq, event_irq, control_enabled;
     wire [31:0] address_space, pasid;
     wire gate, fatal, fatal_irq;
-    wire [1:0] opened, irq;
+    wire [1:0] opened, irq [2];
+    wire [31:0] memory_ar_function, memory_aw_function;
+    // Driven from the grant requested by the scenario, independently of DUT owner.
+    bit [31:0] expected_function [2];
+    // Only an explicitly retained job may outlive closure of its Work window.
+    bit [1:0] draining;
     wire [31:0] owner [2];
     `PDMA_REGISTER_INTERFACE admin();
     `PDMA_REGISTER_INTERFACE firmware();
@@ -97,20 +102,34 @@ interface subsystem_bus(input logic clk);
     bit [31:0] work_ar_function, work_aw_function;
     bit work_active, expect_dma_failure;
     int unsigned event_pulses;
-    function automatic bit authorized(logic[34:0] user);
+    function automatic bit authorized(logic[34:0] user,logic[63:0] addr,logic[31:0] requester);
         logic[2:0] ch=user[34:32];
-        return !$isunknown(user) && ch<$bits(opened) && opened[ch]===1 &&
-            owner[ch]===0 && user[31:0]==0;
+        return !$isunknown({user,addr,requester}) && ch<$bits(opened) && (opened[ch]===1 || draining[ch]) &&
+            owner[ch]===requester && requester==expected_function[ch] && requester<$size(irq) &&
+            user[31:0]==0 && addr[63:32]==0;
     endfunction
+
+    assert property (@(posedge clk) disable iff (!rst_n)
+        memory.arvalid && !memory.arready |=> memory.arvalid && $stable(memory_ar_function))
+        else $fatal(1,"AR Function changed under backpressure");
+    assert property (@(posedge clk) disable iff (!rst_n)
+        memory.awvalid && !memory.awready |=> memory.awvalid && $stable(memory_aw_function))
+        else $fatal(1,"AW Function changed under backpressure");
+
     always @(posedge clk) if (rst_n) begin
         if ($isunknown({event_irq,fatal,fatal_irq}) || (fatal_irq && !fatal))
             $fatal(1,"Invalid fatal status or interrupt level");
         if (!expect_dma_failure && {event_irq, fatal, fatal_irq} !== '0)
             $fatal(1,"Unexpected fatal or event");
         if (event_irq) event_pulses++;
-        if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid,irq} !== '0)
+        if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid,irq[0],irq[1]} !== '0)
             $fatal(1,"DMA active outside granted workload");
-        if (memory.arvalid && !authorized(memory.aruser)) $fatal(1,"Read without grant");
-        if (memory.awvalid && !authorized(memory.awuser)) $fatal(1,"Write without grant");
+        foreach(owner[ch]) if(draining[ch] && owner[ch]!==expected_function[ch])
+            $fatal(1,"Owner changed before drain completed on channel %0d",ch);
+        foreach(irq[f]) for(int ch=0;ch<$bits(opened);ch++)
+            if ($isunknown(irq[f][ch]) || (irq[f][ch] && (owner[ch]!==f || expected_function[ch]!=f)))
+                $fatal(1,"IRQ to wrong Function f=%0d channel=%0d",f,ch);
+        if (memory.arvalid && !authorized(memory.aruser,memory.araddr,memory_ar_function)) $fatal(1,"Read without grant");
+        if (memory.awvalid && !authorized(memory.awuser,memory.awaddr,memory_aw_function)) $fatal(1,"Write without grant");
     end
 endinterface

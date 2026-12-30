@@ -4,7 +4,7 @@ class mailbox_test extends firmware_test;
     `uvm_component_utils(mailbox_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
     task main_phase(uvm_phase phase);
-        pf_control pf=new(bus,platform.memory,platform.allocator);
+        pf_control pf=new(bus,platform.pf.memory,platform.pf.allocator);
         phase.raise_objection(this);
         boot_hart();
         pf.publish();

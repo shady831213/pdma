@@ -5,7 +5,7 @@ virtual class channel_session extends firmware_test;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
     task start_session();
-        pf=new(bus,platform.memory,platform.allocator);
+        pf=new(bus,platform.pf.memory,platform.pf.allocator);
         boot_hart();
         pf.publish();
     endtask
@@ -24,6 +24,11 @@ virtual class channel_session extends firmware_test;
            ControlResponse_get_channel(response)!==channel || pf.consumed()!=sent ||
            bus.opened!==windows)
             `uvm_fatal("SESSION","Incorrect response or ownership")
+        if(opcode==CONTROLREQUEST_OPCODE_ACQUIRECHANNEL && status==CONTROLRESPONSE_STATUS_SUCCESS) begin
+            if(channel>=CHANNELS || bus.owner[channel]!==target)
+                `uvm_fatal("SESSION","Firmware granted a channel to the wrong Function")
+            bus.expected_function[channel]=target;
+        end
         if(!retain_response) pf.consume();
         wait(cpu.sleeps>wakes);
     endtask
@@ -38,7 +43,7 @@ virtual class channel_session extends firmware_test;
 
     task check_copy(int ch);
         pdma_task job=new("check_copy");
-        pdma_task_flow flow_=platform.channels[ch].task_flow(platform.completed);
+        pdma_task_flow flow_=platform.pf.channels[ch].task_flow(platform.completed);
         job.length=137;
         job.trap_after_fence=1;
         flow_.open(job);

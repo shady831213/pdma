@@ -30,8 +30,8 @@ class lifecycle_test extends drain_session;
     endtask
 
     task main_phase(uvm_phase phase);
-        pdma_channel driver=platform.channels[CH].driver;
-        pdma_channel peer=platform.channels[0].driver;
+        pdma_channel driver=platform.pf.channels[CH].driver;
+        pdma_channel peer=platform.pf.channels[0].driver;
         uvm_reg_data_t value;
         phase.raise_objection(this);
         start_session();

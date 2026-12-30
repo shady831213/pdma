@@ -1,0 +1,34 @@
+/// Route by the retained binding, including after a Work window closes.
+/// Firmware must finish draining the channel before changing its owner.
+/// The platform samples each Function with its own address handshake.
+module FunctionRouting #(
+    param CHANNELS : u32 = 2,
+    param FUNCTIONS: u32 = 2,
+) (
+    owner      : input  u32                                    [CHANNELS] ,
+    ar_channel : input  pdma_rtl::DmaMemory::Channel                      ,
+    aw_channel : input  pdma_rtl::DmaMemory::Channel                      ,
+    channel_irq: input  logic                       <CHANNELS>            ,
+    ar_function: output u32                                               ,
+    aw_function: output u32                                               ,
+    irq        : output logic                       <CHANNELS> [FUNCTIONS],
+) {
+    // An invalid selector must never fall back to the PF.
+    always_comb {
+        ar_function = '1;
+        aw_function = '1;
+        for ch in 0..CHANNELS {
+            if ar_channel == ch {
+                ar_function = owner[ch];
+            }
+            if aw_channel == ch {
+                aw_function = owner[ch];
+            }
+        }
+    }
+    for f in 0..FUNCTIONS :functions {
+        for ch in 0..CHANNELS :channels {
+            assign irq[f][ch] = channel_irq[ch] && owner[ch] == f;
+        }
+    }
+}

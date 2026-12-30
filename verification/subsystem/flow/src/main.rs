@@ -129,6 +129,8 @@ fn main() -> io::Result<()> {
                 | "dma"
                 | "lifecycle"
                 | "ownership"
+                | "vf_dma"
+                | "vf_peer"
                 | "channel_error"
                 | "fatal"
                 | "fatal_drain"

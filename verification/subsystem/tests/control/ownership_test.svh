@@ -30,7 +30,7 @@ class ownership_test extends drain_session;
     endtask
 
     task main_phase(uvm_phase phase);
-        pdma_channel driver=platform.channels[CH].driver;
+        pdma_channel driver=platform.vf.channels[CH].driver;
         uvm_reg mask=driver.registers.control_block.irq_block.mask_reg;
         uvm_reg_data_t value;
         word_t ready;
@@ -58,8 +58,8 @@ class ownership_test extends drain_session;
         expect_work_denied(CH);
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,CH,CONTROLRESPONSE_STATUS_PERMISSIONDENIED,2'b11,.target(VF));
         if(bus.owner[CH]!==PF || drained!=2) `uvm_fatal("OWNER","Reallocation lost or stale release accepted")
-        bus.work_ar_function=PF;
-        bus.work_aw_function=PF;
+        select_work(PF);
+        driver=platform.pf.channels[CH].driver;
         expect_clean(driver);
         driver.setup();
         check_copy(CH);

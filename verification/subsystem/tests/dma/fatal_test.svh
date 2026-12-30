@@ -13,7 +13,7 @@ class fatal_test extends channel_session;
         int wakes=cpu.sleeps;
         do @(posedge bus.clk); while(bus.event_irq!==1);
         episodes++;
-        if(bus.fatal!==1 || bus.fatal_irq!==0 || bus.opened!=='0 || bus.irq!=='0 ||
+        if(bus.fatal!==1 || bus.fatal_irq!==0 || bus.opened!=='0 || {bus.irq[0],bus.irq[1]}!=='0 ||
            cpu.fatal_deliveries!=episodes || pf.events_produced()!=1)
             `uvm_fatal("CONTAINMENT","Missing source or event published before containment")
         // Observe publication at the pulse. Software checks status before consuming.
@@ -36,7 +36,7 @@ class fatal_test extends channel_session;
     endtask
 
     local task fault_and_recover(bit overflow);
-        pdma_task_flow flow_=platform.channels[0].task_flow(platform.completed);
+        pdma_task_flow flow_=platform.pf.channels[0].task_flow(platform.completed);
         pdma_channel driver=flow_.channel;
         pdma_task job=new("rejected_fetch");
         ControlResponse_t held;
@@ -53,7 +53,7 @@ class fatal_test extends channel_session;
         flow_.submit();
         verify_notification(overflow);
         platform.cfg.fault_enabled=0;
-        if(job.read_fence(platform.memory)!==0) `uvm_fatal("FATAL","Successor Fence escaped")
+        if(job.read_fence(platform.pf.memory)!==0) `uvm_fatal("FATAL","Successor Fence escaped")
         expect_work_denied(0);
         expect_work_denied(1);
         if(episodes==1) begin
@@ -93,7 +93,7 @@ class fatal_test extends channel_session;
         start_session();
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,0,CONTROLRESPONSE_STATUS_SUCCESS,2'b01);
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,1,CONTROLRESPONSE_STATUS_SUCCESS,2'b11,1);
-        platform.channels[0].driver.setup();
+        platform.pf.channels[0].driver.setup();
         fault_and_recover(0);
         fault_and_recover(1);
         fault_and_recover(0);
@@ -101,7 +101,7 @@ class fatal_test extends channel_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,1,CONTROLRESPONSE_STATUS_SUCCESS,2'b00);
         if(bus.event_pulses!=episodes || cpu.fatal_deliveries!=episodes)
             `uvm_fatal("EVENT","Duplicate or lost fatal notification")
-        platform.channels[0].driver.release_rings();
+        platform.pf.channels[0].driver.release_rings();
         cpu.finish_at_wfi();
         power_on();
         pf.release_buffers();

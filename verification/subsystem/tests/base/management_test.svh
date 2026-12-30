@@ -37,12 +37,18 @@ virtual class management_test extends uvm_test;
         phase.drop_objection(this);
     endtask
 
+    // Switch the one Work master only after all accesses made under the
+    // previous identity have finished, including interrupt service.
+    function void select_work(int unsigned requester);
+        bus.work_ar_function=requester;
+        bus.work_aw_function=requester;
+    endfunction
+
     task power_on();
         bus.idle(bus.firmware);
         bus.idle(bus.admin);
         bus.idle(bus.pf);
-        bus.work_ar_function=0;
-        bus.work_aw_function=0;
+        select_work(0);
         bus.rst_n = 0;
         repeat (5) @(posedge bus.clk);
         bus.rst_n <= 1;

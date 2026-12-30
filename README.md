@@ -47,9 +47,10 @@ AXI5 profiles can enable native Atomic and Semaphore independently for
 The managed reference leaves the CPU outside PDMA. PF control rings and
 doorbell interrupts drive real firmware acquisition on the reference board.
 The reference board lets PF 0 grant channels to itself or Function 1. The
-Work port checks the requester on each read and write address. The test
-platform runs DMA in the PF's Default address space. A separate VF address
-space and interrupt delivery require platform integration.
+Work port checks the requester on each read and write address. The retained
+channel owner selects the DMA requester and interrupt destination. The test
+platform gives PF and VF independent Default address spaces at the same
+addresses. Only the PF shares control memory with firmware.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 [verification results](verification/dma/results.md).
 

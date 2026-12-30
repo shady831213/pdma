@@ -1,7 +1,7 @@
 # Managed subsystem verification
 
 The [reference system](../../docs/rtl/subsystem.md) connects a two-channel
-ManagedDma and management RTL to a PF driver and an RV32IMAC hart executing
+ManagedDma and management RTL to PF/VF drivers and an RV32IMAC hart executing
 the reference firmware. The CPU and PLIC are external platform models.
 
 ## One simulation host, two processes
@@ -10,9 +10,9 @@ the reference firmware. The CPU and PLIC are external platform models.
                        Rust supervisor
                          /         \
              Terminus + PLIC       RTL simulator + UVM
-                firmware           PF driver, AXI VIP, DMA RTL
+                firmware           PF/VF drivers, AXI VIP, DMA RTL
                    |                 |          |
-                   +-- Unix stream --+          | AXI slave
+                   +-- Unix stream --+          | AXI slave ------ VF RAM
                    |                 |          |
                    +---------- shared mapping --+
                                |          |
@@ -29,16 +29,20 @@ on a socket to read RAM.
   bytes and call the [SV RPC implementation](env/mailbox/service.svh). The DMA target
   cannot address hart RAM.
 * PF RAM (default base `0x4000_0000`, 1 MiB) holds the control rings, DMA rings and
-  payloads. One JarvisUK allocator owns all allocations. The [PF software
+  payloads. One JarvisUK allocator owns all PF allocations. The [PF software
   and AXI slave](env/memory/shared_memory.svh) use the same backing. The [hart
   adapter](iss/src/ram.rs) checks the control aperture on each access.
-  The memory responder permits only PF 0 with Default addressing. The
-  second Function exercises Work access and grant lifetime only.
+* VF 1 uses a separate allocator and private VIP memory at the same IOVAs.
+  Only Default addressing is supported. The test platform checks the upper
+  address word is zero and tags the target address with the Function sampled
+  on AR or AW. This is local to the testbench. The [memory responder](env/memory/function_memory.svh)
+  selects both storage and live buffer permissions from that address. The
+  RTL exposes separate Function sidebands and keeps the DMA address intact.
 * Aligned 32-bit cursor stores and loads use release and acquire. Partial
   writes touch only enabled bytes. Producers finish writing a slot before
   publishing it and ring the doorbell last. Consumers retain the slot until
-  every reader, including the DMA, is finished. Cache maintenance, address
-  translation and platform timing are outside this test.
+  every reader, including the DMA, is finished. Cache maintenance, page-table
+  walks and platform timing are outside this test.
 * The [Unix stream](link/src/lib.rs) carries MMIO, interrupts and lifecycle
   events. One outstanding MMIO transfer can block the hart while the RTL
   clock advances. The [agent](env/cpu/hart_agent.svh) samples PF request pulses
@@ -46,11 +50,11 @@ on a socket to read RAM.
   queues frames. The hart confirms delivery to PLIC source 1 for requests and
   source 2 for fatal. The ISS uses pending bits, so the adapter forwards the
   fatal level once per assertion. Firmware masks the source before completing
-  the claim. Channel IRQs stay with the PF driver.
+  the claim. Channel IRQs go to the current owner.
   An interrupt can arrive before an MMIO reply or wake the hart at WFI.
 * The [platform](env/environment.svh) uses the [shared DMA VIP](../README.md) for the AXI memory slave,
   AXI-Lite Work master, register model, channel drivers, checkers and
-  per-channel interrupt agents. Management and firmware MMIO use the
+  one interrupt agent per Function and channel. Management and firmware MMIO use the
   subsystem bus drivers. Only the test may request termination at WFI.
   The runner stops both groups on failure and removes the socket and mapping.
 
@@ -64,6 +68,8 @@ on a socket to read RAM.
 | [ownership](tests/control/ownership_test.svh) | PF grants a channel to VF 1. Supply different Function IDs on AR and AW, reject foreign accesses and wrong-target reset/release, then reset and reassign to PF. Reject stale VF requests and run Copy, Fence and Trap on the new PF grant. |
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
+| [vf_peer](tests/dma/vf_peer_test.svh) | Hold a VF write response while the PF fetches its descriptor. Keep the PF on Work through the VF Fence, then service each Trap under the correct identity. |
+| [vf_dma](tests/dma/vf_dma_test.svh) | VF 1 copies bytes with a Fence and Trap. PF bytes at the same IOVA and the PF IRQ handler must remain untouched. Hold a second Copy write response through ReleaseChannel, then grant that channel to PF 0 and check its Copy, Fence and Trap. |
 | [dma](tests/dma/dma_test.svh) | Checks closed Work reads and writes, a firmware grant, two real DMA copies, Fence64 visibility, Trap delivery and acknowledgement, and a second grant from a DMA-written control request. |
 | [channel_error](tests/dma/channel_error_test.svh) | Inject a payload read failure and a command fetch failure. Check the owner's event or channel fatal status, successful peer traffic while the owner is stopped, and a fresh Copy after reset. |
 | [fatal](tests/dma/fatal_test.svh) | Inject three reserved read responses on fetch. Check containment with a full response ring, event overflow, retained grants, independent ResetEvents repair and fresh transfers after recovery. |
@@ -78,9 +84,12 @@ publishes only the cursor and doorbell. Firmware must decode the copied
 request and grant channel 1. The scenario checks AXI backing activity,
 channel identity and the absence of unexpected traffic outside the batch.
 
-The reference uses common clocks. Tests stop the hart and reset the platform
-before releasing live control buffers. Live subsystem teardown, VF memory and interrupt routing
-and throughput qualification need separate scenarios. Faults of a fallible
+The reference uses common clocks and one Work master. The [Function environments](env/function_env.svh)
+share its register model. Tests synchronize outstanding Work writes before
+switching the master to another Function. DMA requests can still overlap.
+Tests stop the hart and reset the platform before releasing live control
+buffers. Live subsystem teardown, simultaneous PF/VF Work submitters and
+throughput qualification need separate scenarios. Faults of a fallible
 firmware memory port are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
 ## Reproduce
@@ -103,7 +112,7 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma lifecycle ownership channel_error fatal fatal_drain fatal_release; do
+for test in boot control permissions mailbox dma lifecycle ownership vf_dma vf_peer channel_error fatal fatal_drain fatal_release; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
 ```

@@ -88,6 +88,21 @@ Work 口的译码规则，允许只读 discovery，Admin 不可见。AR、AW 各
 不会访问原寄存器。写数据与地址可独立交付。关闭窗口只阻止新的地址获准，
 不撤销已经接受的传输。
 
+### DMA 访存与中断归属
+
+[FunctionRouting](../../subsystem/src/management/routing.veryl) 分别从 DMA 的
+ARUSER、AWUSER 取出 channel，在窗口的 owner 表中查找 Function。
+`memory_ar_function` 随 AR 交付，`memory_aw_function` 随 AW 交付。
+两者可同时属于不同 Function。Work 口此刻的访问者与这两个输出无关。
+DMA 保留原始地址和 context，平台在各自握手时采样身份并选择地址空间。
+W 先到时平台须等到匹配的 AW 才能决定写入哪个空间。后续数据和响应必须
+沿用已接受事务的身份。
+
+每个通道的中断电平只出现在 `irq[owner][channel]`。外部中断控制器保留
+已经收到的通知，不能在重绑后把旧通知交给新 owner。全局 fatal 独立送往固件。
+关闭 Work 不清 owner，不能截断旧访存或改投中断。固件须等通道 reset 完成，
+确认旧通道已排空且中断源已清除，才能重新绑定。软件在此期间保留旧映射和缓冲区。
+
 ### 重置或释放前的 Work 写入同步
 
 通道使用者先停止提交、轮询和中断处理，等待已经进入的处理函数退出。
@@ -171,11 +186,14 @@ PF 事件错误，ResetEvents 也不复位 DMA。完整约定见[故障规范](.
 
 Terminus 和 RTL 仿真器在同一台机器的不同进程中运行。每次仿真独占一份
 文件映射。PF 软件通过 JarvisUK 分配内存，固件经控制窗口访问，DMA 通过
-AXI 从端访问。同一地址对应同一份字节。控制窗口只在启用且地址属性匹配时
+AXI 从端访问。同一 PF 地址对应同一份字节。控制窗口只在启用且地址属性匹配时
 对固件开放。CPU 本地 RAM 和 PF 共享内存彼此独立，DMA 不能访问 CPU RAM。
 [参考板配置](../../firmware/reference/platform.toml)给出两者的基址和大小，默认分别为
 256 KiB 和 1 MiB。修改板级地址空间需要重新准备镜像。每次仿真可在既有 PF
-窗口内指定或随机选择分配范围，控制环和 DMA buffer 共用一个分配器。CPU MMIO、两路中断和停止握手走进程间消息通道。
+窗口内指定或随机选择分配范围，PF 控制环和 PF DMA 缓冲区共用一个分配器。
+VF 有独立的分配器和存储，可以使用与 PF 相同的地址。参考平台只支持两个
+Function 各自的 Default 空间。控制窗口不能映射 VF 内存。
+CPU MMIO、两路中断和停止握手走进程间消息通道。
 ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
 
 - **验证用 mailbox** 位于 CPU RAM。只有测试镜像携带该队列。vhost 通过
@@ -187,14 +205,19 @@ ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
   固件已写好的响应槽。PF 在对应 channel 的电平中断到达后确认原因、应答、
   检查 Fence 和复制内容，然后释放响应槽、发布下一条请求并敲 doorbell。
   固件从 DMA 写过的槽读出请求，返回匹配的标识并授予 channel 1。
+- **VF 数据闭环** PF 为 VF 申请通道。VF 提交 Copy、Fence 和 Trap，
+  检查复制结果、PF 同地址内容和两个中断处理器。第二次 Copy 的写响应被
+  延迟到固件已关闭窗口且读到 reset busy 之后。Release 成功后，PF 重新
+  申请同一通道并完成 Copy、Fence 和 Trap，验证访存及中断归属均已切换。
+- **双通道交错** 暂停 VF 写响应，确认 PF 仍可取描述符。放行后，Work 口
+  保持 PF 身份，检查 VF 的 Fence 写仍带 VF 身份。验证环境只用一个 Work
+  主端，先屏蔽 VF 的 Trap，等 PF 中断处理结束后切回 VF 解屏蔽并应答。
 
 [验证说明](../../verification/subsystem/README.md)记录了检查点和复现命令。
 联合仿真不建立 CPU 指令和总线周期的定量关系，也不模拟缓存一致性。
 
 ## 后续验收
 
-1. 当前已覆盖跨 Function 的 Work 授权、复位和重绑。访存仍只接 PF 的
-   Default 地址空间。启用 VF 数据通路前须验证独立访存身份及 IRQ 路由。
-   引入独立时钟后单独验证子系统 CDC/RDC。
+1. 验证多主端并行提交 Work 及 context 绑定。引入独立时钟后单独验证子系统 CDC/RDC。
 2. 验证独立于固件的 quiesce 和再次启动。覆盖半笔寄存器写、背压、乱序返回、
    原子操作和外部停顿。任何旧事务都不能借用重启后的 owner 或映射。

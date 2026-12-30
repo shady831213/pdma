@@ -37,31 +37,32 @@ virtual class drain_session extends channel_session;
         end
     endfunction
 
-    protected task hold_copy(int channel);
+    protected task hold_copy(int channel, function_env host=null);
+        if(host==null) host=platform.pf;
         held_job=new("outstanding_copy");
-        held_flow=platform.channels[channel].task_flow(platform.completed);
+        held_flow=host.channels[channel].task_flow(platform.completed);
         held_job.length=pdma_configuration::MEMORY_BEAT_BYTES;
-        held_flow.channel.setup();
+        if(!held_flow.channel.configured) held_flow.channel.setup();
         held_flow.open(held_job);
         bus.work_active=1;
         platform.cfg.hold_write=1;
         held_flow.submit();
         wait(platform.cfg.held.size()>0);
         held_flow.channel.sync_work_writes();
+        bus.draining[channel]=1;
     endtask
 
     protected task release_after_busy();
         wait(busy_reads>0);
-        if(!resetting || pf.produced()!=sent-1 || held_job.read_fence(platform.memory)!==0)
+        if(!resetting || pf.produced()!=sent-1 || held_job.read_fence(held_flow.memory)!==0)
             `uvm_fatal("DRAIN","Reset or successor Fence completed before AXI write response")
-        platform.cfg.hold_write=0;
-        foreach(platform.cfg.held[i]) platform.cfg.held[i].suspend_response=0;
-        platform.cfg.held.delete();
+        platform.cfg.resume_writes();
     endtask
 
     protected task retire_held_copy();
-        if(held_job.read_fence(platform.memory)!==0)
+        if(held_job.read_fence(held_flow.memory)!==0)
             `uvm_fatal("DRAIN","Old Fence escaped reset")
+        bus.draining[held_flow.channel.channel_id]=0;
         held_flow.channel.configured=0;
         held_flow.retire_after_reset();
         bus.work_active=0;

@@ -133,6 +133,8 @@ module pdma_vip_dut(svt_axi_if host_bus,
     assert property(@(posedge control.core_clk) disable iff(!control.core_rst_n)
         control.fatal_irq == (integration.dma.core.control.global_irq_enable && control.fatal))
         else $fatal(1,"DMA_FATAL_IRQ_LEVEL");
+    assign memory_bus.slave_if[0].awaddr=memory.awaddr;
+    assign memory_bus.slave_if[0].araddr=memory.araddr;
     `include "bindings/memory.svh"
 `ifdef SVT_ACE5_ENABLE
     assign memory_bus.slave_if[0].awatop=control.awatop;

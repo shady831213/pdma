@@ -1,0 +1,33 @@
+// Read and write may belong to different channels in the same cycle.
+#[test(function_routing_independent_addresses_and_irqs)]
+module FunctionRoutingTest {
+    var owner      : u32                             [2];
+    var ar_channel : pdma_rtl::DmaMemory::Channel       ;
+    var aw_channel : pdma_rtl::DmaMemory::Channel       ;
+    var channel_irq: logic                       <2>    ;
+    var ar_function: u32                                ;
+    var aw_function: u32                                ;
+    var irq        : logic                       <2> [2];
+    inst dut: FunctionRouting ( owner, ar_channel, aw_channel, channel_irq, ar_function, aw_function, irq );
+    initial {
+        owner[0]    = 1;
+        owner[1]    = 0;
+        ar_channel  = 0;
+        aw_channel  = 1;
+        channel_irq = '1;
+        $assert(ar_function == 1 && aw_function == 0, "VF_READ_PF_WRITE");
+        $assert(irq[0] == 2'b10 && irq[1] == 2'b01, "SEPARATE_DESTINATIONS");
+        ar_channel  = 1;
+        aw_channel  = 0;
+        channel_irq = 2'b10;
+        $assert(ar_function == 0 && aw_function == 1, "PF_READ_VF_WRITE");
+        $assert(irq[0] == 2'b10 && irq[1] == 0, "INDEPENDENT_LEVELS");
+        owner[0]    = 0;
+        channel_irq = '1;
+        $assert(aw_function == 0 && irq[0] == 2'b11 && irq[1] == 0, "REBIND_AFTER_DRAIN");
+        ar_channel = '1;
+        aw_channel = '1;
+        $assert(ar_function == '1 && aw_function == '1, "UNMAPPED_CHANNEL");
+        $finish();
+    }
+}

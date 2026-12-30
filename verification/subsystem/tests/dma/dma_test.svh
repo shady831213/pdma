@@ -47,7 +47,7 @@ class dma_test extends firmware_test;
     // Copy the next request into the free slot, then copy the firmware's
     // response out. One Fence and Trap order both copies before publication.
     local task exchange();
-        pdma_channel_env channel=platform.channels[0];
+        pdma_channel_env channel=platform.pf.channels[0];
         pdma_channel driver=channel.driver;
         pdma_task_flow flow_=channel.task_flow(platform.completed);
         pdma_task put=new("request_copy");
@@ -58,7 +58,7 @@ class dma_test extends firmware_test;
         uvm_reg_data_t cause;
         int unsigned reads=platform.store.reads, writes=platform.store.writes;
         driver.setup();
-        platform.allocator.malloc(staging,CONTROLREQUEST_SIZE,ALIGN_DWORD);
+        platform.pf.allocator.malloc(staging,CONTROLREQUEST_SIZE,ALIGN_DWORD);
         if(staging==null) `uvm_fatal("PF_HEAP","Cannot allocate request staging buffer")
         put.id=driver.next_id++;
         put.length=CONTROLREQUEST_SIZE;
@@ -66,11 +66,11 @@ class dma_test extends firmware_test;
         put.source_base=put.source_address;
         put.dest_address=pf.next_request();
         for(int i=0;i<put.length;i++) begin
-            platform.memory.write_byte(put.source_base+i,entry[i*8+:8]);
-            platform.memory.write_byte(put.dest_address+i,~entry[i*8+:8]);
+            platform.pf.memory.write_byte(put.source_base+i,entry[i*8+:8]);
+            platform.pf.memory.write_byte(put.dest_address+i,~entry[i*8+:8]);
         end
-        platform.memory.permit(put.source_base,put.source_base,put.length,0,0);
-        platform.memory.permit(put.dest_address,put.dest_address,put.length,0,1);
+        platform.pf.memory.permit(put.source_base,put.source_base,put.length,0,0);
+        platform.pf.memory.permit(put.dest_address,put.dest_address,put.length,0,1);
         flow_.open(get_response);
         batch.push_back(put.command_record());
         batch.push_back(get_response.command_record());
@@ -81,24 +81,24 @@ class dma_test extends firmware_test;
         flow_.expect_interrupt(TASK_SUCCESS);
         driver.sync_work_writes();
         driver.read_reg(driver.registers.control_block.irq_block.cause_reg,cause);
-        if(cause!==0 || bus.irq!=='0 || driver.delivered!=1 ||
+        if(cause!==0 || {bus.irq[0],bus.irq[1]}!=='0 || driver.delivered!=1 ||
            platform.store.reads<=reads || platform.store.writes<=writes)
             `uvm_fatal("DMA","Missing AXI backing access or incorrect IRQ service")
         for(int i=0;i<put.length;i++)
-            if(platform.memory.read_byte(put.dest_address+i)!==entry[i*8+:8])
+            if(platform.pf.memory.read_byte(put.dest_address+i)!==entry[i*8+:8])
                 `uvm_fatal("REQUEST","DMA did not populate the request slot")
         $display("PDMA_SHARED_COPY_OK bytes=%0d fence=%h irq=%0d",put.length+get_response.length,
-            get_response.read_fence(platform.memory),driver.delivered);
+            get_response.read_fence(platform.pf.memory),driver.delivered);
         flow_.close();
-        platform.memory.release_regions(put.source_base);
-        platform.memory.release_regions(put.dest_address);
-        platform.allocator.free(staging);
+        platform.pf.memory.release_regions(put.source_base);
+        platform.pf.memory.release_regions(put.dest_address);
+        platform.pf.allocator.free(staging);
         bus.work_active=0;
     endtask
 
     task main_phase(uvm_phase phase);
         phase.raise_objection(this);
-        pf=new(bus,platform.memory,platform.allocator);
+        pf=new(bus,platform.pf.memory,platform.pf.allocator);
         boot_hart();
         expect_work_denied(0);
         pf.publish();
@@ -114,7 +114,7 @@ class dma_test extends firmware_test;
             `uvm_fatal("DMA","Second request did not complete cleanly")
         cpu.finish_at_wfi();
         power_on();
-        platform.channels[0].driver.release_rings();
+        platform.pf.channels[0].driver.release_rings();
         pf.release_buffers();
         $display("PDMA_DMA_COMPLETE");
         phase.drop_objection(this);

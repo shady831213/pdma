@@ -14,6 +14,12 @@ class subsystem_configuration extends pdma_configuration;
         irq_timeout_ns=100000;
     endfunction
 
+    function void resume_writes();
+        hold_write=0;
+        foreach(held[i]) held[i].suspend_response=0;
+        held.delete();
+    endfunction
+
     function void randomize_heap();
         // Choose whole pages. JarvisUK independently randomizes each live
         // allocation inside the selected range with its requested alignment.

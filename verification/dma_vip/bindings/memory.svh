@@ -1,4 +1,3 @@
-    assign memory_bus.slave_if[0].awaddr=memory.awaddr;
     assign memory_bus.slave_if[0].awvalid=memory.awvalid;
     assign memory_bus.slave_if[0].awid=memory.awid;
     assign memory_bus.slave_if[0].awlen=memory.awlen;
@@ -22,7 +21,6 @@
     assign memory.bresp=__std_axi4_config::resp_variants'(memory_bus.slave_if[0].bresp);
     assign memory.buser=memory_bus.slave_if[0].buser;
     assign memory_bus.slave_if[0].bready=memory.bready;
-    assign memory_bus.slave_if[0].araddr=memory.araddr;
     assign memory_bus.slave_if[0].arvalid=memory.arvalid;
     assign memory_bus.slave_if[0].arid=memory.arid;
     assign memory_bus.slave_if[0].arlen=memory.arlen;

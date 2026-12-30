@@ -131,6 +131,7 @@ fn main() -> io::Result<()> {
                 | "ownership"
                 | "vf_dma"
                 | "vf_peer"
+                | "vf_concurrent"
                 | "channel_error"
                 | "fatal"
                 | "fatal_drain"

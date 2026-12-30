@@ -8,7 +8,7 @@ class permissions_test extends management_test;
     local task check_discovery();
         uvm_status_e status;
         uvm_reg_data_t count;
-        platform.registers.discovery_block.channel_num_reg.read(status,count,UVM_FRONTDOOR);
+        platform.pf.registers.discovery_block.channel_num_reg.read(status,count,UVM_FRONTDOOR);
         if (status!==UVM_IS_OK || count!==CHANNELS)
             `uvm_fatal("DISCOVERY","Work discovery must be readable before the first grant")
     endtask

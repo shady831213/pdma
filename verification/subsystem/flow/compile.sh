@@ -34,7 +34,7 @@ pdma_execute "${PDMA_COMPILE_TIMEOUT:-1200}" "$build/compile.log" "${PDMA_SIM_CO
     -F "$snapshot/sources.f" "+incdir+$build/tb+$build" "+define+DESIGNWARE_INCDIR=${DESIGNWARE_HOME:?Configure VIP includes}" \
     -f "$PDMA_VIP_ROOT/amba.f" \
     control.sv -f "$PDMA_VIP_ROOT/package.f" \
-    tb/bus.sv tb/bindings/amba.sv env/package.sv tests/package.sv tb/top.sv "$build/libpdma_dpi.a" -LDFLAGS "-lpthread -ldl -lrt -lm -lutil" \
+    tb/bus.sv tb/bindings/amba.sv tb/bindings/work_fabric.sv env/package.sv tests/package.sv tb/top.sv "$build/libpdma_dpi.a" -LDFLAGS "-lpthread -ldl -lrt -lm -lutil" \
     -top subsystem_top -Mdir="$build/csrc" -o "$build/simv"
 [[ -x simv ]] && ! pdma_log_has_errors compile.log || exit 1
 sha256sum --check --status inputs.sha256

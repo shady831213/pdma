@@ -1,3 +1,4 @@
+`include "subsystem_binding.svh"
 module subsystem_top;
     import uvm_pkg::*;
     import subsystem_env_pkg::*;
@@ -7,13 +8,21 @@ module subsystem_top;
     always #5ns clk = ~clk;
     subsystem_bus bus(clk);
     `include "env/mailbox/service.svh"
-    svt_axi_if work_bus(), memory_bus();
-    assign work_bus.common_aclk=clk;
-    assign work_bus.master_if[0].aresetn=bus.rst_n;
+    svt_axi_if pf_bus(), vf_bus(), memory_bus();
+    `PDMA_REGISTER_INTERFACE pf_work(), vf_work();
+    assign pf_bus.common_aclk=clk;
+    assign vf_bus.common_aclk=clk;
+    assign pf_bus.master_if[0].aresetn=bus.rst_n;
+    assign vf_bus.master_if[0].aresetn=bus.rst_n;
     assign memory_bus.common_aclk=clk;
     assign memory_bus.slave_if[0].aresetn=bus.rst_n;
-    subsystem_axi pins(work_bus,memory_bus,bus.work,bus.memory,clk,bus.rst_n,
-                       bus.memory_ar_function,bus.memory_aw_function);
+    subsystem_work_master host(pf_bus,pf_work,clk,bus.rst_n);
+    subsystem_work_master guest(vf_bus,vf_work,clk,bus.rst_n);
+    work_fabric fabric(.clk, .rst_n(bus.rst_n), .pf(pf_work), .vf(vf_work), .work(bus.work),
+        .ar_function(bus.work_ar_function), .aw_function(bus.work_aw_function),
+        .read_contention(bus.work_read_contention), .write_contention(bus.work_write_contention),
+        .crossed(bus.work_crossed));
+    subsystem_memory target(memory_bus,bus.memory,bus.memory_ar_function,bus.memory_aw_function);
     for(genvar f=0;f<2;f++) begin : functions
         for(genvar ch=0;ch<`PDMA_CHANNEL_COUNT;ch++) begin : channel_irqs
             jvs_int_if #(1) pins();
@@ -35,7 +44,8 @@ module subsystem_top;
     );
     initial begin
         uvm_config_db#(virtual subsystem_bus)::set(null, "uvm_test_top", "bus", bus);
-        uvm_config_db#(svt_axi_vif)::set(null,"uvm_test_top.platform.work.bus","vif",work_bus);
+        uvm_config_db#(svt_axi_vif)::set(null,"uvm_test_top.platform.pf.work.bus","vif",pf_bus);
+        uvm_config_db#(svt_axi_vif)::set(null,"uvm_test_top.platform.vf.work.bus","vif",vf_bus);
         uvm_config_db#(svt_axi_vif)::set(null,"uvm_test_top.platform.target","vif",memory_bus);
         run_test();
     end

@@ -1,5 +1,5 @@
-// Work has one master. Keep the VF Trap masked until its software can
-// service it, while both Functions have live DMA transactions.
+// Keep the VF Trap masked through PF service to exercise delayed delivery.
+// The independent VF interrupt path must still see the pending cause on unmask.
 class vf_peer_test extends channel_session;
     `uvm_component_utils(vf_peer_test)
     localparam int VF=1, PF=0, VF_CH=0, PF_CH=1;
@@ -18,7 +18,7 @@ class vf_peer_test extends channel_session;
     endtask
 
     // The VF Fence is necessarily issued after the stalled B response.
-    // Its memory identity must follow the channel even with PF on Work.
+    // Its memory identity must ignore the last grant on the Work write port.
     local task observe_vf_fence(longint unsigned address);
         do @(posedge bus.clk);
         while(!(bus.memory.awvalid && bus.memory.awready && bus.memory.awaddr==address &&
@@ -35,13 +35,11 @@ class vf_peer_test extends channel_session;
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,VF_CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b01,.target(VF));
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,PF_CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b11);
         bus.work_active=1;
-        select_work(VF);
         platform.cfg.hold_write=1;
         submit(guest,1);
         wait(platform.cfg.held.size()>0);
         guest.channel.sync_work_writes();
 
-        select_work(PF);
         reads=platform.store.reads;
         submit(host,0);
         // The PF can fetch a descriptor while the VF owns the engine.
@@ -53,7 +51,6 @@ class vf_peer_test extends channel_session;
         join
         host.channel.sync_work_writes();
         if(guest.channel.delivered!=0) `uvm_fatal("VF_PEER","Masked VF interrupt serviced")
-        select_work(VF);
         guest.channel.write_reg(guest.channel.registers.control_block.irq_block.mask_reg,0);
         guest.expect_interrupt(TASK_SUCCESS);
         guest.channel.sync_work_writes();

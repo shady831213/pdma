@@ -209,15 +209,20 @@ ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
   检查复制结果、PF 同地址内容和两个中断处理器。第二次 Copy 的写响应被
   延迟到固件已关闭窗口且读到 reset busy 之后。Release 成功后，PF 重新
   申请同一通道并完成 Copy、Fence 和 Trap，验证访存及中断归属均已切换。
-- **双通道交错** 暂停 VF 写响应，确认 PF 仍可取描述符。放行后，Work 口
-  保持 PF 身份，检查 VF 的 Fence 写仍带 VF 身份。验证环境只用一个 Work
-  主端，先屏蔽 VF 的 Trap，等 PF 中断处理结束后切回 VF 解屏蔽并应答。
+- **双通道交错** 暂停 VF 写响应，确认 PF 仍可取描述符。PF 写过 Work 后，
+  VF 的 Fence 仍须使用 VF 访存身份。PF 中断处理结束后解除 VF 的 Trap
+  屏蔽，确认待处理中断送达 VF。
+- **并发 Work 访问** PF 和 VF 各有独立的 AXI-Lite 主端、寄存器模型和
+  中断处理器。[测试平台](../../verification/subsystem/tb/bindings/work_fabric.sv)
+  分别仲裁读写，写方向从 AW 或 W 首次提出请求起保持归属，直至 B 返回。
+  两个主端并发读写同一通道时，分别检查两个方向的授权和响应。分属不同
+  通道时，各自同时提交两轮 Copy、Fence 和 Trap，检查数据、完成标记及中断归属。
 
 [验证说明](../../verification/subsystem/README.md)记录了检查点和复现命令。
 联合仿真不建立 CPU 指令和总线周期的定量关系，也不模拟缓存一致性。
 
 ## 后续验收
 
-1. 验证多主端并行提交 Work 及 context 绑定。引入独立时钟后单独验证子系统 CDC/RDC。
+1. 验证每个 Function 的 context 绑定与回收。引入独立时钟后单独验证子系统 CDC/RDC。
 2. 验证独立于固件的 quiesce 和再次启动。覆盖半笔寄存器写、背压、乱序返回、
    原子操作和外部停顿。任何旧事务都不能借用重启后的 owner 或映射。

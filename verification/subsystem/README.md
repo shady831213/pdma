@@ -53,8 +53,8 @@ on a socket to read RAM.
   the claim. Channel IRQs go to the current owner.
   An interrupt can arrive before an MMIO reply or wake the hart at WFI.
 * The [platform](env/environment.svh) uses the [shared DMA VIP](../README.md) for the AXI memory slave,
-  AXI-Lite Work master, register model, channel drivers, checkers and
-  one interrupt agent per Function and channel. Management and firmware MMIO use the
+  one AXI-Lite Work master and register model per Function, and one set of
+  channel drivers, checkers and interrupt agents per Function and channel. Management and firmware MMIO use the
   subsystem bus drivers. Only the test may request termination at WFI.
   The runner stops both groups on failure and removes the socket and mapping.
 
@@ -68,7 +68,8 @@ on a socket to read RAM.
 | [ownership](tests/control/ownership_test.svh) | PF grants a channel to VF 1. Supply different Function IDs on AR and AW, reject foreign accesses and wrong-target reset/release, then reset and reassign to PF. Reject stale VF requests and run Copy, Fence and Trap on the new PF grant. |
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
-| [vf_peer](tests/dma/vf_peer_test.svh) | Hold a VF write response while the PF fetches its descriptor. Keep the PF on Work through the VF Fence, then service each Trap under the correct identity. |
+| [vf_peer](tests/dma/vf_peer_test.svh) | Hold a VF write response while the PF fetches its descriptor. Verify VF Fence identity after a PF Work write. Unmask the VF Trap after PF service. |
+| [vf_concurrent](tests/dma/vf_concurrent_test.svh) | Require competing Work reads and writes. Each Function independently submits two Copy/Fence/Trap sequences, checks data and handles its own interrupts. |
 | [vf_dma](tests/dma/vf_dma_test.svh) | VF 1 copies bytes with a Fence and Trap. PF bytes at the same IOVA and the PF IRQ handler must remain untouched. Hold a second Copy write response through ReleaseChannel, then grant that channel to PF 0 and check its Copy, Fence and Trap. |
 | [dma](tests/dma/dma_test.svh) | Checks closed Work reads and writes, a firmware grant, two real DMA copies, Fence64 visibility, Trap delivery and acknowledgement, and a second grant from a DMA-written control request. |
 | [channel_error](tests/dma/channel_error_test.svh) | Inject a payload read failure and a command fetch failure. Check the owner's event or channel fatal status, successful peer traffic while the owner is stopped, and a fresh Copy after reset. |
@@ -84,12 +85,19 @@ publishes only the cursor and doorbell. Firmware must decode the copied
 request and grant channel 1. The scenario checks AXI backing activity,
 channel identity and the absence of unexpected traffic outside the batch.
 
-The reference uses common clocks and one Work master. The [Function environments](env/function_env.svh)
-share its register model. Tests synchronize outstanding Work writes before
-switching the master to another Function. DMA requests can still overlap.
-Tests stop the hart and reset the platform before releasing live control
-buffers. Live subsystem teardown, simultaneous PF/VF Work submitters and
-throughput qualification need separate scenarios. Faults of a fallible
+Both [Function environments](env/function_env.svh) use the same register
+offsets. Their sequencers and register mirrors are independent. The
+[platform interconnect](tb/bindings/work_fabric.sv) arbitrates the Work
+port separately for reads and writes. The selected master keeps the read
+until R, or the write from its first AW or W offer until B. The address
+grants supply the two Function inputs to the DUT. The ownership test
+requires both combinations of one Function reading and the other writing
+the same channel. Each direction must return the correct access status.
+
+Tests synchronize Work writes before releasing a channel and reset the
+platform after stopping the hart. The reference uses common clocks.
+Live subsystem teardown and throughput qualification need separate
+scenarios. Faults of a fallible
 firmware memory port are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
 ## Reproduce
@@ -112,7 +120,7 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma lifecycle ownership vf_dma vf_peer channel_error fatal fatal_drain fatal_release; do
+for test in boot control permissions mailbox dma lifecycle ownership vf_dma vf_peer vf_concurrent channel_error fatal fatal_drain fatal_release; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
 ```

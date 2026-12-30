@@ -28,6 +28,7 @@ package subsystem_tests;
     `include "tests/dma/dma_test.svh"
     `include "tests/dma/vf_dma_test.svh"
     `include "tests/dma/vf_peer_test.svh"
+    `include "tests/dma/vf_concurrent_test.svh"
     `include "tests/dma/channel_error_test.svh"
     `include "tests/dma/fatal_test.svh"
     `include "tests/dma/fatal_drain_test.svh"

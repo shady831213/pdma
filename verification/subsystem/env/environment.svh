@@ -3,8 +3,6 @@ class subsystem_platform extends uvm_env;
     subsystem_configuration cfg;
     uvm_analysis_port#(pdma_observation) completed;
     pdma_memory_bus target;
-    pdma_register_port work;
-    pdma_managed_registers registers;
     function_env pf,vf;
     pf_backing store;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
@@ -13,7 +11,6 @@ class subsystem_platform extends uvm_env;
         function_env host=function_env::type_id::create(name,this);
         host.cfg=cfg;
         host.memory=memory;
-        host.registers=registers;
         return host;
     endfunction
 
@@ -24,12 +21,6 @@ class subsystem_platform extends uvm_env;
         super.build_phase(phase);
         completed=new("completed",this);
         cfg.validate_heap();
-        work=pdma_register_port::type_id::create("work",this);
-        work.cfg=cfg;
-        registers=pdma_managed_registers::type_id::create("registers");
-        registers.build(cfg.channel_count,cfg.REGISTER_WORD_BYTES);
-        registers.lock_model();
-
         // Only the PF store is also mapped into firmware.
         store=new;
         pf_memory.backing=store;
@@ -39,10 +30,5 @@ class subsystem_platform extends uvm_env;
         routed=new(pf_memory,vf_memory);
         target=pdma_memory_bus::type_id::create("target",this);
         target.configure_target(cfg,routed);
-    endfunction
-
-    function void connect_phase(uvm_phase phase);
-        super.connect_phase(phase);
-        work.bind_map(registers.default_map);
     endfunction
 endclass

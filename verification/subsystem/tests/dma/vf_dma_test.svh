@@ -46,14 +46,13 @@ class vf_dma_test extends drain_session;
         phase.raise_objection(this);
         start_session();
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b01,.target(VF));
-        select_work(VF);
         guest.setup();
         isolated_copy();
 
         // A Work readback leaves the AXI write response outstanding. Change
         // ingress identity, then close the window and wait for a real drain.
         hold_copy(CH,platform.vf);
-        select_work(PF);
+        expect_work_denied(CH);
         fork
             command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b00,.target(VF));
             begin

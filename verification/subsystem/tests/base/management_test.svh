@@ -37,18 +37,10 @@ virtual class management_test extends uvm_test;
         phase.drop_objection(this);
     endtask
 
-    // Switch the one Work master only after all accesses made under the
-    // previous identity have finished, including interrupt service.
-    function void select_work(int unsigned requester);
-        bus.work_ar_function=requester;
-        bus.work_aw_function=requester;
-    endfunction
-
     task power_on();
         bus.idle(bus.firmware);
         bus.idle(bus.admin);
         bus.idle(bus.pf);
-        select_work(0);
         bus.rst_n = 0;
         repeat (5) @(posedge bus.clk);
         bus.rst_n <= 1;
@@ -61,15 +53,17 @@ virtual class management_test extends uvm_test;
         if (value !== data) `uvm_fatal("BOOT", $sformatf("observed %h expected %h", data, value))
     endtask
 
-    task expect_work_denied(int ch);
+    task expect_work_denied(int ch, function_env requester=null);
         uvm_status_e status;
         uvm_reg_data_t data;
-        uvm_reg rg=platform.registers.channels_block[ch].control_block.irq_block.mask_reg;
+        uvm_reg rg;
+        if(requester==null) requester=platform.pf;
+        rg=requester.registers.channels_block[ch].control_block.irq_block.mask_reg;
         rg.write(status,1,UVM_FRONTDOOR);
         if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Write to unauthorized channel")
         rg.read(status,data,UVM_FRONTDOOR);
         if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Read from unauthorized channel")
-        platform.registers.channels_block[ch].control_block.work_sync_reg.read(status,data,UVM_FRONTDOOR);
+        requester.registers.channels_block[ch].control_block.work_sync_reg.read(status,data,UVM_FRONTDOOR);
         if(status!==UVM_NOT_OK) `uvm_fatal("WORK","Synchronization bypassed window permissions")
     endtask
 

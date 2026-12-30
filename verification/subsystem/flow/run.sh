@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
-prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma|lifecycle|ownership|vf_dma|vf_peer|channel_error|fatal|fatal_drain|fatal_release [--seed N] [--random-heap | --heap BASE SIZE]}")
+prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|mailbox|dma|lifecycle|ownership|vf_dma|vf_peer|vf_concurrent|channel_error|fatal|fatal_drain|fatal_release [--seed N] [--random-heap | --heap BASE SIZE]}")
 build=$(realpath "${2:?missing simulator build}")
 output=$(realpath -m "${3:?missing run directory}")
 test=${4:?expected test name}
@@ -44,6 +44,7 @@ case "$test" in
     ownership) grep -qx "PDMA_OWNERSHIP_OK drains=3 requests=9" "$output/rtl.log" ;;
     vf_dma) grep -Eq "^PDMA_VF_DMA_OK busy_reads=[1-9][0-9]* drains=2 requests=4$" "$output/rtl.log" ;;
     vf_peer) grep -qx "PDMA_VF_PEER_OK pf_irq=1 vf_irq=1 requests=4" "$output/rtl.log" ;;
+    vf_concurrent) grep -qx "PDMA_VF_CONCURRENT_OK pf_irq=2 vf_irq=2 requests=4" "$output/rtl.log" ;;
     lifecycle)
         grep -Eq '^PDMA_DRAIN_OK channel=1 busy_reads=[1-9][0-9]*$' "$output/rtl.log"
         grep -qx 'PDMA_REGRANT_OK channel=1 drains=3 requests=7' "$output/rtl.log"

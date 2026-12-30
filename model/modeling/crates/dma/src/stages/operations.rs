@@ -5,7 +5,7 @@ mod word;
 
 use crate::{Completion, ExecutionContext, FetchedCommand, Flow, MemoryFailure};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::{Event, EventCode};
 
 #[derive(Debug)]
@@ -32,14 +32,16 @@ impl<T> Default for Execute<T> {
     }
 }
 
+impl<T> StagePorts for Execute<T> {
+    type Input = Flow<FetchedCommand>;
+    type Output = Flow<Completion>;
+    type Error = std::convert::Infallible;
+}
+
 impl<M: MemoryAccess<SB>, SB, T: operand::Operand> Stage<ExecutionContext<'_, M, SB>> for Execute<T>
 where
     M::Error: Into<MemoryFailure>,
 {
-    type Input = Flow<FetchedCommand>;
-    type Output = Flow<Completion>;
-    type Error = std::convert::Infallible;
-
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,

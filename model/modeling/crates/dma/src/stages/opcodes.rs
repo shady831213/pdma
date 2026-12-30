@@ -1,19 +1,18 @@
 use super::Fetch;
 use super::execution::Install;
 use super::operations::Execute;
-use crate::{
-    CheckRanges, ChunkInput, CommandRequest, Completion, CopyProgress, Dma, ExecutionContext,
-    FetchedCommand, Flow,
-};
+use crate::{CheckRanges, ChunkInput, Completion, Dma, ExecutionContext, FetchedCommand, Flow};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Dispatch, FanOut, Route, Stage, StepOutcome, Then, fan_out, then};
+use hw_model_pipeline::{
+    Dispatch, FanOut, PipelineExt, Route, Stage, StagePorts, StepOutcome, Then, fan_out,
+};
 use pdma_model_contract::dma::{
     AtomicCommand, Command, FenceCommand, FillCommand, SemaphoreCommand, TimestampCommand,
     TrapCommand, WaitCommand, WriteCommand,
 };
 use std::convert::Infallible;
 
-type Copy<S> = Then<CheckRanges, Then<Install, S, Flow<ChunkInput>>, Flow<CopyProgress>>;
+type Copy<S> = Then<CheckRanges, Then<Install, S>>;
 
 #[derive(Debug)]
 pub(super) enum Branch<S> {
@@ -29,20 +28,18 @@ pub(super) enum Branch<S> {
     Empty,
 }
 
-impl<M: MemoryAccess<SB>, SB, S> Stage<Dma<M, SB>> for Branch<S>
-where
-    M::Error: Into<crate::MemoryFailure>,
-    for<'a> S: Stage<
-            ExecutionContext<'a, M, SB>,
-            Input = Flow<ChunkInput>,
-            Output = Flow<Completion>,
-            Error = Infallible,
-        >,
-{
+impl<S> StagePorts for Branch<S> {
     type Input = Flow<FetchedCommand>;
     type Output = Flow<Completion>;
     type Error = Infallible;
+}
 
+impl<M: MemoryAccess<SB>, SB, S> Stage<Dma<M, SB>> for Branch<S>
+where
+    M::Error: Into<crate::MemoryFailure>,
+    S: StagePorts<Input = Flow<ChunkInput>, Output = Flow<Completion>, Error = Infallible>
+        + for<'a> Stage<ExecutionContext<'a, M, SB>>,
+{
     fn step(
         &mut self,
         dma: &mut Dma<M, SB>,
@@ -86,23 +83,17 @@ impl Route<Flow<FetchedCommand>, Infallible> for Select {
     }
 }
 
-pub(super) type Branches<S> = FanOut<
-    Fetch,
-    Dispatch<Select>,
-    Branch<S>,
-    Option<CommandRequest>,
-    Flow<FetchedCommand>,
-    Flow<FetchedCommand>,
-    Flow<Completion>,
-    Infallible,
->;
+pub(super) type Branches<S> = FanOut<Fetch, Dispatch<Select>, Branch<S>>;
 
-pub(super) fn branches<S>(copy: S) -> Branches<S> {
+pub(super) fn branches<S>(copy: S) -> Branches<S>
+where
+    S: StagePorts<Input = Flow<ChunkInput>, Output = Flow<Completion>, Error = Infallible>,
+{
     fan_out(
         Fetch,
         Dispatch::new(Select),
         [
-            Branch::Copy(Box::new(then(CheckRanges::default(), then(Install, copy)))),
+            Branch::Copy(Box::new(CheckRanges::default().then(Install.then(copy)))),
             Branch::Write(Execute::default()),
             Branch::Fill(Execute::default()),
             Branch::Wait(Execute::default()),

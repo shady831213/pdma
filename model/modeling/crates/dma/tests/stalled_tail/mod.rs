@@ -8,7 +8,7 @@ use crate::{
     PRODUCER,
     support::{TestResult, command, read_word, setup, submit},
 };
-use hw_model_pipeline::{Stage, StepOutcome, Then};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome, Then};
 use pdma_model_dma::{COPY_CHUNK_BYTES, PrepareChunk, ReadCopy, WriteCopy};
 use std::{cell::Cell, rc::Rc};
 
@@ -33,10 +33,13 @@ impl Drop for TailState {
     }
 }
 
-impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for Tail {
+impl StagePorts for Tail {
     type Input = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Output = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Error = std::convert::Infallible;
+}
+
+impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for Tail {
     fn step(
         &mut self,
         context: &mut pdma_model_dma::ExecutionContext<'_, M>,
@@ -113,7 +116,7 @@ fn reset_after_committed_chunk_retires_hardware_while_custom_tail_is_pending() -
     let release = Rc::new(Cell::new(false));
     let completed = Rc::new(Cell::new(0));
     let dropped = Rc::new(Cell::new(false));
-    let sink: Then<_, _, pdma_model_dma::Flow<pdma_model_dma::Completion>> = Then::new(
+    let sink = Then::new(
         WriteCopy::default(),
         Tail {
             entered: Rc::clone(&entered),

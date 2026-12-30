@@ -1,13 +1,16 @@
 use super::*;
-use hw_model_pipeline::{Stage, Then};
+use hw_model_pipeline::{Stage, StagePorts, Then};
 use pdma_model_dma::{CheckRanges, ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy};
 
 pub(super) struct InvertPayload;
 
-impl Stage<ExecutionContext<'_, Paged>> for InvertPayload {
+impl StagePorts for InvertPayload {
     type Input = pdma_model_dma::Flow<Payload>;
     type Output = pdma_model_dma::Flow<Payload>;
     type Error = std::convert::Infallible;
+}
+
+impl Stage<ExecutionContext<'_, Paged>> for InvertPayload {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, Paged>,

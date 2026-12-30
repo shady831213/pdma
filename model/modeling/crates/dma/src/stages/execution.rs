@@ -8,7 +8,7 @@ pub use validate::CheckRanges;
 pub(super) use validate::Install;
 
 use crate::{ChunkInput, Completion, Error, ExecutionContext, Flow};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use std::convert::Infallible;
 
 /// Executes successive chunks of one accepted command through the same child graph.
@@ -19,8 +19,18 @@ pub struct CommandExecution<C> {
     busy: bool,
 }
 
-impl<C> CommandExecution<C> {
-    /// Keeps command continuation outside the supplied chunk-level composition.
+impl<C> CommandExecution<C>
+where
+    C: StagePorts<Input = Flow<ChunkInput>, Output = Flow<Completion>, Error = Infallible>,
+{
+    /// Runs a chunk pipeline until the command completes or suspends.
+    ///
+    /// Each chunk must produce a completion. Preparation alone yields a chunk.
+    ///
+    /// ```compile_fail,E0271
+    /// use pdma_model_dma::{CommandExecution, PrepareChunk};
+    /// let _ = CommandExecution::new(PrepareChunk::default());
+    /// ```
     pub const fn new(chunks: C) -> Self {
         Self {
             chunks,
@@ -30,19 +40,17 @@ impl<C> CommandExecution<C> {
     }
 }
 
-impl<M, SB, C> Stage<ExecutionContext<'_, M, SB>> for CommandExecution<C>
-where
-    for<'a> C: Stage<
-            ExecutionContext<'a, M, SB>,
-            Input = Flow<ChunkInput>,
-            Output = Flow<Completion>,
-            Error = Infallible,
-        >,
-{
+impl<C> StagePorts for CommandExecution<C> {
     type Input = Flow<ChunkInput>;
     type Output = Flow<Completion>;
     type Error = Infallible;
+}
 
+impl<M, SB, C> Stage<ExecutionContext<'_, M, SB>> for CommandExecution<C>
+where
+    C: StagePorts<Input = Flow<ChunkInput>, Output = Flow<Completion>, Error = Infallible>
+        + for<'a> Stage<ExecutionContext<'a, M, SB>>,
+{
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,

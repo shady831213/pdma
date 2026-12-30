@@ -165,19 +165,27 @@ backend errors. New platform error categories need no generic memory-library cha
 | `crates/scenarios/tests/multi_channel/` | Three-channel reset isolation through the same hardware/software/harness separation. |
 
 `device.hardware()` returns one finite connected admission-to-retirement graph.
-Custom Copy execution supplies an ordinary graph with a command-completion result:
+To customize Copy, compose the chunk stages and give the resulting command
+executor to `device.hardware_with`.
 
 ```rust
-let read = Then::new(PrepareChunk::default(), ReadCopy::default());
-let execute = CommandExecution::new(Then::new(read, WriteCopy::default()));
-device.hardware_with(execute)
+use hw_model_pipeline::PipelineExt;
+use pdma_model_dma::{CommandExecution, PrepareChunk, ReadCopy, WriteCopy};
+
+let transfer = ReadCopy::default().then(WriteCopy::default());
+let chunks = PrepareChunk::default().then(transfer);
+device.hardware_with(CommandExecution::new(chunks))
 ```
 
-A transform composes after ReadCopy inside CommandExecution; chunk-local stages
-belong inside that composite. Command-local tails compose after it and preserve
-the typed completion result. The constructor does not inspect or rearrange a
-caller's Then graph. All branches return to common Retire; callers do not compose
-an event publisher or release ownership themselves.
+Each named stage declares its input, output and error types in `StagePorts`.
+`then` checks adjacent ports, and `CommandExecution::new` requires a complete
+chunk path from `Flow<ChunkInput>` to `Flow<Completion>`. The `Stage`
+implementation can borrow a fresh `ExecutionContext` on each step.
+
+Insert a per-chunk transform between `ReadCopy` and `WriteCopy`. Compose a
+per-command tail after `CommandExecution` and preserve its typed completion
+result. The constructor keeps the supplied graph intact. All branches return
+to the shared `Retire` stage, which handles channel retirement.
 
 Channel is a persistent hardware object, not a pipeline. It retains the accepted
 descriptor ledger, validated traversal and concrete fault checkpoints. Validation,

@@ -2,7 +2,7 @@ use crate::SelectedResources;
 use crate::channel::Accepted;
 use crate::{CommandAdmission, CommandRequest, CommandSnapshot, Dma, Error, FetchedCommand, Flow};
 use hw_model_io::memory::{BoundMemory, MemoryAccess};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::{ContextId, DmaAccess};
 use pdma_model_contract::ring::Ring;
 
@@ -10,10 +10,13 @@ use pdma_model_contract::ring::Ring;
 #[derive(Debug, Default)]
 pub struct Fetch;
 
-impl<M: MemoryAccess<SB>, SB> Stage<Dma<M, SB>> for Fetch {
+impl StagePorts for Fetch {
     type Input = Option<CommandRequest>;
     type Output = Flow<FetchedCommand>;
     type Error = std::convert::Infallible;
+}
+
+impl<M: MemoryAccess<SB>, SB> Stage<Dma<M, SB>> for Fetch {
     fn step(
         &mut self,
         dma: &mut Dma<M, SB>,

@@ -1,6 +1,6 @@
 use super::{IRQ_ENABLE, Model, TestResult};
 use hw_model_io::register::RegisterAccess;
-use hw_model_pipeline::{AsyncExecutor, Operation, Stage, StepOutcome};
+use hw_model_pipeline::{AsyncExecutor, Operation, Stage, StagePorts, StepOutcome};
 use pdma_model_dma::{Dma, Error};
 use std::{
     future::Future,
@@ -13,10 +13,13 @@ use std::{
 
 struct ObserveEnable(Arc<AtomicUsize>);
 
-impl Stage<Dma<()>> for ObserveEnable {
+impl StagePorts for ObserveEnable {
     type Input = ();
     type Output = ();
     type Error = Error;
+}
+
+impl Stage<Dma<()>> for ObserveEnable {
     fn step(&mut self, device: &mut Dma<()>, input: &mut Option<()>) -> StepOutcome<(), Error> {
         if input.is_none() {
             return StepOutcome::InProgress;

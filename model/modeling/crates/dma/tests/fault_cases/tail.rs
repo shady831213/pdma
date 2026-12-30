@@ -1,14 +1,17 @@
 use super::*;
-use hw_model_pipeline::{Stage, Then};
+use hw_model_pipeline::{Stage, StagePorts, Then};
 use pdma_model_dma::{Completion, ExecutionContext, PrepareChunk, ReadCopy, WriteCopy};
 use std::{cell::Cell, rc::Rc};
 
 struct ObserveCompletion(Rc<Cell<usize>>);
 
-impl Stage<ExecutionContext<'_, Paged>> for ObserveCompletion {
+impl StagePorts for ObserveCompletion {
     type Input = pdma_model_dma::Flow<Completion>;
     type Output = pdma_model_dma::Flow<Completion>;
     type Error = std::convert::Infallible;
+}
+
+impl Stage<ExecutionContext<'_, Paged>> for ObserveCompletion {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, Paged>,

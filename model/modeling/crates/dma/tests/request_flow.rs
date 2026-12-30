@@ -7,7 +7,7 @@ use pdma_model_contract::dma::{
 
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
 use hw_model_io::memory::{MemoryAccessError, MemoryRegion, SharedMemory};
-use hw_model_pipeline::{Arbitration, Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Arbitration, Operation, Stage, StagePorts, StepOutcome, Then};
 use pdma_model_dma::{Candidate, CommandRequest, Dma, Fetch, FetchedCommand, RoundRobin};
 use std::cell::RefCell;
 
@@ -166,11 +166,13 @@ fn arbitration_hands_only_the_selected_request_to_fetch() -> TestResult {
 
 struct WorkChannel;
 
-impl<M, SB> Stage<Dma<M, SB>> for WorkChannel {
+impl StagePorts for WorkChannel {
     type Input = pdma_model_dma::Flow<FetchedCommand>;
     type Output = pdma_model_dma::Flow<ChannelId>;
     type Error = std::convert::Infallible;
+}
 
+impl<M, SB> Stage<Dma<M, SB>> for WorkChannel {
     fn step(
         &mut self,
         _: &mut Dma<M, SB>,

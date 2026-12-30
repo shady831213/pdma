@@ -1,5 +1,5 @@
 use crate::{CommandSnapshot, Dma, Error, Work};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::ChannelId;
 use pdma_model_contract::ring::Ring;
 
@@ -47,11 +47,13 @@ impl Candidate {
     }
 }
 
-impl<M, SB> Stage<Dma<M, SB>> for Candidate {
+impl StagePorts for Candidate {
     type Input = ();
     type Output = Option<CommandRequest>;
     type Error = Error;
+}
 
+impl<M, SB> Stage<Dma<M, SB>> for Candidate {
     fn step(
         &mut self,
         device: &mut Dma<M, SB>,

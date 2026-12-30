@@ -1,5 +1,5 @@
 use super::*;
-use hw_model_pipeline::{RunError, Stage};
+use hw_model_pipeline::{RunError, Stage, StagePorts};
 use pdma_model_contract::dma::ChannelId;
 use pdma_model_dma::{ChunkInput, Error, ExecutionContext, Pipeline};
 
@@ -9,10 +9,13 @@ struct PeerFailure {
     entered: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
-impl Stage<ExecutionContext<'_, Paged>> for PeerFailure {
+impl StagePorts for PeerFailure {
     type Input = pdma_model_dma::Flow<ChunkInput>;
     type Output = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Error = std::convert::Infallible;
+}
+
+impl Stage<ExecutionContext<'_, Paged>> for PeerFailure {
     fn step(
         &mut self,
         device: &mut ExecutionContext<'_, Paged>,

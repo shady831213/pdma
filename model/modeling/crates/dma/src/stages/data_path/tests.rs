@@ -1,6 +1,6 @@
 use crate::{ChunkInput, CommandRequest, Dma, Error, ExecutionContext, Fetch, Flow, Retire};
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome};
+use hw_model_pipeline::{Operation, Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::{ChannelBlock, ChannelId, Command, CommandRegisters};
 use std::{cell::Cell, convert::Infallible, rc::Rc};
 
@@ -26,10 +26,13 @@ fn reset_waits_for_resident_child_to_observe_and_complete_cleanup() -> TestResul
         entered: Rc<Cell<bool>>,
         pending: Option<Flow<ChunkInput>>,
     }
-    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Resident {
+    impl StagePorts for Resident {
         type Input = Flow<ChunkInput>;
         type Output = Flow<crate::Completion>;
         type Error = Infallible;
+    }
+
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Resident {
         fn step(
             &mut self,
             context: &mut ExecutionContext<'_, M, SB>,
@@ -168,10 +171,13 @@ fn admission_does_not_replace_resident_ownership() -> TestResult {
 #[test]
 fn custom_domain_stop_passes_through_retirement() -> TestResult {
     struct Stop;
-    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Stop {
+    impl StagePorts for Stop {
         type Input = Flow<ChunkInput>;
         type Output = Flow<crate::Completion>;
         type Error = Infallible;
+    }
+
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Stop {
         fn step(
             &mut self,
             _: &mut ExecutionContext<'_, M, SB>,

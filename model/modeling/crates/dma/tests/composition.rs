@@ -9,7 +9,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAddress, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Operation, Stage, StagePorts, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, Event, EventCode, EventRaw, EventRegisters,
 };
@@ -20,10 +20,13 @@ use support::{TestResult, command, setup, submit};
 
 struct InvertPayload;
 
-impl Stage<ExecutionContext<'_, SharedMemory>> for InvertPayload {
+impl StagePorts for InvertPayload {
     type Input = pdma_model_dma::Flow<Payload>;
     type Output = pdma_model_dma::Flow<Payload>;
     type Error = std::convert::Infallible;
+}
+
+impl Stage<ExecutionContext<'_, SharedMemory>> for InvertPayload {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,

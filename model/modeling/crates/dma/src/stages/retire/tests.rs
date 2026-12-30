@@ -100,17 +100,20 @@ fn wrong_report_owner_cannot_stop_or_publish_into_a_channel() -> TestResult {
 #[test]
 fn stall_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestResult {
     use crate::{ExecutionContext, Flow};
-    use hw_model_pipeline::Stage;
+    use hw_model_pipeline::{Stage, StagePorts};
     use std::convert::Infallible;
 
     struct StalledTail {
         pending: Option<Flow<crate::Completion>>,
         entered: std::rc::Rc<std::cell::Cell<bool>>,
     }
-    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for StalledTail {
+    impl StagePorts for StalledTail {
         type Input = Flow<crate::Completion>;
         type Output = Flow<crate::Completion>;
         type Error = Infallible;
+    }
+
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for StalledTail {
         fn step(
             &mut self,
             context: &mut ExecutionContext<'_, M, SB>,
@@ -193,14 +196,17 @@ fn stall_after_consuming_flow_keeps_residency_until_tail_cleanup() -> TestResult
 #[test]
 fn invalid_chunk_reaches_retire_without_a_memory_effect_or_a_stranded_owner() -> TestResult {
     use crate::{Chunk, ExecutionContext, Flow};
-    use hw_model_pipeline::Stage;
+    use hw_model_pipeline::{Stage, StagePorts};
     use std::convert::Infallible;
 
     struct Oversize;
-    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Oversize {
+    impl StagePorts for Oversize {
         type Input = Flow<Chunk>;
         type Output = Flow<Chunk>;
         type Error = Infallible;
+    }
+
+    impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Oversize {
         fn step(
             &mut self,
             _: &mut ExecutionContext<'_, M, SB>,

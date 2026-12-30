@@ -3,7 +3,7 @@ use crate::{
     SelectedResources,
 };
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::EventCode;
 
 /// Reads a concrete bounded chunk and transfers its bytes to the next stage.
@@ -12,13 +12,16 @@ pub struct ReadCopy {
     state: Option<Flow<Chunk>>,
 }
 
+impl StagePorts for ReadCopy {
+    type Input = Flow<Chunk>;
+    type Output = Flow<Payload>;
+    type Error = std::convert::Infallible;
+}
+
 impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for ReadCopy
 where
     M::Error: Into<MemoryFailure>,
 {
-    type Input = Flow<Chunk>;
-    type Output = Flow<Payload>;
-    type Error = std::convert::Infallible;
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
@@ -104,13 +107,16 @@ pub struct WriteCopy {
     state: Option<Flow<Payload>>,
 }
 
+impl StagePorts for WriteCopy {
+    type Input = Flow<Payload>;
+    type Output = Flow<Completion>;
+    type Error = std::convert::Infallible;
+}
+
 impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for WriteCopy
 where
     M::Error: Into<MemoryFailure>,
 {
-    type Input = Flow<Payload>;
-    type Output = Flow<Completion>;
-    type Error = std::convert::Infallible;
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,

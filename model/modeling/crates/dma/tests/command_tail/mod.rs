@@ -13,11 +13,13 @@ struct InterruptedChunk {
     calls: Rc<Cell<usize>>,
 }
 
-impl Stage<ExecutionContext<'_, SharedMemory>> for InterruptedChunk {
+impl StagePorts for InterruptedChunk {
     type Input = Flow<Completion>;
     type Output = Flow<Completion>;
     type Error = std::convert::Infallible;
+}
 
+impl Stage<ExecutionContext<'_, SharedMemory>> for InterruptedChunk {
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, SharedMemory>,
@@ -53,11 +55,13 @@ struct CommandTail {
     final_address: hw_model_io::memory::MemoryAddress,
 }
 
-impl Stage<ExecutionContext<'_, SharedMemory>> for CommandTail {
+impl StagePorts for CommandTail {
     type Input = Flow<Completion>;
     type Output = Flow<Completion>;
     type Error = std::convert::Infallible;
+}
 
+impl Stage<ExecutionContext<'_, SharedMemory>> for CommandTail {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,

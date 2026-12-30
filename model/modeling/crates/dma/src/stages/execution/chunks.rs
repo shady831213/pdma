@@ -1,6 +1,6 @@
 use crate::{Chunk, ChunkInput, ExecutionContext, Flow};
 use hw_model_io::memory::{BoundMemory, MemoryAccess};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::{ContextId, DmaAccess};
 
 /// Selects the next bounded chunk using the channel-owned traversal cursors.
@@ -9,10 +9,13 @@ pub struct PrepareChunk {
     state: Option<Flow<ChunkInput>>,
 }
 
-impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for PrepareChunk {
+impl StagePorts for PrepareChunk {
     type Input = Flow<ChunkInput>;
     type Output = Flow<Chunk>;
     type Error = std::convert::Infallible;
+}
+
+impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for PrepareChunk {
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,

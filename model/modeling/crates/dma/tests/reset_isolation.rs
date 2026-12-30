@@ -4,7 +4,7 @@ use pdma_model_contract::dma::ChannelConfiguration;
 /// Shared raw-bus fixtures.
 pub mod support;
 
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelRegisters, CommandRegisters, DmaAdmin, DmaDiscovery, EventRegisters,
 };
@@ -13,10 +13,13 @@ use std::{cell::Cell, rc::Rc};
 use support::{TestResult, command, submit};
 
 struct Stalled(Rc<Cell<bool>>, Option<pdma_model_dma::Flow<ChunkInput>>);
-impl<M> Stage<ExecutionContext<'_, M>> for Stalled {
+impl StagePorts for Stalled {
     type Input = pdma_model_dma::Flow<ChunkInput>;
     type Output = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Error = std::convert::Infallible;
+}
+
+impl<M> Stage<ExecutionContext<'_, M>> for Stalled {
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M>,

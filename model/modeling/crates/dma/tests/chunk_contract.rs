@@ -5,17 +5,19 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Operation, Stage, StagePorts, StepOutcome, Then};
 use pdma_model_dma::{ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy};
 use support::{TestResult, command, setup, submit};
 
 struct FillChunk;
 
-impl Stage<ExecutionContext<'_, SharedMemory>> for FillChunk {
+impl StagePorts for FillChunk {
     type Input = pdma_model_dma::Flow<Payload>;
     type Output = pdma_model_dma::Flow<Payload>;
     type Error = std::convert::Infallible;
+}
 
+impl Stage<ExecutionContext<'_, SharedMemory>> for FillChunk {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,

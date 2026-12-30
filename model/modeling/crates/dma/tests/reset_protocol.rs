@@ -7,7 +7,7 @@ use pdma_model_contract::dma::ChannelConfiguration;
 /// Shared raw-bus fixtures.
 pub mod support;
 
-use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Operation, Stage, StagePorts, StepOutcome, Then};
 use pdma_model_contract::dma::{
     ChannelBlock, ChannelId, ChannelRegisters, CommandRegisters, DmaControl, DmaRegisters,
     EventRegisters,
@@ -25,10 +25,13 @@ const DEVICE_RESET: usize = (pdma_model_contract::dma::DmaDiscovery::EXTENT
 
 struct CommandExit;
 
-impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for CommandExit {
+impl StagePorts for CommandExit {
     type Input = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Output = pdma_model_dma::Flow<pdma_model_dma::Completion>;
     type Error = std::convert::Infallible;
+}
+
+impl<M> Stage<pdma_model_dma::ExecutionContext<'_, M>> for CommandExit {
     fn step(
         &mut self,
         _: &mut pdma_model_dma::ExecutionContext<'_, M>,

@@ -5,14 +5,16 @@ PDMA consumes the six `hw-model-*` libraries from crates.io. The workspace
 facade pins its macro crate, and [Cargo.lock](../Cargo.lock) records all six checksums. Source, release
 instructions and standalone consumer fixtures are maintained in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
 
-PDMA uses [hw-model-pipeline 0.4.1](https://crates.io/crates/hw-model-pipeline/0.4.1).
-The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.4.1/crates/hw-model-pipeline)
+PDMA uses [hw-model-pipeline 0.5.0](https://crates.io/crates/hw-model-pipeline/0.5.0).
+The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.5.0/crates/hw-model-pipeline)
 contains the migration guide. Bind a persistent hardware stage once with
 `device(stage)`. Keep the returned device across steps and cancelled drives
 if execution will resume. Use `Operation` for finite invocations.
-The DMA graph uses `then`, `fan_in`, `fan_out` and `map_error` to assemble
-named stages without fixing the lifetime of each step's execution context.
-The DMA owns round-robin selection and opcode routing.
+When upgrading from 0.4, move the three associated types from `Stage<C>` to
+`StagePorts` and keep `step` in `Stage<C>`. The DMA graph uses `.then()`,
+`.map_err()`, `fan_in` and `fan_out` with named stages. Its connections infer
+the intermediate types from those ports. DMA still owns round-robin
+selection and opcode routing.
 
 The [PDMA release record](https://github.com/shady831213/pdma/blob/3b6aa98f8a2e8eab39a024344178b93fd5fa687a/model/modeling/docs/publishing.md)
 contains the review commits, archive checksums and verification for releases

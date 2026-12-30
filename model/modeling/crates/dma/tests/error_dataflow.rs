@@ -10,7 +10,7 @@ pub mod support;
 
 use hw_model_io::memory::SharedMemory;
 use hw_model_io::memory::{MemoryAccess, MemoryAlignment};
-use hw_model_pipeline::{Operation, Stage, StepOutcome, Then};
+use hw_model_pipeline::{Operation, Stage, StagePorts, StepOutcome, Then};
 use pdma_model_dma::{
     Chunk, Completion, ExecutionContext, Payload, PrepareChunk, ReadCopy, WriteCopy,
 };
@@ -18,10 +18,13 @@ use std::{cell::Cell, marker::PhantomData, rc::Rc};
 use support::{TestResult, command, read_word, setup, submit};
 
 struct Observe<T>(Rc<Cell<(usize, usize)>>, PhantomData<T>);
-impl<T> Stage<ExecutionContext<'_, SharedMemory>> for Observe<T> {
+impl<T> StagePorts for Observe<T> {
     type Input = pdma_model_dma::Flow<T>;
     type Output = pdma_model_dma::Flow<T>;
     type Error = std::convert::Infallible;
+}
+
+impl<T> Stage<ExecutionContext<'_, SharedMemory>> for Observe<T> {
     fn step(
         &mut self,
         _: &mut ExecutionContext<'_, SharedMemory>,

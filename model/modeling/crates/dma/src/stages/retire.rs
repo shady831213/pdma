@@ -1,5 +1,5 @@
 use crate::{Completion, Dma, Error, Flow};
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 
 #[cfg(test)]
 mod tests;
@@ -8,11 +8,13 @@ mod tests;
 #[derive(Debug)]
 pub struct Retire;
 
-impl<M, SB> Stage<Dma<M, SB>> for Retire {
+impl StagePorts for Retire {
     type Input = Vec<(usize, Flow<Completion>)>;
     type Output = ();
     type Error = Error;
+}
 
+impl<M, SB> Stage<Dma<M, SB>> for Retire {
     fn step(
         &mut self,
         dma: &mut Dma<M, SB>,

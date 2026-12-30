@@ -1,7 +1,7 @@
 use crate::channel::RangeCheck;
 use crate::{ChunkInput, CopyProgress, ExecutionContext, FetchedCommand, Flow, Work};
 use hw_model_io::memory::MemoryAccess;
-use hw_model_pipeline::{Stage, StepOutcome};
+use hw_model_pipeline::{Stage, StagePorts, StepOutcome};
 
 /// Incrementally validates the freshly fetched descriptor exactly once.
 #[derive(Debug, Default)]
@@ -9,10 +9,13 @@ pub struct CheckRanges {
     state: Option<Flow<(Work, RangeCheck)>>,
 }
 
-impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for CheckRanges {
+impl StagePorts for CheckRanges {
     type Input = Flow<FetchedCommand>;
     type Output = Flow<CopyProgress>;
     type Error = std::convert::Infallible;
+}
+
+impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for CheckRanges {
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,
@@ -73,10 +76,13 @@ impl<M: MemoryAccess<SB>, SB> Stage<ExecutionContext<'_, M, SB>> for CheckRanges
 #[derive(Debug)]
 pub(in crate::stages) struct Install;
 
-impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Install {
+impl StagePorts for Install {
     type Input = Flow<CopyProgress>;
     type Output = Flow<ChunkInput>;
     type Error = std::convert::Infallible;
+}
+
+impl<M, SB> Stage<ExecutionContext<'_, M, SB>> for Install {
     fn step(
         &mut self,
         context: &mut ExecutionContext<'_, M, SB>,

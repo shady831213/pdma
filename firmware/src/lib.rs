@@ -19,6 +19,7 @@ pub const MAX_CHANNELS: u32 = 8;
 pub struct Registers {
     pub dma: u32,
     pub windows: u32,
+    pub contexts: u32,
     pub firmware: u32,
 }
 

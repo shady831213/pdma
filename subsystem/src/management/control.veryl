@@ -106,7 +106,7 @@ module ControlRegisters #(
             !host,
             L::NOTIFICATION_EVENT_ERROR_WRITABLE,
         );
-        let valid     : logic          = (mode == 0 && id == 0) || (mode == 1 && id[31:20] == 0);
+        let valid     : logic          = Context::legal(mode, id);
         let changing  : logic          = (base.write && base.value != address)
             || (space.write && space.value[31:0] != mode) || (pas.write && pas.value[31:0] != id)
             || (enable.write && !enable.value[0]);

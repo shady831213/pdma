@@ -4,14 +4,12 @@ class fatal_drain_test extends fatal_session;
     `uvm_component_utils(fatal_drain_test)
     function new(string name,uvm_component parent);
         super.new(name,parent);
-        reset_windows='0;
-        reset_addr=ADMIN+pdma_rtl_DmaRegistersLayout::admin_offset(CHANNELS)
-                  +pdma_rtl_DmaAdminLayout::control_offset(CHANNELS)
-                  +pdma_rtl_DmaControlLayout::RESET_OFFSET;
+        watch_dma_reset();
     endfunction
 
     task main_phase(uvm_phase phase);
         phase.raise_objection(this);
+        start_session();
         prepare_peer_fault();
         inject_and_observe_fatal();
         fork
@@ -19,6 +17,7 @@ class fatal_drain_test extends fatal_session;
             release_after_busy();
         join
         verify_recovery();
+        finish_session();
         $display("PDMA_FATAL_DRAIN_OK busy_reads=%0d requests=%0d",busy_reads,sent);
         $display("PDMA_FATAL_DRAIN_COMPLETE");
         phase.drop_objection(this);

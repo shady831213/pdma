@@ -135,13 +135,12 @@ flowchart LR
 
 ## 寄存器 32/64 位共同协议
 
-具体访问矩阵、ContextRequest 编码建议、跨域提交路径和实施范围见
+具体访问矩阵、ContextRequest 编码、跨域提交路径和实施范围见
 [寄存器接口设计草案](register-interface.md)。寄存器访问切片已有 native 实现与测试，
 未修改现有 wire contract；数据执行、生命周期集成和物理验证仍待完成。
 
 DMA 自身的动作寄存器是 32 位，64 位的是 ring base 配置。外围 `ContextRequest`
-虽然目前要求完整 64 位写，但不属于本阶段 DMA map；其格式改版留到外围阶段，
-不再作为 DMA 编码前置条件。
+由管理子系统持有，采用 32 位原子提交。DMA 端仍使用完整的 32 位选择器。
 
 具体草案建议 ring 地址分段写后由 channel enable 发布。64 位端口仍一次选中一个 leaf，不合并相邻
 寄存器；平台桥接必须保留低地址位和 byte lane，不能无条件套用任意宽度转换器。

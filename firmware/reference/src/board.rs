@@ -10,6 +10,7 @@ pub(super) const REGISTERS: Registers = Registers {
     dma: 0x1000_0000,
     firmware: 0x1100_0000,
     windows: 0x1100_1000,
+    contexts: 0x1100_3000,
 };
 
 /// PF 0 is the sole manager. Both PF 0 and VF 1 can own Work channels.
@@ -47,7 +48,7 @@ impl ManagementPort for Port {
                 || self.global(address, DmaControl::FATAL_OFFSET)
                 || self.global(address, DmaControl::RESET_OFFSET)
                 || self.channel_reset(address)
-                || (CONTROL..CONTROL + 0x1000).contains(&address)
+                || (CONTROL..REGISTERS.contexts + 0x1000).contains(&address)
                 || HOST.contains(&address))
         {
             return Err(());
@@ -63,7 +64,7 @@ impl ManagementPort for Port {
             || !(self.channel_reset(address)
                 || self.global(address, DmaControl::IRQ_ENABLE_OFFSET)
                 || self.global(address, DmaControl::RESET_OFFSET)
-                || (REGISTERS.firmware..CONTROL + 0x1000).contains(&address)
+                || (REGISTERS.firmware..REGISTERS.contexts + 0x1000).contains(&address)
                 || HOST.contains(&address))
         {
             return Err(());

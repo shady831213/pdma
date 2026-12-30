@@ -1,6 +1,6 @@
 // Observe only completed Admin transactions and visible PF publication.
 // A held write must survive Work synchronization until reset actually drains.
-virtual class drain_session extends channel_session;
+virtual class drain_session extends control_session;
     protected int unsigned drained, busy_reads;
     protected bit resetting;
     protected word_t reset_addr;
@@ -13,14 +13,19 @@ virtual class drain_session extends channel_session;
     endfunction
 
     protected function void watch_channel_reset(int channel);
+        reset_addr=ADMIN+channel_reset_offset(channel);
+    endfunction
+
+    protected function void watch_dma_reset();
+        reset_windows='0;
         reset_addr=ADMIN+pdma_rtl_DmaRegistersLayout::admin_offset(CHANNELS)
-                  +pdma_rtl_DmaAdminLayout::channels_offset(CHANNELS)
-                  +channel*pdma_rtl_DmaAdminLayout::channels_stride(CHANNELS)
-                  +pdma_rtl_ChannelAdminLayout::RESET_OFFSET;
+                  +pdma_rtl_DmaAdminLayout::control_offset(CHANNELS)
+                  +pdma_rtl_DmaControlLayout::RESET_OFFSET;
     endfunction
 
     virtual function void write(hart_access item);
         super.write(item);
+        if($isunknown(reset_addr)) `uvm_fatal("RESET","Select an Admin reset to observe before starting firmware")
         if(item.address!=reset_addr) return;
         if(bus.opened!==reset_windows || pf.produced()!=sent-1)
             `uvm_fatal("RESET","Window reopened or success published before DMA drained")
@@ -37,11 +42,12 @@ virtual class drain_session extends channel_session;
         end
     endfunction
 
-    protected task hold_copy(int channel, function_env host=null);
+    protected task hold_copy(int channel, function_env host=null, int unsigned dest_context=0);
         if(host==null) host=platform.pf;
         held_job=new("outstanding_copy");
         held_flow=host.channels[channel].task_flow(platform.completed);
         held_job.length=pdma_configuration::MEMORY_BEAT_BYTES;
+        held_job.dest_context=dest_context;
         if(!held_flow.channel.configured) held_flow.channel.setup();
         held_flow.open(held_job);
         bus.work_active=1;

@@ -61,7 +61,7 @@ async fn destroy_waits_for_drain_then_firmware_clears_valid() -> TestResult {
             .lock()
             .unwrap()
             .get(&(BASE + u32::try_from(ContextManagementRegisters::REQUEST.offset())?)),
-        Some(&(1_u64 << 32).to_le_bytes().to_vec())
+        Some(&(1_u32 << 30).to_le_bytes().to_vec())
     );
     bus.registers
         .lock()

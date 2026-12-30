@@ -50,6 +50,7 @@ pub module DmaConfigured (
         maint_abort       ,
         maint_context     ,
         maint_channels    ,
+        memory_drained: _,
         maint_ready       ,
         maint_status      ,
         maint_failed      ,

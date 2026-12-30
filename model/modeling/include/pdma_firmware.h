@@ -43,7 +43,7 @@
  * ContextTableRegisters.failed[0]
  * Failure bitmap at the end of the aperture. Channel growth appends words without moving management or context entries; word count is ceil(channel_count/32).
  */
-#define C_FCTX_SIZE UINT64_C(68)
+#define C_FCTX_SIZE UINT64_C(64)
 #define C_FCTX_ACCESS_READ_ONLY UINT32_C(0)
 #define C_FCTX_ACCESS_READ_WRITE UINT32_C(1)
 #define C_FCTX_ACCESS_WRITE_ONLY UINT32_C(2)
@@ -96,7 +96,7 @@
  */
 /*
  * REQUEST
- * Firmware submits one context ID and Drain or Abort action in an atomic 64-bit transaction. Reads return zero after acceptance; use result to observe completion.
+ * Firmware submits one context ID and Drain or Abort action in an atomic 32-bit transaction. Reads return zero after acceptance; use result to observe completion.
  */
 
 /*
@@ -111,11 +111,11 @@
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_C_ACTION_C_QUDRAIN UINT64_C(1)
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_C_ACTION_C_QUABORT UINT64_C(2)
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_OFFSET UINT64_C(8)
-#define C_FCTX_C_MANAGEMENT_C_REQQUEST_WIDTH UINT64_C(8)
+#define C_FCTX_C_MANAGEMENT_C_REQQUEST_WIDTH UINT64_C(4)
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_RESET_KIND C_FCTX_RESET_ZERO
 #define C_FCTX_C_MANAGEMENT_C_REQQUEST_RESET_VALUE UINT64_C(0)
-#define C_FCTX_C_MANAGEMENT_C_REQQUEST_WRITABLE_MASK UINT64_C(17179869183)
+#define C_FCTX_C_MANAGEMENT_C_REQQUEST_WRITABLE_MASK UINT64_C(4294967295)
 /*
  * OWNER
  * Read/write word
@@ -125,7 +125,7 @@
  * Function identity authorized to reference this context through its channels.
  */
 
-#define C_FCTX_C_ENTRIES_0_C_OWNER_OFFSET UINT64_C(16)
+#define C_FCTX_C_ENTRIES_0_C_OWNER_OFFSET UINT64_C(12)
 #define C_FCTX_C_ENTRIES_0_C_OWNER_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_0_C_OWNER_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_0_C_OWNER_RESET_KIND C_FCTX_RESET_ZERO
@@ -140,7 +140,7 @@
  * Address-space mode encoded by ContextAttributes: Default is distinct from PASID zero.
  */
 
-#define C_FCTX_C_ENTRIES_0_C_A_5994740C9B65C665_OFFSET UINT64_C(20)
+#define C_FCTX_C_ENTRIES_0_C_A_5994740C9B65C665_OFFSET UINT64_C(16)
 #define C_FCTX_C_ENTRIES_0_C_A_5994740C9B65C665_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_0_C_A_5994740C9B65C665_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_0_C_A_5994740C9B65C665_RESET_KIND C_FCTX_RESET_ZERO
@@ -155,7 +155,7 @@
  * Twenty-bit PASID when PASID mode is selected; must be zero in Default mode.
  */
 
-#define C_FCTX_C_ENTRIES_0_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(24)
+#define C_FCTX_C_ENTRIES_0_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(20)
 #define C_FCTX_C_ENTRIES_0_C_ATTRIBUTES_C_PASID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_0_C_ATTRIBUTES_C_PASID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_0_C_ATTRIBUTES_C_PASID_RESET_KIND C_FCTX_RESET_ZERO
@@ -178,7 +178,7 @@
  * enabled
  * Zero disables the function and one enables it. The containing register placement specifies the controlled function and its side effects.
  */
-#define C_FCTX_C_ENTRIES_0_C_VALID_OFFSET UINT64_C(28)
+#define C_FCTX_C_ENTRIES_0_C_VALID_OFFSET UINT64_C(24)
 #define C_FCTX_C_ENTRIES_0_C_VALID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_0_C_VALID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_0_C_VALID_RESET_KIND C_FCTX_RESET_ZERO
@@ -193,7 +193,7 @@
  * Function identity authorized to reference this context through its channels.
  */
 
-#define C_FCTX_C_ENTRIES_1_C_OWNER_OFFSET UINT64_C(32)
+#define C_FCTX_C_ENTRIES_1_C_OWNER_OFFSET UINT64_C(28)
 #define C_FCTX_C_ENTRIES_1_C_OWNER_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_1_C_OWNER_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_1_C_OWNER_RESET_KIND C_FCTX_RESET_ZERO
@@ -208,7 +208,7 @@
  * Address-space mode encoded by ContextAttributes: Default is distinct from PASID zero.
  */
 
-#define C_FCTX_C_ENTRIES_1_C_A_C99664E7E52DE282_OFFSET UINT64_C(36)
+#define C_FCTX_C_ENTRIES_1_C_A_C99664E7E52DE282_OFFSET UINT64_C(32)
 #define C_FCTX_C_ENTRIES_1_C_A_C99664E7E52DE282_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_1_C_A_C99664E7E52DE282_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_1_C_A_C99664E7E52DE282_RESET_KIND C_FCTX_RESET_ZERO
@@ -223,7 +223,7 @@
  * Twenty-bit PASID when PASID mode is selected; must be zero in Default mode.
  */
 
-#define C_FCTX_C_ENTRIES_1_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(40)
+#define C_FCTX_C_ENTRIES_1_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(36)
 #define C_FCTX_C_ENTRIES_1_C_ATTRIBUTES_C_PASID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_1_C_ATTRIBUTES_C_PASID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_1_C_ATTRIBUTES_C_PASID_RESET_KIND C_FCTX_RESET_ZERO
@@ -246,7 +246,7 @@
  * enabled
  * Zero disables the function and one enables it. The containing register placement specifies the controlled function and its side effects.
  */
-#define C_FCTX_C_ENTRIES_1_C_VALID_OFFSET UINT64_C(44)
+#define C_FCTX_C_ENTRIES_1_C_VALID_OFFSET UINT64_C(40)
 #define C_FCTX_C_ENTRIES_1_C_VALID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_1_C_VALID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_1_C_VALID_RESET_KIND C_FCTX_RESET_ZERO
@@ -261,7 +261,7 @@
  * Function identity authorized to reference this context through its channels.
  */
 
-#define C_FCTX_C_ENTRIES_2_C_OWNER_OFFSET UINT64_C(48)
+#define C_FCTX_C_ENTRIES_2_C_OWNER_OFFSET UINT64_C(44)
 #define C_FCTX_C_ENTRIES_2_C_OWNER_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_2_C_OWNER_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_2_C_OWNER_RESET_KIND C_FCTX_RESET_ZERO
@@ -276,7 +276,7 @@
  * Address-space mode encoded by ContextAttributes: Default is distinct from PASID zero.
  */
 
-#define C_FCTX_C_ENTRIES_2_C_A_53258E8764282D73_OFFSET UINT64_C(52)
+#define C_FCTX_C_ENTRIES_2_C_A_53258E8764282D73_OFFSET UINT64_C(48)
 #define C_FCTX_C_ENTRIES_2_C_A_53258E8764282D73_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_2_C_A_53258E8764282D73_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_2_C_A_53258E8764282D73_RESET_KIND C_FCTX_RESET_ZERO
@@ -291,7 +291,7 @@
  * Twenty-bit PASID when PASID mode is selected; must be zero in Default mode.
  */
 
-#define C_FCTX_C_ENTRIES_2_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(56)
+#define C_FCTX_C_ENTRIES_2_C_ATTRIBUTES_C_PASID_OFFSET UINT64_C(52)
 #define C_FCTX_C_ENTRIES_2_C_ATTRIBUTES_C_PASID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_2_C_ATTRIBUTES_C_PASID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_2_C_ATTRIBUTES_C_PASID_RESET_KIND C_FCTX_RESET_ZERO
@@ -314,7 +314,7 @@
  * enabled
  * Zero disables the function and one enables it. The containing register placement specifies the controlled function and its side effects.
  */
-#define C_FCTX_C_ENTRIES_2_C_VALID_OFFSET UINT64_C(60)
+#define C_FCTX_C_ENTRIES_2_C_VALID_OFFSET UINT64_C(56)
 #define C_FCTX_C_ENTRIES_2_C_VALID_WIDTH UINT64_C(4)
 #define C_FCTX_C_ENTRIES_2_C_VALID_ACCESS C_FCTX_ACCESS_READ_WRITE
 #define C_FCTX_C_ENTRIES_2_C_VALID_RESET_KIND C_FCTX_RESET_ZERO
@@ -329,7 +329,7 @@
  * All detected failed channels in this word at the maintenance failure boundary. Frozen with the result until the next accepted non-Idle request; software cannot clear it.
  */
 
-#define C_FCTX_C_FAILED_0_C_BITS_OFFSET UINT64_C(64)
+#define C_FCTX_C_FAILED_0_C_BITS_OFFSET UINT64_C(60)
 #define C_FCTX_C_FAILED_0_C_BITS_WIDTH UINT64_C(4)
 #define C_FCTX_C_FAILED_0_C_BITS_ACCESS C_FCTX_ACCESS_READ_ONLY
 #define C_FCTX_C_FAILED_0_C_BITS_RESET_KIND C_FCTX_RESET_ZERO
@@ -337,12 +337,12 @@
 #define C_FCTX_C_FAILED_0_C_BITS_WRITABLE_MASK UINT64_C(0)
 
 #define C_FCTX_C_ENTRIES_INDEX UINT64_C(0)
-#define C_FCTX_C_ENTRIES_BASE UINT64_C(16)
+#define C_FCTX_C_ENTRIES_BASE UINT64_C(12)
 #define C_FCTX_C_ENTRIES_COUNT UINT64_C(3)
 #define C_FCTX_C_ENTRIES_STRIDE UINT64_C(16)
 
 #define C_FCTX_C_FAILED_INDEX UINT64_C(1)
-#define C_FCTX_C_FAILED_BASE UINT64_C(64)
+#define C_FCTX_C_FAILED_BASE UINT64_C(60)
 #define C_FCTX_C_FAILED_COUNT UINT64_C(1)
 #define C_FCTX_C_FAILED_STRIDE UINT64_C(4)
 

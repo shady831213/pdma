@@ -31,6 +31,13 @@ virtual class management_test extends uvm_test;
         return WINDOWS + windows_offset(CHANNELS) + index * windows_stride(CHANNELS);
     endfunction
 
+    function word_t channel_reset_offset(int channel);
+        return pdma_rtl_DmaRegistersLayout::admin_offset(CHANNELS)
+             + pdma_rtl_DmaAdminLayout::channels_offset(CHANNELS)
+             + channel*pdma_rtl_DmaAdminLayout::channels_stride(CHANNELS)
+             + pdma_rtl_ChannelAdminLayout::RESET_OFFSET;
+    endfunction
+
     task reset_phase(uvm_phase phase);
         phase.raise_objection(this);
         power_on();
@@ -41,10 +48,28 @@ virtual class management_test extends uvm_test;
         bus.idle(bus.firmware);
         bus.idle(bus.admin);
         bus.idle(bus.pf);
+        if((|bus.draining) && bus.quiesce_ack!==1)
+            `uvm_fatal("QUIESCE","Physical reset before old owners drained")
         bus.rst_n = 0;
+        bus.draining='0;
+        foreach(bus.expected_function[ch]) bus.expected_function[ch]=0;
+        bus.bindings.delete();
+        bus.quiesce_req = 0;
         repeat (5) @(posedge bus.clk);
         bus.rst_n <= 1;
         repeat (5) @(posedge bus.clk);
+    endtask
+
+    // The platform owns this pin. No hart transaction is required to make progress.
+    task await_quiescence();
+        repeat (2048) begin
+            @(posedge bus.clk);
+            if (bus.quiesce_ack===1) begin
+                @(negedge bus.clk);
+                return;
+            end
+        end
+        `uvm_fatal("QUIESCE","Outstanding traffic did not drain")
     endtask
 
     task expect_boot(word_t value);

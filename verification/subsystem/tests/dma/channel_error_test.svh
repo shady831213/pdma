@@ -1,6 +1,6 @@
 // A bad payload is reported in the owner's DMA event ring. Failure to fetch
 // the command itself has no task ID and must use the channel fatal register.
-class channel_error_test extends channel_session;
+class channel_error_test extends control_session;
     `uvm_component_utils(channel_error_test)
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
@@ -47,9 +47,7 @@ class channel_error_test extends channel_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,0,CONTROLRESPONSE_STATUS_SUCCESS,2'b10);
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,1,CONTROLRESPONSE_STATUS_SUCCESS,2'b00);
         foreach(platform.pf.channels[ch]) platform.pf.channels[ch].driver.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_CHANNEL_ERROR_OK errors=%0d requests=%0d",errors,sent);
         $display("PDMA_CHANNEL_ERROR_COMPLETE");
         phase.drop_objection(this);

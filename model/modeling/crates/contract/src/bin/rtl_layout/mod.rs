@@ -25,7 +25,17 @@ pub fn generate() -> Result<String, Box<dyn Error>> {
 
 /// Keep the peripheral layouts out of standalone DMA builds.
 pub fn subsystem() -> Result<String, Box<dyn Error>> {
-    render(crate::subsystem::registers())
+    use pdma_model_contract::memory::ContextAttributesAddressSpace as Space;
+    use std::fmt::Write as _;
+    let mut output = render(crate::subsystem::registers())?;
+    // The attribute MMIO words carry the record's enum encoding.
+    write!(
+        output,
+        "\n#[fmt(skip)]\npub package ContextAddressSpace {{\n    const DEFAULT: u32 = {};\n    const PASID: u32 = {};\n}}\n",
+        Space::Default.raw(),
+        Space::Pasid.raw()
+    )?;
+    Ok(output)
 }
 
 fn render(definitions: SchemaSet) -> Result<String, Box<dyn Error>> {

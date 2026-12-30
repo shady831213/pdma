@@ -15,6 +15,10 @@ class permissions_test extends management_test;
 
     local task control_access();
         word_t data;
+        bus.transfer(bus.pf,0,CONTEXT_TABLE,0,data,1);
+        bus.transfer(bus.pf,1,CONTEXT_TABLE+pdma_subsystem_ContextManagementRegistersLayout::REQUEST_OFFSET,1,data,1);
+        bus.transfer(bus.firmware,0,CONTEXT_TABLE,0,data);
+        if(data!==`PDMA_CONTEXTS) `uvm_fatal("PERMISSION","Unexpected context table capacity")
         bus.transfer(bus.pf,1,CONTROL+NOTIFICATION_RESPONSE_OFFSET,1,data,1);
         bus.transfer(bus.firmware,1,CONTROL+REQUEST_OFFSET,1,data,1);
         bus.transfer(bus.pf,0,CONTROL+REQUEST_OFFSET,0,data,1);

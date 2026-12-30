@@ -18,11 +18,13 @@ pub fn records() -> SchemaSet {
 /// Management hardware outside the independently reusable DMA.
 pub fn registers() -> SchemaSet {
     use pdma_model_contract::hw_components::{
-        control::ControlRegisters, firmware::FirmwareRegisters, windows::ChannelWindowRegisters,
+        context::ContextTableRegisters, control::ControlRegisters, firmware::FirmwareRegisters,
+        windows::ChannelWindowRegisters,
     };
     let mut roots = SchemaSet::new();
     roots.add::<FirmwareRegisters>();
     roots.add::<ControlRegisters>();
     roots.add::<ChannelWindowRegisters>();
+    roots.add::<ContextTableRegisters>();
     roots
 }

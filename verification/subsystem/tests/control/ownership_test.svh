@@ -2,7 +2,7 @@
 // independent requester identities with Work read and write addresses.
 class ownership_test extends drain_session;
     `uvm_component_utils(ownership_test)
-    localparam int PF=0, VF=1, CH=0;
+    localparam int CH=0;
     function new(string name,uvm_component parent);
         super.new(name,parent);
         reset_windows=2'b10;
@@ -66,9 +66,7 @@ class ownership_test extends drain_session;
         check_copy(CH);
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b10);
         driver.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_OWNERSHIP_OK drains=%0d requests=%0d",drained,sent);
         $display("PDMA_OWNERSHIP_COMPLETE");
         phase.drop_objection(this);

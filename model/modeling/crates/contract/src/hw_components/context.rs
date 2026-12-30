@@ -48,14 +48,14 @@ register_map! {
 
 register_schema! {
     #[short_description = "Atomic context maintenance request"]
-    #[description = "One complete aligned eight-byte write submits the context selector and action together. Partial writes and requests while pending are rejected. Accepted requests self-clear; completion is reported by result."]
+    #[description = "One complete aligned four-byte write submits the context selector and action together. Partial writes and requests while pending are rejected. Accepted requests self-clear; completion is reported by result."]
     pub register ContextRequest {
-        width: 8, endian: Little, access: ReadWrite, reset: Zero(0), writable_mask: 0x0000_0003_ffff_ffff,
+        width: 4, endian: Little, access: ReadWrite, reset: Zero(0), writable_mask: 0xffff_ffff,
         fields: {
             #[description = "Context table index, not a PASID or Function identity. Ignored for Idle."]
-            context_id: 0..=31,
+            context_id: 0..=29,
             #[description = "Drain completes old work normally; Abort discards unstarted target commands. Neither invalidates the table entry. Idle does nothing; encoding three is invalid."]
-            action: 32..=33 => enum { variants: { Idle = 0, Drain = 1, Abort = 2 } },
+            action: 30..=31 => enum { variants: { Idle = 0, Drain = 1, Abort = 2 } },
         },
     }
 }
@@ -74,7 +74,7 @@ register_schema! {
 register_map! {
     #[description = "Firmware-only context management command and retained completion."]
     pub map ContextManagementRegisters {
-        alignment: 8,
+        alignment: 4,
         placements: [
             #[short_description = "Context table capacity"]
             #[description = "Read-only instance-configured number of context entries, not the number of free entries. Valid indices are zero through capacity minus one."]
@@ -83,7 +83,7 @@ register_map! {
             #[description = "Read-only status of the latest accepted non-Idle request. Success establishes cleanup but leaves valid unchanged. On Failed, read the tail bitmap for all detected failing channels in the operation scope."]
             pub result: ContextResult,
             #[short_description = "Maintenance request"]
-            #[description = "Firmware submits one context ID and Drain or Abort action in an atomic 64-bit transaction. Reads return zero after acceptance; use result to observe completion."]
+            #[description = "Firmware submits one context ID and Drain or Abort action in an atomic 32-bit transaction. Reads return zero after acceptance; use result to observe completion."]
             pub request: ContextRequest,
         ],
     }
@@ -104,7 +104,7 @@ register_map! {
 register_map! {
     #[description = "Instance-sized firmware-only context table and maintenance aperture. No context slot is reserved for control bootstrap."]
     pub map ContextTableRegisters(context_count: usize, bitmap_words: usize) {
-        alignment: 8,
+        alignment: 4,
         placements: [
             #[description = "Firmware maintenance request, result and capacity discovery."]
             pub management: ContextManagementRegisters,
@@ -122,6 +122,9 @@ impl ContextTableRegisters {
         context_count: usize,
         channel_count: usize,
     ) -> Result<ContextTableRegistersLayout, hw_model_schema::RegisterBankError> {
+        if context_count > (1 << 30) {
+            return Err(hw_model_schema::RegisterBankError::Extent);
+        }
         Self::new(context_count, channel_count.div_ceil(32))
     }
 }

@@ -10,6 +10,7 @@ use pdma_model_contract::{
 const MAP: Registers = Registers {
     dma: 0x1000,
     windows: 0x2000,
+    contexts: 0x4000,
     firmware: 0x3000,
 };
 

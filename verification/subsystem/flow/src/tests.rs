@@ -71,3 +71,22 @@ fn reject_invalid_heap_before_starting_either_peer() {
         assert!(check(args).is_err(), "{args}");
     }
 }
+
+#[test]
+fn reject_mismatched_context_profiles_before_starting_peers() {
+    for (test, accepted, rejected) in [
+        ("contexts", 3, 4),
+        ("context_abort", 2, 1),
+        ("context_fatal", 3, 0),
+        ("quiesce_wait", 0, 1),
+        ("vf_concurrent", 0, 3),
+    ] {
+        options::check_scenario(test, accepted).unwrap();
+        assert!(options::check_scenario(test, rejected).is_err(), "{test}");
+    }
+    for count in [0, 1, 3, 255] {
+        options::check_scenario("quiesce_drain", count).unwrap();
+        options::check_scenario("permissions", count).unwrap();
+        assert!(options::check_scenario("unknown", count).is_err());
+    }
+}

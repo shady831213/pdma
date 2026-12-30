@@ -1,0 +1,70 @@
+module ContextEntry #(
+    param BASE: u32 = 0,
+) (
+    clk    : input  clock                               ,
+    rst_n  : input  reset_async_low                     ,
+    request: input  my_common_cell::RegisterBus::Request,
+    commit : input  logic                               ,
+    pending: input  logic                               ,
+    reply  : output pdma_rtl::RegisterAccess::Result    ,
+    binding: output Context::Binding                    ,
+) {
+    alias package L = ContextEntryRegistersLayout;
+    alias package A = pdma_rtl::RegisterAccess;
+    let owner: A::Result = A::leaf(
+        request,
+        BASE + L::OWNER_OFFSET,
+        L::OWNER_BYTES,
+        binding.owner as u64,
+        L::OWNER_READ,
+        !binding.valid && L::OWNER_WRITE,
+        L::OWNER_WRITABLE,
+    );
+    let mode : A::Result = A::leaf(
+        request,
+        BASE + L::ATTRIBUTES_ADDRESS_SPACE_OFFSET,
+        L::ATTRIBUTES_ADDRESS_SPACE_BYTES,
+        binding.address_space as u64,
+        L::ATTRIBUTES_ADDRESS_SPACE_READ,
+        !binding.valid && L::ATTRIBUTES_ADDRESS_SPACE_WRITE,
+        L::ATTRIBUTES_ADDRESS_SPACE_WRITABLE,
+    );
+    let pasid: A::Result = A::leaf(
+        request,
+        BASE + L::ATTRIBUTES_PASID_OFFSET,
+        L::ATTRIBUTES_PASID_BYTES,
+        binding.pasid as u64,
+        L::ATTRIBUTES_PASID_READ,
+        !binding.valid && L::ATTRIBUTES_PASID_WRITE,
+        L::ATTRIBUTES_PASID_WRITABLE,
+    );
+    let valid: A::Result = A::leaf(
+        request,
+        BASE + L::VALID_OFFSET,
+        L::VALID_BYTES,
+        binding.valid as u64,
+        L::VALID_READ,
+        L::VALID_WRITE && !(pending && binding.valid)
+            && (!request.data[0] || Context::legal(binding.address_space, binding.pasid)),
+        L::VALID_WRITABLE,
+    );
+    assign reply = if owner.matched ? owner : if mode.matched ? mode : if pasid.matched ? pasid : valid;
+    always_ff (clk, rst_n) {
+        if_reset {
+            binding = '0;
+        } else if commit {
+            if owner.write {
+                binding.owner = owner.value[31:0];
+            }
+            if mode.write {
+                binding.address_space = mode.value[31:0];
+            }
+            if pasid.write {
+                binding.pasid = pasid.value[31:0];
+            }
+            if valid.write {
+                binding.valid = valid.value[0];
+            }
+        }
+    }
+}

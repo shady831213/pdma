@@ -1,4 +1,5 @@
 //! Check the embedded transport against the software-visible contract.
+mod contexts;
 mod fatal;
 mod lifecycle;
 use pdma_firmware::{Control, ControlError, ManagementPort, Registers};
@@ -18,6 +19,7 @@ const REG: Registers = Registers {
     dma: 0,
     firmware: 0x1000,
     windows: 0x2000,
+    contexts: 0x4000,
 };
 const CTRL: u32 = 0x3000;
 const DESC: u32 = 0x10000;

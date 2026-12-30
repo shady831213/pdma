@@ -17,6 +17,8 @@ module DmaCore::<
 ) (
     core_clk       : input   'core      clock                                        ,
     core_rst_n     : input   'core      reset_async_low                              ,
+    memory_stop: input 'core logic = 0,
+    memory_drained: output 'core logic,
     admin_work_write_enable: input 'core logic = 0,
     timer_available: input 'core logic = 0,
     timer_value: input 'core logic<64> = 0,
@@ -58,6 +60,7 @@ module DmaCore::<
         DUAL_PORT, CHANNEL_COUNT,
     ) (
         work, admin, admin_work_write_enable,
+        memory_stop, memory_drained,
         core_clk                      ,
         core_rst_n                    ,
         channels                      ,

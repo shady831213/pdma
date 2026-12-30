@@ -1,8 +1,8 @@
 // Keep the VF Trap masked through PF service to exercise delayed delivery.
 // The independent VF interrupt path must still see the pending cause on unmask.
-class vf_peer_test extends channel_session;
+class vf_peer_test extends control_session;
     `uvm_component_utils(vf_peer_test)
-    localparam int VF=1, PF=0, VF_CH=0, PF_CH=1;
+    localparam int VF_CH=0, PF_CH=1;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
     local task submit(pdma_task_flow flow_,bit mask_trap);
@@ -63,9 +63,7 @@ class vf_peer_test extends channel_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,PF_CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b00);
         guest.channel.release_rings();
         host.channel.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_VF_PEER_OK pf_irq=%0d vf_irq=%0d requests=%0d",
                  host.channel.delivered,guest.channel.delivered,sent);
         $display("PDMA_VF_PEER_COMPLETE");

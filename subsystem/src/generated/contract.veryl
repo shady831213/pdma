@@ -2,18 +2,156 @@
 
 // Generated schema layout; do not edit.
 #[fmt(skip)]
-pub package AddressLayout {
-    // Memory address
-    // A 64-bit little-endian address in the device's attached memory backend. The backend determines address interpretation; the value need not be a host pointer.
+pub package ReadWordLayout {
+    // Read-only word
+    // A 32-bit little-endian register, initially zero. Hardware updates the value; software may read it but cannot write it.
     const VALUE_OFFSET: u64 = 0;
-    const EXTENT: u64 = 8;
-    const VALUE_BYTES: u32 = 8;
-    const ALIGNMENT: u64 = 8;
+    const EXTENT: u64 = 4;
+    const VALUE_BYTES: u32 = 4;
+    const ALIGNMENT: u64 = 4;
+    const VALUE_ENDIAN_LITTLE: bbool = true;
+    const VALUE_READ: bbool = true;
+    const VALUE_WRITE: bbool = false;
+    const VALUE_RESET: u64 = 64'h0000000000000000;
+    const VALUE_WRITABLE: u64 = 64'h0000000000000000;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ContextResultLayout {
+    // Retained maintenance outcome. Pending and Failed never authorize release. Failed is published only after the failed-channel bitmap is complete; firmware owns subsequent recovery and valid clearing.
+    const VALUE_OFFSET: u64 = 0;
+    const EXTENT: u64 = 4;
+    const VALUE_BYTES: u32 = 4;
+    const ALIGNMENT: u64 = 4;
+    const VALUE_ENDIAN_LITTLE: bbool = true;
+    const VALUE_READ: bbool = true;
+    const VALUE_WRITE: bbool = false;
+    const VALUE_RESET: u64 = 64'h0000000000000000;
+    const VALUE_WRITABLE: u64 = 64'h0000000000000000;
+    // Idle before the first request; Pending while draining; Success only at the cleanup boundary. InvalidContext rejects an absent entry; Busy rejects a conflicting operation or live ring binding; Failed requires recovery, with channel details in the tail bitmap.
+    const VALUE_STATE_LSB: u32 = 0;
+    const VALUE_STATE_BITS: u32 = 3;
+    const VALUE_STATE_IDLE: u64 = 0;
+    const VALUE_STATE_PENDING: u64 = 1;
+    const VALUE_STATE_SUCCESS: u64 = 2;
+    const VALUE_STATE_INVALIDCONTEXT: u64 = 3;
+    const VALUE_STATE_BUSY: u64 = 4;
+    const VALUE_STATE_FAILED: u64 = 5;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ContextRequestLayout {
+    // Atomic context maintenance request
+    // One complete aligned four-byte write submits the context selector and action together. Partial writes and requests while pending are rejected. Accepted requests self-clear; completion is reported by result.
+    const VALUE_OFFSET: u64 = 0;
+    const EXTENT: u64 = 4;
+    const VALUE_BYTES: u32 = 4;
+    const ALIGNMENT: u64 = 4;
     const VALUE_ENDIAN_LITTLE: bbool = true;
     const VALUE_READ: bbool = true;
     const VALUE_WRITE: bbool = true;
     const VALUE_RESET: u64 = 64'h0000000000000000;
-    const VALUE_WRITABLE: u64 = 64'hffffffffffffffff;
+    const VALUE_WRITABLE: u64 = 64'h00000000ffffffff;
+    // Context table index, not a PASID or Function identity. Ignored for Idle.
+    const VALUE_CONTEXT_ID_LSB: u32 = 0;
+    const VALUE_CONTEXT_ID_BITS: u32 = 30;
+    // Drain completes old work normally; Abort discards unstarted target commands. Neither invalidates the table entry. Idle does nothing; encoding three is invalid.
+    const VALUE_ACTION_LSB: u32 = 30;
+    const VALUE_ACTION_BITS: u32 = 2;
+    const VALUE_ACTION_IDLE: u64 = 0;
+    const VALUE_ACTION_DRAIN: u64 = 1;
+    const VALUE_ACTION_ABORT: u64 = 2;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ContextManagementRegistersLayout {
+    // Firmware-only context management command and retained completion.
+    const ALIGNMENT: u64 = 4;
+    // Context table capacity
+    // Read-only instance-configured number of context entries, not the number of free entries. Valid indices are zero through capacity minus one.
+    function capacity_offset() -> u64 {
+        return 0;
+    }
+    function capacity_count() -> u64 {
+        return 1;
+    }
+    function capacity_stride() -> u64 {
+        return 4;
+    }
+    // Maintenance result
+    // Read-only status of the latest accepted non-Idle request. Success establishes cleanup but leaves valid unchanged. On Failed, read the tail bitmap for all detected failing channels in the operation scope.
+    function result_offset() -> u64 {
+        return 4;
+    }
+    function result_count() -> u64 {
+        return 1;
+    }
+    function result_stride() -> u64 {
+        return 4;
+    }
+    // Maintenance request
+    // Firmware submits one context ID and Drain or Abort action in an atomic 32-bit transaction. Reads return zero after acceptance; use result to observe completion.
+    function request_offset() -> u64 {
+        return 8;
+    }
+    function request_count() -> u64 {
+        return 1;
+    }
+    function request_stride() -> u64 {
+        return 4;
+    }
+    function extent() -> u64 {
+        return 12;
+    }
+    const EXTENT: u64 = 12;
+    // Context table capacity
+    // Read-only instance-configured number of context entries, not the number of free entries. Valid indices are zero through capacity minus one.
+    const CAPACITY_OFFSET: u64 = 0;
+    const CAPACITY_BYTES: u32 = 4;
+    const CAPACITY_ENDIAN_LITTLE: bbool = true;
+    const CAPACITY_READ: bbool = true;
+    const CAPACITY_WRITE: bbool = false;
+    const CAPACITY_RESET: u64 = 64'h0000000000000000;
+    const CAPACITY_WRITABLE: u64 = 64'h0000000000000000;
+    // Maintenance result
+    // Read-only status of the latest accepted non-Idle request. Success establishes cleanup but leaves valid unchanged. On Failed, read the tail bitmap for all detected failing channels in the operation scope.
+    const RESULT_OFFSET: u64 = 4;
+    const RESULT_BYTES: u32 = 4;
+    const RESULT_ENDIAN_LITTLE: bbool = true;
+    const RESULT_READ: bbool = true;
+    const RESULT_WRITE: bbool = false;
+    const RESULT_RESET: u64 = 64'h0000000000000000;
+    const RESULT_WRITABLE: u64 = 64'h0000000000000000;
+    // Idle before the first request; Pending while draining; Success only at the cleanup boundary. InvalidContext rejects an absent entry; Busy rejects a conflicting operation or live ring binding; Failed requires recovery, with channel details in the tail bitmap.
+    const RESULT_STATE_LSB: u32 = 0;
+    const RESULT_STATE_BITS: u32 = 3;
+    const RESULT_STATE_IDLE: u64 = 0;
+    const RESULT_STATE_PENDING: u64 = 1;
+    const RESULT_STATE_SUCCESS: u64 = 2;
+    const RESULT_STATE_INVALIDCONTEXT: u64 = 3;
+    const RESULT_STATE_BUSY: u64 = 4;
+    const RESULT_STATE_FAILED: u64 = 5;
+    // Maintenance request
+    // Firmware submits one context ID and Drain or Abort action in an atomic 32-bit transaction. Reads return zero after acceptance; use result to observe completion.
+    const REQUEST_OFFSET: u64 = 8;
+    const REQUEST_BYTES: u32 = 4;
+    const REQUEST_ENDIAN_LITTLE: bbool = true;
+    const REQUEST_READ: bbool = true;
+    const REQUEST_WRITE: bbool = true;
+    const REQUEST_RESET: u64 = 64'h0000000000000000;
+    const REQUEST_WRITABLE: u64 = 64'h00000000ffffffff;
+    // Context table index, not a PASID or Function identity. Ignored for Idle.
+    const REQUEST_CONTEXT_ID_LSB: u32 = 0;
+    const REQUEST_CONTEXT_ID_BITS: u32 = 30;
+    // Drain completes old work normally; Abort discards unstarted target commands. Neither invalidates the table entry. Idle does nothing; encoding three is invalid.
+    const REQUEST_ACTION_LSB: u32 = 30;
+    const REQUEST_ACTION_BITS: u32 = 2;
+    const REQUEST_ACTION_IDLE: u64 = 0;
+    const REQUEST_ACTION_DRAIN: u64 = 1;
+    const REQUEST_ACTION_ABORT: u64 = 2;
 }
 
 // Generated schema layout; do not edit.
@@ -99,6 +237,174 @@ pub package SwitchLayout {
     // Zero disables the function and one enables it. The containing register placement specifies the controlled function and its side effects.
     const VALUE_ENABLED_LSB: u32 = 0;
     const VALUE_ENABLED_BITS: u32 = 1;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ContextEntryRegistersLayout {
+    // Firmware-owned context binding. Publish a complete entry with valid; firmware clears valid only after successful Drain or Abort while keeping new submissions excluded. Live owner and attributes are immutable.
+    const ALIGNMENT: u64 = 4;
+    // Function identity authorized to reference this context through its channels.
+    function owner_offset() -> u64 {
+        return 0;
+    }
+    function owner_count() -> u64 {
+        return 1;
+    }
+    function owner_stride() -> u64 {
+        return 4;
+    }
+    // Extensible address-space configuration resolved before memory access.
+    function attributes_offset() -> u64 {
+        return 4;
+    }
+    function attributes_count() -> u64 {
+        return 1;
+    }
+    function attributes_stride() -> u64 {
+        return 8;
+    }
+    // Firmware publishes a fully configured entry by setting enabled. Firmware clears it only after successful cleanup with submissions still excluded; hardware never clears it as a maintenance side effect.
+    function valid_offset() -> u64 {
+        return 12;
+    }
+    function valid_count() -> u64 {
+        return 1;
+    }
+    function valid_stride() -> u64 {
+        return 4;
+    }
+    function extent() -> u64 {
+        return 16;
+    }
+    const EXTENT: u64 = 16;
+    // Read/write word
+    // Function identity authorized to reference this context through its channels.
+    const OWNER_OFFSET: u64 = 0;
+    const OWNER_BYTES: u32 = 4;
+    const OWNER_ENDIAN_LITTLE: bbool = true;
+    const OWNER_READ: bbool = true;
+    const OWNER_WRITE: bbool = true;
+    const OWNER_RESET: u64 = 64'h0000000000000000;
+    const OWNER_WRITABLE: u64 = 64'h00000000ffffffff;
+    // Read/write word
+    // Address-space mode encoded by ContextAttributes: Default is distinct from PASID zero.
+    const ATTRIBUTES_ADDRESS_SPACE_OFFSET: u64 = 4;
+    const ATTRIBUTES_ADDRESS_SPACE_BYTES: u32 = 4;
+    const ATTRIBUTES_ADDRESS_SPACE_ENDIAN_LITTLE: bbool = true;
+    const ATTRIBUTES_ADDRESS_SPACE_READ: bbool = true;
+    const ATTRIBUTES_ADDRESS_SPACE_WRITE: bbool = true;
+    const ATTRIBUTES_ADDRESS_SPACE_RESET: u64 = 64'h0000000000000000;
+    const ATTRIBUTES_ADDRESS_SPACE_WRITABLE: u64 = 64'h00000000ffffffff;
+    // Read/write word
+    // Twenty-bit PASID when PASID mode is selected; must be zero in Default mode.
+    const ATTRIBUTES_PASID_OFFSET: u64 = 8;
+    const ATTRIBUTES_PASID_BYTES: u32 = 4;
+    const ATTRIBUTES_PASID_ENDIAN_LITTLE: bbool = true;
+    const ATTRIBUTES_PASID_READ: bbool = true;
+    const ATTRIBUTES_PASID_WRITE: bbool = true;
+    const ATTRIBUTES_PASID_RESET: u64 = 64'h0000000000000000;
+    const ATTRIBUTES_PASID_WRITABLE: u64 = 64'h00000000ffffffff;
+    // Enable control
+    // Firmware publishes a fully configured entry by setting enabled. Firmware clears it only after successful cleanup with submissions still excluded; hardware never clears it as a maintenance side effect.
+    const VALID_OFFSET: u64 = 12;
+    const VALID_BYTES: u32 = 4;
+    const VALID_ENDIAN_LITTLE: bbool = true;
+    const VALID_READ: bbool = true;
+    const VALID_WRITE: bbool = true;
+    const VALID_RESET: u64 = 64'h0000000000000000;
+    const VALID_WRITABLE: u64 = 64'h0000000000000001;
+    // Enabled
+    // Zero disables the function and one enables it. The containing register placement specifies the controlled function and its side effects.
+    const VALID_ENABLED_LSB: u32 = 0;
+    const VALID_ENABLED_BITS: u32 = 1;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ChannelFailuresLayout {
+    // Failed-channel bitmap word
+    // Read-only failure snapshot, not a live fault mirror. Word n bit b identifies hardware ChannelId 32*n+b. Unimplemented channel bits remain zero.
+    const ALIGNMENT: u64 = 4;
+    // All detected failed channels in this word at the maintenance failure boundary. Frozen with the result until the next accepted non-Idle request; software cannot clear it.
+    function bits_offset() -> u64 {
+        return 0;
+    }
+    function bits_count() -> u64 {
+        return 1;
+    }
+    function bits_stride() -> u64 {
+        return 4;
+    }
+    function extent() -> u64 {
+        return 4;
+    }
+    const EXTENT: u64 = 4;
+    // Read-only word
+    // All detected failed channels in this word at the maintenance failure boundary. Frozen with the result until the next accepted non-Idle request; software cannot clear it.
+    const BITS_OFFSET: u64 = 0;
+    const BITS_BYTES: u32 = 4;
+    const BITS_ENDIAN_LITTLE: bbool = true;
+    const BITS_READ: bbool = true;
+    const BITS_WRITE: bbool = false;
+    const BITS_RESET: u64 = 64'h0000000000000000;
+    const BITS_WRITABLE: u64 = 64'h0000000000000000;
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package ContextTableRegistersLayout {
+    // Instance-sized firmware-only context table and maintenance aperture. No context slot is reserved for control bootstrap.
+    const ALIGNMENT: u64 = 4;
+    // Firmware maintenance request, result and capacity discovery.
+    function management_offset(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 0;
+    }
+    function management_count(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 1;
+    }
+    function management_stride(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 12;
+    }
+    // Firmware-allocated context bindings; owner and attributes are immutable while valid.
+    function entries_offset(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 12;
+    }
+    function entries_count(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return p_context_count;
+    }
+    function entries_stride(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 16;
+    }
+    // Failure bitmap at the end of the aperture. Channel growth appends words without moving management or context entries; word count is ceil(channel_count/32).
+    function failed_offset(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return ((((12 + ((p_context_count - 1) * 16)) + 16) + 4 - 1) & ~(4 - 1));
+    }
+    function failed_count(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return p_bitmap_words;
+    }
+    function failed_stride(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return 4;
+    }
+    function extent(p_context_count: input u64, p_bitmap_words: input u64) -> u64 {
+        return ((((((12 + ((p_context_count - 1) * 16)) + 16) + 4 - 1) & ~(4 - 1)) + ((p_bitmap_words - 1) * 4)) + 4);
+    }
+}
+
+// Generated schema layout; do not edit.
+#[fmt(skip)]
+pub package AddressLayout {
+    // Memory address
+    // A 64-bit little-endian address in the device's attached memory backend. The backend determines address interpretation; the value need not be a host pointer.
+    const VALUE_OFFSET: u64 = 0;
+    const EXTENT: u64 = 8;
+    const VALUE_BYTES: u32 = 8;
+    const ALIGNMENT: u64 = 8;
+    const VALUE_ENDIAN_LITTLE: bbool = true;
+    const VALUE_READ: bbool = true;
+    const VALUE_WRITE: bbool = true;
+    const VALUE_RESET: u64 = 64'h0000000000000000;
+    const VALUE_WRITABLE: u64 = 64'hffffffffffffffff;
 }
 
 // Generated schema layout; do not edit.
@@ -608,22 +914,6 @@ pub package WindowControlLayout {
 
 // Generated schema layout; do not edit.
 #[fmt(skip)]
-pub package ReadWordLayout {
-    // Read-only word
-    // A 32-bit little-endian register, initially zero. Hardware updates the value; software may read it but cannot write it.
-    const VALUE_OFFSET: u64 = 0;
-    const EXTENT: u64 = 4;
-    const VALUE_BYTES: u32 = 4;
-    const ALIGNMENT: u64 = 4;
-    const VALUE_ENDIAN_LITTLE: bbool = true;
-    const VALUE_READ: bbool = true;
-    const VALUE_WRITE: bbool = false;
-    const VALUE_RESET: u64 = 64'h0000000000000000;
-    const VALUE_WRITABLE: u64 = 64'h0000000000000000;
-}
-
-// Generated schema layout; do not edit.
-#[fmt(skip)]
 pub package WindowStatusLayout {
     // Access-window readiness
     // Host-readable status available while downstream access is closed. Hardware derives readiness directly from the management control without storing a separate handshake state.
@@ -733,4 +1023,10 @@ pub package ChannelWindowRegistersLayout {
     function extent(p_channel_count: input u64) -> u64 {
         return (((p_channel_count - 1) * 12) + 12);
     }
+}
+
+#[fmt(skip)]
+pub package ContextAddressSpace {
+    const DEFAULT: u32 = 0;
+    const PASID: u32 = 1;
 }

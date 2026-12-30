@@ -1,0 +1,152 @@
+/// Exercise the firmware aperture below the control-ring protocol.
+#[test(context_publication_and_retained_maintenance)]
+module ContextTableTest {
+    alias package A = my_common_cell::RegisterBus;
+    alias package T = ContextTableRegistersLayout;
+    alias package L = ContextEntryRegistersLayout;
+    alias package M = ContextManagementRegistersLayout;
+    alias package D = pdma_rtl::MaintenanceState;
+    const ENTRY: u32 = T::entries_offset(2, 1) as u32 + T::entries_stride(2, 1) as u32;
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var request       : A::Request                             ;
+    var commit        : logic                                  ;
+    var reply         : pdma_rtl::RegisterAccess::Result       ;
+    var owner         : u32                                 [2];
+    var ar_selector   : u32                                    ;
+    var ar_access     : Context::Access                        ;
+    var aw_access     : Context::Access                        ;
+    var maint_valid   : logic                                  ;
+    var maint_abort   : logic                                  ;
+    var maint_context : u32                                    ;
+    var maint_channels: logic                           <2>    ;
+    var maint_ready   : logic                                  ;
+    var maint_status  : D::Status                              ;
+    var maint_failed  : logic                           <2>    ;
+    var ar_ready      : logic                                  ;
+    var ar_valid      : logic                                  ;
+    var offered       : Context::Access                        ;
+    inst read_identity: MemoryIdentity (
+        clk                   ,
+        rst_n      : rst      ,
+        valid      : ar_valid ,
+        ready      : ar_ready ,
+        owner      : 1        ,
+        lookup     : ar_access,
+        function_id: _        ,
+        access     : offered  ,
+    );
+    inst dut: ContextTable (
+        clk                ,
+        rst_n         : rst,
+        request            ,
+        commit             ,
+        reply              ,
+        owner              ,
+        ar_function   : 1  ,
+        aw_function   : 0  ,
+        ar_selector        ,
+        aw_selector   : 1  ,
+        ar_access          ,
+        aw_access          ,
+        maint_valid        ,
+        maint_abort        ,
+        maint_context      ,
+        maint_channels     ,
+        maint_ready        ,
+        maint_status       ,
+        maint_failed       ,
+    );
+    initial {
+        ar_valid     = 0;
+        ar_ready     = 0;
+        request      = '0;
+        commit       = 0;
+        owner[0]     = 0;
+        owner[1]     = 1;
+        maint_ready  = 1;
+        maint_status = D::Status::Idle;
+        maint_failed = 0;
+        ar_selector  = 1;
+        rst.assert();
+        clk.next(3);
+        $assert(reply.data == 2 && !ar_access.allowed, "CAPACITY_AND_INVALID");
+        request.strobe  = 8'h0f;
+        request.write   = 1;
+        request.address = ENTRY + L::OWNER_OFFSET;
+        request.data    = 1;
+        commit          = 1;
+        clk.next();
+        request.address = ENTRY + L::ATTRIBUTES_PASID_OFFSET;
+        clk.next();
+        request.address = ENTRY + L::VALID_OFFSET;
+        $assert(reply.status == A::ACCESS_ERROR, "DEFAULT_REJECTS_PASID");
+        clk.next();
+        request.address = ENTRY + L::ATTRIBUTES_ADDRESS_SPACE_OFFSET;
+        request.data    = ContextAddressSpace::PASID;
+        // An unbound access is already on the bus when firmware publishes.
+        ar_valid = 1;
+        clk.next();
+        $assert(!ar_access.allowed, "PRIVATE_UNTIL_VALID");
+        request.address = ENTRY + L::VALID_OFFSET;
+        request.data    = 1;
+        clk.next();
+        $assert(ar_access.allowed && ar_access.pasid_valid && ar_access.pasid == 1 && !aw_access.allowed, "OWNER_ONLY");
+        ar_ready = 1;
+        $assert(!offered.allowed, "STALLED_DENIAL_MUST_NOT_TURN_INTO_GRANT");
+        commit = 0;
+        clk.next();
+        $assert(offered.allowed && offered.pasid_valid && offered.pasid == 1, "FRESH_OFFER_AFTER_HANDSHAKE");
+        ar_valid    = 0;
+        commit      = 1;
+        ar_selector = 32'h40000001;
+        $assert(!ar_access.allowed, "NO_TRUNCATION");
+        ar_selector     = 1;
+        request.address = ENTRY + L::OWNER_OFFSET;
+        request.data    = 0;
+        $assert(reply.status == A::ACCESS_ERROR, "OWNER_IMMUTABLE");
+        clk.next();
+        request.address = M::REQUEST_OFFSET;
+        request.data    = 32'hc0000001;
+        $assert(reply.status == A::ACCESS_ERROR && !maint_valid, "INVALID_ACTION");
+        request.data   = 32'h80000001;
+        request.strobe = 3;
+        $assert(reply.status == A::ACCESS_ERROR && !maint_valid, "PARTIAL_REQUEST");
+        request.strobe = 8'h0f;
+        commit         = 0;
+        $assert(!maint_valid, "NO_REQUEST_UNTIL_COMMIT");
+        commit = 1;
+        $assert(maint_valid && maint_abort && maint_context == 1 && maint_channels == 2, "ATOMIC_ABORT");
+        clk.next();
+        maint_ready  = 0;
+        maint_status = D::Status::Busy;
+        $assert(!maint_valid && reply.status == A::ACCESS_ERROR, "NO_REPLACEMENT");
+        request.address = ENTRY + L::VALID_OFFSET;
+        request.data    = 0;
+        $assert(reply.status == A::ACCESS_ERROR, "PENDING_KEEPS_BINDING");
+        clk.next();
+        request.write   = 0;
+        request.address = M::RESULT_OFFSET;
+        $assert(reply.data == M::RESULT_STATE_PENDING && ar_access.allowed, "PENDING");
+        maint_ready  = 1;
+        maint_status = D::Status::ChannelStopped;
+        maint_failed = 2;
+        clk.next();
+        maint_status = D::Status::Idle;
+        maint_failed = 0;
+        clk.next();
+        $assert(reply.data == M::RESULT_STATE_FAILED && ar_access.allowed, "RETAIN_FAILURE");
+        request.address = T::failed_offset(2, 1) as u32;
+        $assert(reply.data == 2, "RETAIN_BITMAP");
+        request.address = M::REQUEST_OFFSET;
+        request.write   = 1;
+        request.data    = 32'h40000000;
+        $assert(!maint_valid, "INVALID_TARGET");
+        clk.next();
+        request.write   = 0;
+        request.address = M::RESULT_OFFSET;
+        $assert(reply.data == M::RESULT_STATE_INVALIDCONTEXT, "MISSING_ENTRY");
+        request.address = T::failed_offset(2, 1) as u32;
+        $assert(reply.data == 0, "NEW_REQUEST_CLEARS_BITMAP");
+    }
+}

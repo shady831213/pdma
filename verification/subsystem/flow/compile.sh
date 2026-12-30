@@ -4,9 +4,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
 source "$root/tools/rtl-flow/process.sh"
-prepared=$(realpath "${1:?Usage: compile.sh PREPARED NEW_BUILD}")
+prepared=$(realpath "${1:?Usage: compile.sh PREPARED NEW_BUILD [--contexts N]}")
 snapshot="$prepared/rtl"
 build=$(realpath -m "${2:?missing build directory}")
+contexts=0
+if (( $# > 2 )); then
+    if [[ $# != 4 || $3 != --contexts || ! $4 =~ ^[1-9][0-9]{0,2}$ ]] || (( $4 > 255 )); then
+        echo 'Expected --contexts N fitting the reference management page (1..255)' >&2
+        exit 2
+    fi
+    contexts=$4
+fi
 pdma_new_run "$build"
 pdma_environment verification
 pdma_process_pid=
@@ -26,11 +34,12 @@ cp "$prepared/"{control.sv,libpdma_dpi.a} "$build/"
 cp "$prepared/subsystem_binding.svh" "$build/"
 cp -r verification/subsystem/{tb,env,tests} "$build/"
 cd "$build"
+printf '%s\n' "$contexts" >contexts
 cp "$snapshot/snapshot.sha256" .
-(sha256sum subsystem_binding.svh control.sv libpdma_dpi.a snapshot.sha256
+(sha256sum contexts subsystem_binding.svh control.sv libpdma_dpi.a snapshot.sha256
  find tb env tests dma_vip jarvisuk -type f -print0 | sort -z | xargs -0 sha256sum) > inputs.sha256
 pdma_execute "${PDMA_COMPILE_TIMEOUT:-1200}" "$build/compile.log" "${PDMA_SIM_COMPILER:-vcs}" \
-    -full64 -sverilog -ntb_opts uvm-1.2 -timescale=1ns/1ps -j4 \
+    -full64 -sverilog "+define+PDMA_CONTEXTS=$contexts" -ntb_opts uvm-1.2 -timescale=1ns/1ps -j4 \
     -F "$snapshot/sources.f" "+incdir+$build/tb+$build" "+define+DESIGNWARE_INCDIR=${DESIGNWARE_HOME:?Configure VIP includes}" \
     -f "$PDMA_VIP_ROOT/amba.f" \
     control.sv -f "$PDMA_VIP_ROOT/package.f" \

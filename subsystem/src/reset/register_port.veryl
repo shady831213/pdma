@@ -1,0 +1,90 @@
+/// Close one register aperture without withdrawing a VALID or losing the
+/// missing half of a split write. No storage or arbitration in the data path.
+/// The register frontend holds one credit per direction. Work has one extra
+/// address slice in front of it. Account at the external pins, before either.
+module QuiescePort::<B: $std::axi4_lite_prototype> (
+    clk     : input   clock                          ,
+    rst_n   : input   reset_async_low                ,
+    stopping: input   logic                          ,
+    host    : modport $std::axi4_lite_if::<B>::slave ,
+    target  : modport $std::axi4_lite_if::<B>::master,
+    empty   : output  logic                          ,
+) {
+    var read_debt   : logic<2>;
+    var address_debt: logic<2>;
+    var data_debt   : logic<2>;
+    var held_ar     : logic   ;
+    var held_aw     : logic   ;
+    var held_w      : logic   ;
+    let admit_ar    : logic    = !stopping || held_ar;
+    let admit_aw    : logic    = !stopping || held_aw || address_debt <: data_debt;
+    let admit_w     : logic    = !stopping || held_w || data_debt <: address_debt;
+    assign empty = !held_ar && !held_aw && !held_w && read_debt == 0 && address_debt == 0 && data_debt == 0;
+
+    // A beat offered at the stop edge remains admissible until accepted.
+    // An accepted AW/W then admits exactly its missing counterpart.
+    always_ff (clk, rst_n) {
+        if_reset {
+            held_ar = 0;
+            held_aw = 0;
+            held_w  = 0;
+        } else {
+            held_ar = target.arvalid && !target.arready;
+            held_aw = target.awvalid && !target.awready;
+            held_w  = target.wvalid && !target.wready;
+        }
+    }
+    let write_returned: logic = host.bvalid && host.bready;
+    inst reads: my_common_cell::Occupancy #(
+        CAPACITY: 2,
+    ) (
+        clk                                ,
+        rst_n                              ,
+        clear: 1'b0                        ,
+        push : host.arvalid && host.arready,
+        pop  : host.rvalid && host.rready,
+        level: read_debt                   ,
+    );
+    inst addresses: my_common_cell::Occupancy #(
+        CAPACITY: 2,
+    ) (
+        clk                                ,
+        rst_n                              ,
+        clear: 1'b0                        ,
+        push : host.awvalid && host.awready,
+        pop  : write_returned              ,
+        level: address_debt                ,
+    );
+    inst data_beats: my_common_cell::Occupancy #(
+        CAPACITY: 2,
+    ) (
+        clk                              ,
+        rst_n                            ,
+        clear: 1'b0                      ,
+        push : host.wvalid && host.wready,
+        pop  : write_returned            ,
+        level: data_debt                 ,
+    );
+
+    assign target.arvalid = host.arvalid && admit_ar;
+    assign host.arready   = target.arready && admit_ar;
+    assign target.araddr  = host.araddr;
+    assign target.arprot  = host.arprot;
+    assign target.awvalid = host.awvalid && admit_aw;
+    assign host.awready   = target.awready && admit_aw;
+    assign target.awaddr  = host.awaddr;
+    assign target.awprot  = host.awprot;
+    assign target.wvalid  = host.wvalid && admit_w;
+    assign host.wready    = target.wready && admit_w;
+    assign target.wdata   = host.wdata;
+    assign target.wstrb   = host.wstrb;
+    assign host.bvalid    = target.bvalid;
+    assign host.bresp     = target.bresp;
+    assign host.bid       = 0;
+    assign target.bready  = host.bready;
+    assign host.rvalid    = target.rvalid;
+    assign host.rdata     = target.rdata;
+    assign host.rresp     = target.rresp;
+    assign host.rid       = 0;
+    assign target.rready  = host.rready;
+}

@@ -53,6 +53,17 @@ class pdma_memory_policy extends svt_axi_port_monitor_callback;
             int unsigned required=size>unit ? size-unit+1 : 1;
             memory.assert_access(item.addr,required,item.addr_user[31:0],1,item.addr_user[34:32]);
         end else memory.assert_access(item.addr,size,item.addr_user[31:0],writing,item.addr_user[34:32]);
+        if(memory.denied(item.addr)) begin
+            if(writing) begin
+                item.bresp=svt_axi_transaction::DECERR;
+                item.resp_user=0;
+            end
+            if(has_read_response) foreach(item.rresp[i]) begin
+                item.rresp[i]=svt_axi_transaction::DECERR;
+                item.data_user[i]=0;
+            end
+            return;
+        end
         inject=behavior.fault_enabled[writing] && (item.addr==behavior.fault_address[writing] ||
             (behavior.match_fault_byte[writing] && behavior.fault_address[writing]>=item.addr &&
              behavior.fault_address[writing]-item.addr<size));

@@ -63,7 +63,7 @@ See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 | `subsystem/` | Managed peripheral RTL consuming the DMA package |
 | `integration/` | Concrete DMA profiles and managed reference composition |
 | `firmware/` | Bare-metal control firmware and reference RISC-V board |
-| [`verification/subsystem/`](verification/subsystem/README.md) | Terminus and UVM tests for boot, permissions, control rings, mailbox RPC and DMA |
+| [`verification/subsystem/`](verification/subsystem/README.md) | Terminus and UVM tests for boot, permissions, control rings, mailbox RPC, DMA and managed reset |
 | [`verification/dma_vip/`](verification/README.md) | Shared AXI agents, DMA register model, channel drivers, IRQ service and task checks |
 | `verification/dma/` | Standalone DMA testbench, coverage and scenarios |
 | `impl/dma/` | Synthesis, timing constraints and CDC/RDC analysis |
@@ -77,7 +77,7 @@ See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 - [Generated ABI header](model/modeling/include/README.md): generation and consistency checks.
 - [System scenarios](model/modeling/crates/scenarios/README.md).
 - [System specification](model/modeling/docs/spec.md): hardware, firmware, software and platform obligations, with the model-to-RTL boundary.
-- [Roadmap and decisions](model/modeling/docs/firmware-dma-goal.md): implemented firmware-managed channels, Function/context isolation and copy-engine commands, plus planned subsystem recovery. Actual PCIe, IOMMU, FLR and logical-channel oversubscription remain outside the current implementation; ordinary DMA still runs without firmware.
+- [Roadmap and decisions](model/modeling/docs/firmware-dma-goal.md): implemented firmware-managed channels, Function/context isolation and copy-engine commands, and the [managed reset handshake](model/modeling/docs/reset.md#managed-subsystem-reset). Actual PCIe, IOMMU, FLR and logical-channel oversubscription remain outside the current implementation; ordinary DMA still runs without firmware.
 - [First milestone: architecture MVP](model/modeling/docs/firmware-dma-mvp.md): implemented firmware-opened Host window and IRQ-driven DMA copy, with separate hardware, firmware and runtime responsibilities. Broader PCIe features remain future work.
 
 ## Historical background and references

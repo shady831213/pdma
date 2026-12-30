@@ -718,9 +718,11 @@ and speculative collections of policy generics.
 The [managed subsystem reset contract](reset.md#managed-subsystem-reset)
 defines a platform-controlled quiesce handshake followed by physical reset.
 It also applies when the platform includes the CPU in a larger reset.
-The managed reference checks cold initialization. A complete quiesce controller
-and its bus-level verification remain future work. The existing firmware
-commands retain their scopes as defined in [fatal and events](fatal-events.md).
+The [single-clock reference](../../../docs/rtl/subsystem.md#独立停机与物理复位)
+implements this handshake at the DMA and register interfaces. Isolation and
+drain beyond that boundary, CPU reset and timeout escalation remain platform
+obligations. Firmware commands retain their scopes as defined in
+[fatal and events](fatal-events.md).
 
 ## Future acceptance focus
 

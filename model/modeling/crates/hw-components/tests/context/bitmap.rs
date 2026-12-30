@@ -42,7 +42,7 @@ fn failure_collects_all_owned_channels_and_freezes_until_the_next_request() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &((1_u64 << 32) | 1).to_le_bytes(),
+                &((1_u32 << 30) | 1).to_le_bytes(),
             ),
             (&mut dma, &windows),
         )
@@ -80,7 +80,7 @@ fn failure_collects_all_owned_channels_and_freezes_until_the_next_request() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &0_u64.to_le_bytes(),
+                &0_u32.to_le_bytes(),
             ),
             (&mut dma, &windows),
         )
@@ -94,7 +94,7 @@ fn failure_collects_all_owned_channels_and_freezes_until_the_next_request() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &((2_u64 << 32) | 1).to_le_bytes(),
+                &((2_u32 << 30) | 1).to_le_bytes(),
             ),
             (&mut dma, &windows),
         )
@@ -104,7 +104,7 @@ fn failure_collects_all_owned_channels_and_freezes_until_the_next_request() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &((1_u64 << 32) | 9).to_le_bytes(),
+                &((1_u32 << 30) | 9).to_le_bytes(),
             ),
             (&mut dma, &windows),
         )

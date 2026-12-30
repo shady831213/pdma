@@ -1,0 +1,37 @@
+/// Firmware publishes owner and address space together by setting valid.
+/// A closed channel can still have outstanding transactions under this binding.
+pub package Context {
+    struct Binding {
+        valid        : logic,
+        owner        : u32  ,
+        address_space: u32  ,
+        pasid        : u32  ,
+    }
+    struct Access {
+        allowed    : logic    ,
+        pasid_valid: logic    ,
+        pasid      : logic<20>,
+    }
+
+    function legal (
+        address_space: input u32,
+        pasid        : input u32,
+    ) -> logic {
+        return (address_space == ContextAddressSpace::DEFAULT && pasid == 0)
+            || (address_space == ContextAddressSpace::PASID && pasid[31:20] == 0);
+    }
+
+    function resolve (
+        binding  : input Binding,
+        requester: input u32    ,
+    ) -> Access {
+        var route: Access;
+        route = '0;
+        if binding.valid && binding.owner == requester {
+            route.allowed     = 1;
+            route.pasid_valid = binding.address_space == ContextAddressSpace::PASID;
+            route.pasid       = binding.pasid[19:0];
+        }
+        return route;
+    }
+}

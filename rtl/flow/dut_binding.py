@@ -48,7 +48,7 @@ def binding(snapshot):
 
 def subsystem_binding(snapshot):
     top, = snapshot.glob('*_managed_reference.sv')
-    header, = re.findall(r'^module pdma_subsystem_ManagedReference\s*\((.*?)\);',
+    header, = re.findall(r'^module pdma_subsystem_ManagedReference\s*(?:#\s*\([^)]*\)\s*)?\((.*?)\);',
                          top.read_text(), re.S | re.M)
     registers = {interface_defines(header, [(port, 'slave', 'REGISTER')])[0]
                  for port in ('firmware', 'pf', 'admin', 'work_cfg')}

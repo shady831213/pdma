@@ -2,7 +2,7 @@
 // management, even when the VF owns the data path and its interrupt.
 class vf_dma_test extends drain_session;
     `uvm_component_utils(vf_dma_test)
-    localparam int CH=0, PF=0, VF=1;
+    localparam int CH=0;
     function new(string name,uvm_component parent);
         super.new(name,parent);
         watch_channel_reset(CH);
@@ -75,9 +75,7 @@ class vf_dma_test extends drain_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b00);
         if(drained!=2 || resetting) `uvm_fatal("VF_DMA","PF released without drain")
         host.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_VF_DMA_OK busy_reads=%0d drains=%0d requests=%0d",busy_reads,drained,sent);
         $display("PDMA_VF_DMA_COMPLETE");
         phase.drop_objection(this);

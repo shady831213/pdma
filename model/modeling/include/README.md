@@ -161,10 +161,10 @@ response state at byte 24 and event state at byte 48; each ring stores base/capa
 at bytes 0/8/12/16. ControlRequest stores ID/opcode/target Function/channel/context
 at bytes 0/8/12/16/20 and creation attributes at byte 24.
 
-The firmware context map starts with a 16-byte management block: capacity at 0,
-result at 4 and one aligned 64-bit maintenance request at 8
-(context ID in bits 0..31, Drain/Abort action in bits 32..33).
-The 16-byte context entries begin at offset 16.
+The firmware context map starts with a 12-byte management block with capacity at 0,
+result at 4 and one aligned 32-bit maintenance request at 8
+(table index in bits 0..29, Drain/Abort action in bits 30..31).
+The 16-byte context entries begin at offset 12.
 Hardware never clears entry validity on completion; firmware owns that write.
 After the entry bank, the final `failed` bank contains one 32-bit bitmap word per
 32 hardware channels. Increasing channel count grows this tail without moving

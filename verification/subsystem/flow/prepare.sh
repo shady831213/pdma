@@ -13,7 +13,7 @@ cargo run --locked --manifest-path "$contract" --features export-rtl-layout \
     --bin pdma-rtl-layout -- --subsystem --check subsystem/src/generated/contract.veryl
 cargo run --locked --manifest-path "$contract" --features export-rtl-layout \
     --bin pdma-rtl-layout -- --check rtl/src/dma/generated/contract.veryl
-for view in registers records; do
+for view in maps registers records; do
     cargo run --locked --manifest-path "$contract" --bin pdma-fw-layout -- \
         "--$view" --check "firmware/src/layout/$view.rs"
 done

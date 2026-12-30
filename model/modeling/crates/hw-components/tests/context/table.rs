@@ -54,7 +54,7 @@ fn drain_preserves_valid_until_firmware_explicitly_releases_the_entry() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &(1_u64 << 32).to_le_bytes(),
+                &(1_u32 << 30).to_le_bytes(),
             ),
             (&mut dma, &windows),
         )
@@ -125,7 +125,7 @@ fn failed_drain_retains_live_binding_and_reports_failed_channel() {
         .management_write(
             (
                 ContextManagementRegisters::REQUEST.offset(),
-                &(1_u64 << 32).to_le_bytes(),
+                &(1_u32 << 30).to_le_bytes(),
             ),
             (&mut dma, &windows),
         )

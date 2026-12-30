@@ -209,9 +209,11 @@ PCIe FLR remains unimplemented; this decision changes no current reset behavior.
 
 ## Managed subsystem reset
 
-This is the integration contract for the next RTL phase. Only cold reset is
-exercised by the current managed reference. It applies independently of the CPU
-implementation and of the management transport being operational.
+The platform can stop and physically reset the managed subsystem independently
+of the CPU implementation, firmware progress and the management transport.
+The [single-clock reference](../../../docs/rtl/subsystem.md#独立停机与物理复位)
+implements this handshake. Bus obligations are verified at the RTL boundary.
+The functional model describes the separate channel and DMA reset operations.
 
 | Operation | Authority and completion | State after completion |
 | --- | --- | --- |

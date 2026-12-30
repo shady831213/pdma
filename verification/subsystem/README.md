@@ -33,11 +33,12 @@ on a socket to read RAM.
   and AXI slave](env/memory/shared_memory.svh) use the same backing. The [hart
   adapter](iss/src/ram.rs) checks the control aperture on each access.
 * VF 1 uses a separate allocator and private VIP memory at the same IOVAs.
-  Only Default addressing is supported. The test platform checks the upper
-  address word is zero and tags the target address with the Function sampled
-  on AR or AW. This is local to the testbench. The [memory responder](env/memory/function_memory.svh)
-  selects both storage and live buffer permissions from that address. The
-  RTL exposes separate Function sidebands and keeps the DMA address intact.
+  The test platform checks that the upper address word is zero and uses those
+  bits privately to retain Function, PASID enable, PASID and denial at AR/AW
+  handshake. The [memory responder](env/memory/function_memory.svh) routes by
+  this identity, discards denied writes and supplies no data on denied reads.
+  The testbench checks each transfer against the software-visible bindings
+  and live buffer permissions. The RTL keeps the DMA address intact.
 * Aligned 32-bit cursor stores and loads use release and acquire. Partial
   writes touch only enabled bytes. Producers finish writing a slot before
   publishing it and ring the doorbell last. Consumers retain the slot until
@@ -66,8 +67,14 @@ on a socket to read RAM.
 | [control](tests/control/control_test.svh) | Two requests share a wake. A single response slot forces backpressure. Checks publication order, wraparound, InvalidFunction, NoResources and an empty wake. |
 | [lifecycle](tests/control/lifecycle_test.svh) | Hold a Copy write response while the PF reads WORK_SYNC and requests reset. Observe busy on Admin, release the response, check the old Fence did not execute, then release and reacquire the channel. Check peer retention, duplicate release rejection and a fresh Copy, Fence and Trap. |
 | [ownership](tests/control/ownership_test.svh) | PF grants a channel to VF 1. Supply different Function IDs on AR and AW, reject foreign accesses and wrong-target reset/release, then reset and reassign to PF. Reject stale VF requests and run Copy, Fence and Trap on the new PF grant. |
+| [quiesce_ports](tests/reset/quiesce_ports_test.svh) | Stop at an AW-only or W-only handshake and hold the resulting B response. Hold a committed Admin R while a second AR is stalled. Check no late management write commits and no early restart is possible. Runs without an ISS. |
+| [quiesce_drain](tests/reset/quiesce_drain_test.svh) | Stop the hart. Start channel reset with a VF write outstanding, allowing a second channel to issue under another AXI ID. Release the newer B first during quiesce. Require the older B before acknowledgement, no successor Fence, and closed windows and invalidated bindings after physical reset. |
+| [quiesce_wait](tests/reset/quiesce_wait_test.svh) | Stop after observing a real read of an unsatisfied Wait. Boot a fresh firmware session after reset, regrant the same channel and verify a Copy, Fence and Trap. |
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
+| [contexts](tests/dma/contexts_test.svh) | With three slots, distinguish PASID zero from Default at the same IOVA. Hold B through a Drain, reject cross-Function reads and writes, recover a stopped channel and reassign a released slot. |
+| [context_abort](tests/dma/context_abort_test.svh) | Keep a Wait blocked and its Fence queued. Reject Abort on the active ring, abort the target context and verify an independent Copy after reuse. |
+| [context_fatal](tests/dma/context_fatal_test.svh) | Hold a write response until global reset is busy. Trigger a peer fatal after firmware observes Destroy pending. Require a PF event and DeviceFailed while B is held, then drain the retained binding after reset and retry destruction. |
 | [vf_peer](tests/dma/vf_peer_test.svh) | Hold a VF write response while the PF fetches its descriptor. Verify VF Fence identity after a PF Work write. Unmask the VF Trap after PF service. |
 | [vf_concurrent](tests/dma/vf_concurrent_test.svh) | Require competing Work reads and writes. Each Function independently submits two Copy/Fence/Trap sequences, checks data and handles its own interrupts. |
 | [vf_dma](tests/dma/vf_dma_test.svh) | VF 1 copies bytes with a Fence and Trap. PF bytes at the same IOVA and the PF IRQ handler must remain untouched. Hold a second Copy write response through ReleaseChannel, then grant that channel to PF 0 and check its Copy, Fence and Trap. |
@@ -94,11 +101,16 @@ grants supply the two Function inputs to the DUT. The ownership test
 requires both combinations of one Function reading and the other writing
 the same channel. Each direction must return the correct access status.
 
-Tests synchronize Work writes before releasing a channel and reset the
-platform after stopping the hart. The reference uses common clocks.
-Live subsystem teardown and throughput qualification need separate
-scenarios. Faults of a fallible
-firmware memory port are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
+For normal release the user first synchronizes Work writes. For managed
+partial reset the platform stops new traffic and keeps response sinks live.
+The [independent pin checks](tb/quiesce_check.svh) count accepted memory
+addresses, last data beats and returned responses. They require no live
+traffic or open register port at acknowledgement, which must persist
+until reset. The [Work credit test](../../subsystem/src/tests/quiesce_port.veryl)
+also exercises two accepted addresses followed by a stalled offer.
+These checks apply to the single-clock AXI4 reference. CPU reset, external
+bridge isolation and watchdog escalation belong to the platform. Firmware
+memory port failures are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
 ## Reproduce
 
@@ -120,10 +132,24 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma lifecycle ownership vf_dma vf_peer vf_concurrent channel_error fatal fatal_drain fatal_release; do
+for test in boot control permissions quiesce_ports quiesce_drain quiesce_wait mailbox dma lifecycle ownership vf_dma vf_peer vf_concurrent channel_error fatal fatal_drain fatal_release; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
+bash "$flow/compile.sh" "$run/images" "$run/table" --contexts 3
+for test in boot control mailbox permissions quiesce_ports quiesce_drain contexts context_abort context_fatal; do
+    bash "$flow/run.sh" "$run/images" "$run/table" "$run/table-$test" "$test"
+done
 ```
+
+The build records the table size in its hashed inputs. The runner checks the
+scenario against that size before starting the simulator or ISS.
+
+| Compiled Context entries | Scenarios |
+| --- | --- |
+| Any, including zero | `boot`, `control`, `mailbox`, `permissions`, `quiesce_ports`, `quiesce_drain` |
+| Exactly three | `contexts` exercises exhaustion and reuse |
+| At least two | `context_abort`, `context_fatal` |
+| Zero | Remaining scenarios submit DMA without publishing bindings |
 
 The harness checks input hashes before and after each run. Success requires
 a scenario marker, zero UVM errors and fatals, successful process exits and

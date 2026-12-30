@@ -33,15 +33,12 @@ fn request_rejects_torn_or_invalid_writes_before_any_effect() {
         .management_write((valid, &1_u32.to_le_bytes()), (&mut dma, &windows))
         .unwrap();
     let request = ContextManagementRegisters::REQUEST.offset();
-    // When: writes split selector/action, use an invalid action, or set reserved bits.
+    // Reject partial writes, the old doubleword format and the reserved action.
     for (offset, bytes) in [
-        (request, 1_u32.to_le_bytes().to_vec()),
-        (request + 4, 1_u32.to_le_bytes().to_vec()),
-        (request, ((3_u64 << 32) | 1).to_le_bytes().to_vec()),
-        (
-            request,
-            ((1_u64 << 63) | (1_u64 << 32) | 1).to_le_bytes().to_vec(),
-        ),
+        (request, 1_u16.to_le_bytes().to_vec()),
+        (request + 2, 1_u16.to_le_bytes().to_vec()),
+        (request, ((3_u32 << 30) | 1).to_le_bytes().to_vec()),
+        (request, 0x1_0000_0001_u64.to_le_bytes().to_vec()),
     ] {
         assert!(
             table
@@ -53,13 +50,13 @@ fn request_rejects_torn_or_invalid_writes_before_any_effect() {
             read(&mut table, ContextManagementRegisters::RESULT.offset()),
             0
         );
-        let mut raw = [0; 8];
+        let mut raw = [0; 4];
         table.management_read(request, &mut raw).unwrap();
-        assert_eq!(raw, [0; 8]);
+        assert_eq!(raw, [0; 4]);
     }
     table
         .management_write(
-            (request, &((1_u64 << 32) | 1).to_le_bytes()),
+            (request, &((1_u32 << 30) | 1).to_le_bytes()),
             (&mut dma, &windows),
         )
         .unwrap();
@@ -105,7 +102,7 @@ fn pending_request_cannot_be_replaced_or_have_its_binding_invalidated() {
     let request = ContextManagementRegisters::REQUEST.offset();
     table
         .management_write(
-            (request, &((1_u64 << 32) | 1).to_le_bytes()),
+            (request, &((1_u32 << 30) | 1).to_le_bytes()),
             (&mut dma, &windows),
         )
         .unwrap();
@@ -117,7 +114,7 @@ fn pending_request_cannot_be_replaced_or_have_its_binding_invalidated() {
     assert!(
         table
             .management_write(
-                (request, &(2_u64 << 32).to_le_bytes()),
+                (request, &(2_u32 << 30).to_le_bytes()),
                 (&mut dma, &windows)
             )
             .is_err()

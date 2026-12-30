@@ -22,7 +22,7 @@ module subsystem_top;
         .ar_function(bus.work_ar_function), .aw_function(bus.work_aw_function),
         .read_contention(bus.work_read_contention), .write_contention(bus.work_write_contention),
         .crossed(bus.work_crossed));
-    subsystem_memory target(memory_bus,bus.memory,bus.memory_ar_function,bus.memory_aw_function);
+    subsystem_memory target(memory_bus,bus.memory,bus.ar_space,bus.aw_space);
     for(genvar f=0;f<2;f++) begin : functions
         for(genvar ch=0;ch<`PDMA_CHANNEL_COUNT;ch++) begin : channel_irqs
             jvs_int_if #(1) pins();
@@ -33,7 +33,9 @@ module subsystem_top;
                 "jvs_int_if",pins);
         end
     end
-    pdma_subsystem_ManagedReference dut (
+    pdma_subsystem_ManagedReference #(.CONTEXTS(`PDMA_CONTEXTS)) dut (
+        .memory_ar_access(bus.ar_access), .memory_aw_access(bus.aw_access),
+        .quiesce_req(bus.quiesce_req), .quiesce_ack(bus.quiesce_ack),
         .clk, .rst_n(bus.rst_n), .admin(bus.admin), .firmware(bus.firmware),
         .request_irq(bus.request_irq), .response_irq(bus.response_irq), .event_irq(bus.event_irq),
         .control_enabled(bus.control_enabled), .address_space(bus.address_space), .pasid(bus.pasid),

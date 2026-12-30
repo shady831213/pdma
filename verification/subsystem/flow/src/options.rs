@@ -1,5 +1,4 @@
-//! Only the test heap moves between runs. The two physical windows are
-//! fixed when the reference firmware is linked.
+//! Validate the selected scenario and heap before either peer starts.
 use pdma_cosim_link::platform::Layout;
 use std::{ffi::OsString, io, process::Command};
 
@@ -56,6 +55,27 @@ pub fn configure(
     }
     if let Some(seed) = seed {
         rtl.arg(format!("+ntb_random_seed={seed}"));
+    }
+    Ok(())
+}
+
+/// Most DMA scenarios intentionally use the default Function space and
+/// never publish a Context. An incompatible build would stall on first fetch.
+pub fn check_scenario(name: &str, contexts: u32) -> io::Result<()> {
+    let supported = match name {
+        "boot" | "control" | "permissions" | "quiesce_ports" | "quiesce_drain" | "mailbox" => true,
+        "contexts" => contexts == 3,
+        "context_abort" | "context_fatal" => contexts >= 2,
+        "quiesce_wait" | "dma" | "lifecycle" | "ownership" | "vf_dma" | "vf_peer"
+        | "vf_concurrent" | "channel_error" | "fatal" | "fatal_drain" | "fatal_release" => {
+            contexts == 0
+        }
+        _ => return Err(io::Error::other(format!("unknown test {name}"))),
+    };
+    if !supported {
+        return Err(io::Error::other(format!(
+            "scenario {name} is incompatible with CONTEXTS={contexts}"
+        )));
     }
     Ok(())
 }

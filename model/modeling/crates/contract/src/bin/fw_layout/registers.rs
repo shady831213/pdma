@@ -1,8 +1,9 @@
 use super::{DERIVE, field_type, invalid};
 use hw_model_schema::{
     Endian, EnumVariantSpec,
-    ast::register::LayoutPropertyKind,
+    ast::{ExpressionOp, register::LayoutPropertyKind},
     export::{
+        expression::ExpressionSyntax,
         register::{self, Context},
         value::{self, Emit as _},
         view,
@@ -12,6 +13,29 @@ use std::io::{self, Write};
 
 pub(super) struct Registers;
 
+/// Preserve parameterized bank offsets without making firmware count preceding entries.
+#[derive(Default)]
+struct Formula {
+    parameters: Vec<String>,
+}
+impl ExpressionSyntax for Formula {
+    fn parameter(&mut self, name: &str) -> String {
+        if !self.parameters.iter().any(|p| p == name) {
+            self.parameters.push(name.to_owned());
+        }
+        format!("u64::from({name})")
+    }
+    fn binary(&mut self, op: ExpressionOp, l: &str, r: &str) -> String {
+        match op {
+            ExpressionOp::Add => format!("({l} + {r})"),
+            ExpressionOp::Subtract => format!("({l} - {r})"),
+            ExpressionOp::Multiply => format!("({l} * {r})"),
+            ExpressionOp::Maximum => format!("core::cmp::max({l}, {r})"),
+            ExpressionOp::AlignUp => format!("(({l} + {r} - 1) & !({r} - 1))"),
+        }
+    }
+}
+
 impl value::Backend for Registers {
     type Error = io::Error;
     type Domain = register::Domain;
@@ -20,11 +44,42 @@ impl value::Backend for Registers {
     fn expression(
         &mut self,
         value: view::Expression<'_>,
-        _: Context<'_>,
+        ctx: Context<'_>,
         out: &mut dyn Write,
     ) -> io::Result<()> {
-        let literal = value.evaluate(&[], &[]).map_err(io::Error::other)?;
-        write!(out, "{literal}")
+        let Some(property) = ctx.layout_property() else {
+            return Ok(());
+        };
+        let name = match (property.kind(), property.owner()) {
+            (LayoutPropertyKind::Extent, None) if ctx.parameters().is_empty() => "size".to_owned(),
+            (LayoutPropertyKind::Offset, Some(owner)) => format!("{owner}_offset"),
+            (LayoutPropertyKind::Stride, Some(owner))
+                if ctx.placement().is_some_and(view::Placement::is_bank) =>
+            {
+                format!("{owner}_stride")
+            }
+            _ => return Ok(()),
+        };
+        if let Ok(literal) = value.evaluate(&[], &[]) {
+            return writeln!(
+                out,
+                "    pub const {}: u32 = {literal};",
+                name.to_ascii_uppercase()
+            );
+        }
+        let mut formula = Formula::default();
+        let expr = value.format(&mut formula).map_err(io::Error::other)?;
+        let args = formula
+            .parameters
+            .iter()
+            .map(|p| format!("{p}: u32"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let body = expr
+            .strip_prefix('(')
+            .and_then(|e| e.strip_suffix(')'))
+            .unwrap_or(&expr);
+        writeln!(out, "    pub fn {name}({args}) -> u64 {{ {body} }}")
     }
 
     fn enumeration(
@@ -59,36 +114,6 @@ impl register::Backend for Registers {
         writeln!(out, "\npub struct {name};\nimpl {name} {{")?;
         self.emit_all(ctx.children(), out)?;
         writeln!(out, "}}")
-    }
-
-    fn layout_property<'a>(
-        &mut self,
-        property: view::LayoutProperty<'a>,
-        ctx: Context<'a>,
-        out: &mut dyn Write,
-    ) -> io::Result<()> {
-        if property.kind() == LayoutPropertyKind::Extent && ctx.parameters().is_empty() {
-            write!(out, "    pub const SIZE: u32 = ")?;
-            self.emit_all(ctx.children(), out)?;
-            writeln!(out, ";")?;
-        }
-        if property.kind() == LayoutPropertyKind::Offset
-            || (property.kind() == LayoutPropertyKind::Stride
-                && ctx.placement().is_some_and(view::Placement::is_bank))
-        {
-            let name = property
-                .owner()
-                .ok_or_else(|| invalid("missing placement"))?;
-            write!(
-                out,
-                "    pub const {}_{}: u32 = ",
-                name.to_ascii_uppercase(),
-                property.name().to_ascii_uppercase()
-            )?;
-            self.emit_all(ctx.children(), out)?;
-            writeln!(out, ";")?;
-        }
-        Ok(())
     }
 
     fn register<'a>(

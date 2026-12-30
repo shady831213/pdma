@@ -1,0 +1,119 @@
+/// Per-address authorization. The platform must consume the result with
+/// AxVALID/AxREADY and terminate a denied access without touching memory.
+/// Software keeps each live binding stable through the DMA drain boundary.
+module ContextTable #(
+    param BASE    : u32 = 0,
+    param CHANNELS: u32 = 2,
+    param COUNT   : u32 = 2,
+) (
+    clk           : input  clock                                                    ,
+    rst_n         : input  reset_async_low                                          ,
+    request       : input  my_common_cell::RegisterBus::Request                     ,
+    commit        : input  logic                                                    ,
+    reply         : output pdma_rtl::RegisterAccess::Result                         ,
+    owner         : input  u32                                            [CHANNELS],
+    ar_function   : input  u32                                                      ,
+    aw_function   : input  u32                                                      ,
+    ar_selector   : input  u32                                                      ,
+    aw_selector   : input  u32                                                      ,
+    ar_access     : output Context::Access                                          ,
+    aw_access     : output Context::Access                                          ,
+    maint_valid   : output logic                                                    ,
+    maint_abort   : output logic                                                    ,
+    maint_context : output u32                                                      ,
+    maint_channels: output logic                               <CHANNELS>           ,
+    maint_ready   : input  logic                                                    ,
+    maint_status  : input  pdma_rtl::MaintenanceState::Status                       ,
+    maint_failed  : input  logic                               <CHANNELS>           ,
+) {
+    alias package L = ContextTableRegistersLayout;
+    alias package A = pdma_rtl::RegisterAccess;
+    alias package M = ContextManagementRegistersLayout;
+
+    // A board without a table exposes capacity zero and uses its default
+    // Function address space. No table entry is reserved for bootstrap.
+    let capacity: A::Result = A::leaf(
+        request,
+        BASE + M::CAPACITY_OFFSET,
+        M::CAPACITY_BYTES,
+        COUNT as u64,
+        M::CAPACITY_READ,
+        false,
+        0,
+    );
+    if COUNT == 0 :default_space {
+        assign reply          = capacity;
+        assign ar_access      = Context::Access'{allowed: ar_selector == 0, pasid_valid: 0, pasid: 0};
+        assign aw_access      = Context::Access'{allowed: aw_selector == 0, pasid_valid: 0, pasid: 0};
+        assign maint_valid    = 0;
+        assign maint_abort    = 0;
+        assign maint_context  = 0;
+        assign maint_channels = 0;
+    } else :configured {
+        const FIRST   : u32                      = BASE + L::entries_offset(COUNT as u64, 1) as u32;
+        const STRIDE  : u32                      = L::entries_stride(COUNT as u64, 1) as u32;
+        const FAILED  : u32                      = BASE + L::failed_offset(COUNT as u64, 1) as u32;
+        var   pending : logic                   ;
+        var   admin   : A::Result               ;
+        var   results : A::Result        [COUNT];
+        var   bindings: Context::Binding [COUNT];
+        var   target  : Context::Binding        ;
+        for i in 0..COUNT :entries {
+            inst slot: ContextEntry #(
+                BASE: FIRST + i * STRIDE,
+            ) (
+                clk                 ,
+                rst_n               ,
+                request             ,
+                commit              ,
+                pending             ,
+                reply  : results[i] ,
+                binding: bindings[i],
+            );
+        }
+        // Compare all selector bits before granting. An out-of-range ID
+        // must not alias a live row through a truncated array index.
+        always_comb {
+            reply     = if capacity.matched ? capacity : admin;
+            ar_access = '0;
+            aw_access = '0;
+            target    = '0;
+            for i in 0..COUNT {
+                if results[i].matched {
+                    reply = results[i];
+                }
+                if ar_selector == i {
+                    ar_access = Context::resolve(bindings[i], ar_function);
+                }
+                if aw_selector == i {
+                    aw_access = Context::resolve(bindings[i], aw_function);
+                }
+                if maint_context == i {
+                    target = bindings[i];
+                }
+            }
+        }
+        for ch in 0..CHANNELS :channels {
+            assign maint_channels[ch] = target.valid && owner[ch] == target.owner;
+        }
+        inst maintenance: ContextMaintenance #(
+            BASE      ,
+            FAILED    ,
+            CHANNELS  ,
+        ) (
+            clk                        ,
+            rst_n                      ,
+            request                    ,
+            commit                     ,
+            reply        : admin       ,
+            pending                    ,
+            valid        : target.valid,
+            maint_valid                ,
+            maint_abort                ,
+            maint_context              ,
+            maint_ready                ,
+            maint_status               ,
+            maint_failed               ,
+        );
+    }
+}

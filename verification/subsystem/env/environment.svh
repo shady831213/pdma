@@ -5,6 +5,7 @@ class subsystem_platform extends uvm_env;
     pdma_memory_bus target;
     function_env pf,vf;
     pf_backing store;
+    function_memory routed;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
     local function function_env requester(string name,pdma_memory memory);
@@ -17,7 +18,6 @@ class subsystem_platform extends uvm_env;
     function void build_phase(uvm_phase phase);
         shared_pf pf_memory=new("pf_memory");
         pdma_memory vf_memory=new("vf_memory");
-        function_memory routed;
         super.build_phase(phase);
         completed=new("completed",this);
         cfg.validate_heap();

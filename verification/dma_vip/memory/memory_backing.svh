@@ -16,6 +16,11 @@ class pdma_memory extends jvs_memory_model;
     function void release_regions(bit[63:0] owner);
         for(int i=regions.size()-1;i>=0;i--) if(regions[i].owner==owner) regions.delete(i);
     endfunction
+    // A platform may route an unmapped transaction to an error responder.
+    // Its backing must also suppress data and side effects for that address.
+    virtual function bit denied(bit[63:0] address);
+        return 0;
+    endfunction
     virtual function void assert_access(bit[63:0] address,size,bit[31:0] selector,bit writing,int unsigned channel=0);
         foreach(regions[i]) if(regions[i].channel==channel && regions[i].selector==selector && regions[i].writing==writing &&
             address>=regions[i].address && size<=regions[i].size &&

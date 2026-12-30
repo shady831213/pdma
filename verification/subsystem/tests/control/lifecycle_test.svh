@@ -54,9 +54,7 @@ class lifecycle_test extends drain_session;
         peer.read_reg(peer.registers.control_block.irq_block.mask_reg,value);
         if(value!==1) `uvm_fatal("PEER","Unrelated channel state changed")
         expect_work_denied(CH);
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_REGRANT_OK channel=%0d drains=%0d requests=%0d",CH,drained,sent);
         $display("PDMA_LIFECYCLE_COMPLETE");
         phase.drop_objection(this);

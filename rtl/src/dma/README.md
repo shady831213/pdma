@@ -128,6 +128,14 @@ Cold reset asserts together across the core, memory and all configured register
 clock domains. The enclosing reset tree synchronizes release to each clock.
 A released source may buffer before its peer starts. Independently resetting one live domain
 is unsupported. Software channel/DMA reset must leave the transport running.
+A managed integrator can hold `memory_stop` high on the core clock through
+physical reset. The controller starts or joins a global drain and latches
+`memory_drained` when the last channel clears. This indication covers memory
+traffic only. The integrator must stop and drain the register ports separately.
+[ManagedReference](../../../integration/subsystem/managed_reference.veryl)
+combines both conditions. Direct and ordinary configured tops leave this
+request low.
+
 The memory endpoint has independent read/write lanes and ordered return tracking.
 
 `DmaCore` supplies one shared memory endpoint and one engine across 1..8 channels.

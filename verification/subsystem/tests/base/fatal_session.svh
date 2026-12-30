@@ -4,13 +4,12 @@ virtual class fatal_session extends drain_session;
     local pdma_task_flow fault;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
-    protected task prepare_peer_fault();
+    protected task prepare_peer_fault(int unsigned dest_context=0);
         pdma_task job=new("fault_during_peer_write");
         fault=platform.pf.channels[0].task_flow(platform.completed);
-        start_session();
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,0,CONTROLRESPONSE_STATUS_SUCCESS,2'b01);
         command(CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,1,CONTROLRESPONSE_STATUS_SUCCESS,2'b11);
-        hold_copy(1);
+        hold_copy(1,.dest_context(dest_context));
         fault.channel.setup();
         job.length=pdma_configuration::MEMORY_BEAT_BYTES;
         fault.open(job);
@@ -46,8 +45,5 @@ virtual class fatal_session extends drain_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,0,CONTROLRESPONSE_STATUS_SUCCESS,2'b10);
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,1,CONTROLRESPONSE_STATUS_SUCCESS,2'b00);
         foreach(platform.pf.channels[ch]) platform.pf.channels[ch].driver.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
     endtask
 endclass

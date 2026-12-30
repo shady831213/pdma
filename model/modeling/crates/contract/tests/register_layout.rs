@@ -24,10 +24,11 @@ fn context_header_is_dense_and_keeps_atomic_request_aligned()
             ("ContextManagementRegisters.request", 8),
         ]
     );
-    assert_eq!(ContextManagementRegisters::EXTENT, 16);
+    assert!(ContextTableRegisters::for_channels((1 << 30) + 1, 1).is_err());
+    assert_eq!(ContextManagementRegisters::EXTENT, 12);
     let table = ContextTableRegisters::for_channels(3, 65)?;
-    assert_eq!(table.entries().base(), 16);
-    assert_eq!(table.failed().base(), 64);
+    assert_eq!(table.entries().base(), 12);
+    assert_eq!(table.failed().base(), 60);
     assert_eq!(table.failed().end(), table.extent());
     Ok(())
 }

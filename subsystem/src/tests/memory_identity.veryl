@@ -1,0 +1,58 @@
+// Dense Function bounds are independent of the selector width. Exercise
+// both single-cycle issue and a long stall followed by a back-to-back issue.
+#[test(memory_identity_bound_and_stall)]
+module MemoryIdentityTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var valid      : logic          ;
+    var ready      : logic          ;
+    var owner      : u32            ;
+    var lookup     : Context::Access;
+    var function_id: u32            ;
+    var access     : Context::Access;
+    inst dut: MemoryIdentity #(
+        FUNCTIONS: 3,
+    ) (
+        clk             ,
+        rst_n      : rst,
+        valid           ,
+        ready           ,
+        owner           ,
+        lookup          ,
+        function_id     ,
+        access          ,
+    );
+    initial {
+        valid  = 0;
+        ready  = 0;
+        owner  = 0;
+        lookup = '0;
+        rst.assert();
+        clk.next(3);
+        valid       = 1;
+        ready       = 1;
+        lookup      = Context::Access'{allowed: 1, pasid_valid: 1, pasid: 7};
+        owner       = 3;
+        $assert(!access.allowed && !access.pasid_valid && access.pasid == 0, "OUTSIDE_FUNCTION_RANGE");
+        clk.next();
+        owner = 32'h80000000;
+        $assert(!access.allowed, "NO_PF_ALIAS");
+        clk.next();
+        owner = 2;
+        ready = 0;
+        $assert(access.allowed && function_id == 2, "LAST_FUNCTION");
+        clk.next();
+        lookup = '0;
+        owner  = 1;
+        clk.next(3);
+        ready = 1;
+        $assert(function_id == 2 && access.allowed && access.pasid_valid && access.pasid == 7, "HELD_TUPLE");
+        clk.next();
+        $assert(function_id == 1 && !access.allowed, "FRESH_DENIAL");
+        clk.next();
+        owner          = 0;
+        lookup.allowed = 1;
+        $assert(function_id == 0 && access.allowed && !access.pasid_valid, "BACK_TO_BACK");
+        $finish();
+    }
+}

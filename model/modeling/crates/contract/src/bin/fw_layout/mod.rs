@@ -21,29 +21,44 @@ pub fn records() -> Result<String> {
     format_rust(&out)
 }
 
-/// Render the firmware register view.
+/// Register words and their enumerations, shared by every map.
 pub fn registers() -> Result<String> {
+    render_registers(export::Kind::Register)
+}
+
+/// Register offsets, bank geometry and discovery anchors.
+pub fn maps() -> Result<String> {
+    render_registers(export::Kind::RegisterMap)
+}
+
+fn render_registers(kind: export::Kind) -> Result<String> {
     use pdma_model_contract::dma::{DmaAdmin, DmaDiscovery, DmaRegisters};
     let mut roots = crate::subsystem::registers();
     roots.add::<DmaDiscovery>();
     roots.add::<DmaAdmin>();
     let schema = AnalyzedSchema::analyze(roots, &Bindings::new())?;
     let mut out = HEADER.as_bytes().to_vec();
-    // Firmware uses the discovery and Admin apertures, independent of Work access.
-    writeln!(
-        out,
-        "pub const DISCOVERY_OFFSET: u32 = {};",
-        DmaRegisters::DISCOVERY.offset()
-    )?;
-    writeln!(
-        out,
-        "pub const ADMIN_OFFSET: u32 = {};",
-        DmaRegisters::new(1)
-            .map_err(|_| invalid("invalid DMA map"))?
-            .admin()
-            .base()
-    )?;
-    export::generate(&schema, registers::Registers, &mut out)?;
+    if kind == export::Kind::RegisterMap {
+        // Firmware uses the discovery and Admin apertures, independent of Work access.
+        writeln!(
+            out,
+            "pub const DISCOVERY_OFFSET: u32 = {};",
+            DmaRegisters::DISCOVERY.offset()
+        )?;
+        writeln!(
+            out,
+            "pub const ADMIN_OFFSET: u32 = {};",
+            DmaRegisters::new(1)
+                .map_err(|_| invalid("invalid DMA map"))?
+                .admin()
+                .base()
+        )?;
+    }
+    let entries = export::register::entries(&schema).filter(|v| v.entry_kind() == kind);
+    let mut backend = registers::Registers;
+    for entry in export::prepare_entries(&mut backend, entries)? {
+        entry.emit(&mut backend, &mut out)?;
+    }
     format_rust(&out)
 }
 

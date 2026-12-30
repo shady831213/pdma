@@ -14,7 +14,7 @@ package subsystem_env_pkg;
     import pdma_subsystem_ChannelWindowRegistersLayout::*;
     import pdma_subsystem_ChannelWindowBlockLayout::*;
     localparam int unsigned ADMIN='h1000_0000, MANAGEMENT='h1100_0000;
-    localparam int unsigned CONTROL='h2000;
+    localparam int unsigned CONTROL='h2000, CONTEXT_TABLE='h3000;
     `include "env/configuration.svh"
     `include "env/memory/shared_memory.svh"
     `include "env/memory/function_memory.svh"

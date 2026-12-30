@@ -170,7 +170,7 @@ Sources: [contexts](../crates/contract/src/hw_components/context.rs),
 
 | Map | Baseline extent / alignment | Implemented decision |
 | --- | --- | --- |
-| ContextManagementRegisters | 20 / 8 | Capacity at 0, result at 4, request at 8; extent is now 16 |
+| ContextManagementRegisters | 20 / 8 | Capacity at 0, result at 4, request at 8. The current extent is 12 and alignment is 4 |
 | ContextEntryRegisters | 16 / 4 | Owner at 0, attributes at 4, valid at 12; retain whole-entry bank structure |
 | ContextAttributeRegisters | 8 / 4 | Mode at 0, PASID at 4; leave extensibility room rather than narrowing the whole entry |
 | ChannelFailures | 4 / 4 per word | Keep bitmap bank last, with `ceil(N/32)` words |
@@ -179,13 +179,9 @@ Sources: [contexts](../crates/contract/src/hw_components/context.rs),
 | ChannelWindowBlock | 12 / 4 | Open, owner, ready; whole-block bank stride is 12 |
 | FirmwareRegisters | 4 / 4 | Boot report at 0 and Admin Work write enable at 4 now occupy 8 bytes. Both survive DMA reset. |
 
-The context-management change removes the gap before the atomic 64-bit request.
-For `K` entries, entries begin at 16 rather than 20, and the failed bitmap
-begins at `16 + 16*K` rather than `20 + 16*K`. This saves four bytes per
-table and makes entry offsets multiples of 16. It does not require a 16-byte
-transaction or silently increase the root's existing eight-byte alignment.
-Keep context ID and action together in the request; keep the failed bitmap
-separate and last. Firmware still publishes/clears valid.
+The 32-bit management request combines a 30-bit index and a two-bit action.
+For `K` entries the bank starts at byte 12 and the failure bitmap starts at
+`12 + 16*K`. Each word is four-byte aligned. Firmware still publishes/clears valid.
 
 For control bootstrap, use `bootstrap@0, attributes@8, enable@16`
 in `ControlRegisters.config: ControlConfiguration`. Request and notification offsets remain unchanged.

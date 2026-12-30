@@ -1,7 +1,7 @@
 // A reserved RUSER on descriptor fetch raises a real sticky DMA fatal.
 // Keep the response ring full on the first episode, then overflow the
 // one-entry PF event ring and explicitly repair it before a third fault.
-class fatal_test extends channel_session;
+class fatal_test extends control_session;
     `uvm_component_utils(fatal_test)
     local int unsigned episodes;
     local ControlEvent_t event_at_irq;
@@ -102,9 +102,7 @@ class fatal_test extends channel_session;
         if(bus.event_pulses!=episodes || cpu.fatal_deliveries!=episodes)
             `uvm_fatal("EVENT","Duplicate or lost fatal notification")
         platform.pf.channels[0].driver.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_FATAL_RECOVERY_OK episodes=%0d requests=%0d",episodes,sent);
         $display("PDMA_FATAL_COMPLETE");
         phase.drop_objection(this);

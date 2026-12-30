@@ -45,7 +45,7 @@ class hart_agent extends uvm_component;
         logic[31:0] result=0;
         hart_access item;
         if(address[1:0]!=0) `uvm_fatal("ISS","Unaligned request")
-        if(address>=MANAGEMENT && address<MANAGEMENT+'h3000)
+        if(address>=MANAGEMENT && address<MANAGEMENT+'h4000)
             bus.transfer(bus.firmware,writing,address-MANAGEMENT,payload,result);
         else if(address>=ADMIN && address<MANAGEMENT)
             bus.transfer(bus.admin,writing,address-ADMIN,payload,result);

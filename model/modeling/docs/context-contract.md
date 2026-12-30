@@ -350,16 +350,20 @@ preserve this distinction when the external transport is implemented.
 
 ### Context management register contract
 
-The management header occupies 16 bytes: `capacity` at offset 0, `result` at 4
-and `request` at 8. `capacity` reports the instance's total number of context entries,
-not free slots. The complete context-entry bank follows at offset 16, with a
-16-byte stride. These addresses derive from the schema and do not require
-16-byte MMIO accesses.
-The aligned 64-bit `request` register carries the 32-bit context ID in bits 0..31
-and the action in bits 32..33 (Idle=0, Drain=1, Abort=2; 3 is invalid). Submit these
-together in one eight-byte MMIO write. Partial writes, invalid actions and writes
-while Pending are rejected without changing the in-flight operation. The request
-self-clears; `result` retains completion independently. Idle is a no-op.
+The management header contains three aligned 32-bit registers. `capacity` at
+offset 0 reports the total number of slots. `result` at 4 retains the last
+outcome. A single four-byte write to `request` at 8 submits the table index
+in bits 29:0 and action in bits 31:30. Idle (0) does nothing. Drain (1) and
+Abort (2) submit work. Hardware rejects action 3, partial writes and writes
+while Pending without changing the outstanding request. Reads of `request`
+return zero. The entry bank begins at byte 12 with a 16-byte stride.
+
+This encoding avoids half-written command state on a 32-bit management port.
+It limits the instance to at most 2³⁰ slots. Control messages, DMA descriptors,
+ring selectors and the DMA maintenance port retain their full 32-bit ContextId.
+Firmware checks the complete selector against capacity and verifies ownership
+before encoding the request. Truncating an invalid ID could target a different
+binding. The DMA memory lookup likewise compares the full selector.
 
 The map contains management registers, then the context entry bank, then the
 read-only `failed` bitmap bank as its final placement. Word count is

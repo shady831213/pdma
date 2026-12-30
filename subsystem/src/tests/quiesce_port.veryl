@@ -1,0 +1,93 @@
+/// Model the maximum two address credits of the Work aperture. The platform
+/// may already be offering a third address and the next W when stop arrives.
+#[test(work_aperture_drain)]
+module QuiescePortTest {
+    alias package B = $std::axi4_lite_pkg::<32, 4, 1>;
+    inst clk   : $tb::clock_gen #( period: 10 );
+    inst rst   : $tb::reset_gen ( clk );
+    inst host  : $std::axi4_lite_if::<B>;
+    inst target: $std::axi4_lite_if::<B>;
+    var stopping: logic;
+    var empty   : logic;
+    inst dut: QuiescePort::<B> (
+        clk          ,
+        rst_n   : rst,
+        stopping     ,
+        host         ,
+        target       ,
+        empty        ,
+    );
+    assign target.awid = 0;
+    assign target.arid = 0;
+    initial {
+        stopping       = 0;
+        host.araddr    = 0;
+        host.awaddr    = 0;
+        host.arprot    = '0;
+        host.awprot    = '0;
+        host.arid      = 0;
+        host.awid      = 0;
+        host.wstrb     = '1;
+        host.wdata     = 0;
+        host.arvalid   = 0;
+        host.awvalid   = 0;
+        host.wvalid    = 0;
+        host.rready    = 1;
+        host.bready    = 1;
+        target.arready = 1;
+        target.awready = 1;
+        target.wready  = 1;
+        target.rvalid  = 0;
+        target.rresp   = $std::axi4_lite_config::resp_variants::OKAY;
+        target.rdata   = 0;
+        target.rid     = 0;
+        target.bvalid  = 0;
+        target.bresp   = $std::axi4_lite_config::resp_variants::OKAY;
+        target.bid     = 0;
+        rst.assert();
+        clk.next(3);
+        $assert(empty, "STARTS_EMPTY");
+        host.arvalid = 1;
+        host.awvalid = 1;
+        host.wvalid  = 1;
+        clk.next();
+        target.wready = 0;
+        clk.next();
+        target.arready = 0;
+        target.awready = 0;
+        clk.next();
+        stopping      = 1;
+        target.rvalid = 1;
+        target.bvalid = 1;
+        clk.next();
+        target.bvalid  = 0;
+        target.rvalid  = 0;
+        target.wready  = 1;
+        target.arready = 1;
+        target.awready = 1;
+        $assert(!empty && target.arvalid && target.awvalid && target.wvalid, "KEEP_STALLED_OFFERS");
+        clk.next();
+        host.awvalid  = 0;
+        host.arvalid  = 0;
+        target.wready = 0;
+        $assert(!empty && !host.arready && !host.awready, "ADDRESS_WINDOW_CLOSED");
+        target.rvalid = 1;
+        target.bvalid = 1;
+        clk.next();
+        target.bvalid = 0;
+        target.rvalid = 0;
+        $assert(!empty && target.wvalid, "LAST_ADDRESS_STILL_OWED_DATA");
+        target.wready = 1;
+        clk.next();
+        host.wvalid = 0;
+        $assert(!empty && !host.wready, "NO_FOURTH_DATA_BEAT");
+        target.rvalid = 1;
+        clk.next();
+        target.rvalid = 0;
+        $assert(!empty, "WAIT_FOR_LAST_B");
+        target.bvalid = 1;
+        clk.next();
+        target.bvalid = 0;
+        $assert(empty && !host.awready && !host.wready && !host.arready, "FULLY_DRAINED");
+    }
+}

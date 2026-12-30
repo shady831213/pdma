@@ -11,7 +11,7 @@ The [Rust generator](../model/modeling/crates/contract/src/bin/fw_layout)
 shares the [management schema roots](../model/modeling/crates/contract/src/bin/subsystem)
 with the Veryl and SystemVerilog exporters. It also includes DMA discovery,
 global control and channel reset registers.
-The [register values and offsets](src/layout/registers.rs) describe physical
+The [register words](src/layout/registers.rs) and [map offsets](src/layout/maps.rs) describe physical
 layout. The board supplies base addresses and enforces access rules.
 
 The [control records](src/layout/records.rs) use little-endian 32-bit words.
@@ -21,7 +21,7 @@ Only access live ring cursors individually using their generated offsets.
 Writing a whole queue descriptor can overwrite a peer update.
 
 The [control task](src/control.rs) supports AcquireChannel, ResetChannel,
-ReleaseChannel, ResetDma and ResetEvents on PF 0's control queue. The board
+ReleaseChannel, ResetDma, ResetEvents and the four Context operations on PF 0's control queue. The board
 supplies the number of valid channel owners to `Control::new` independently
 of the hardware channel count. The reference board permits PF 0 and VF 1.
 Only the PF manages the device and its event queue. Firmware validates and retains
@@ -32,6 +32,14 @@ An out-of-range target returns InvalidFunction. Reset or release with a valid
 target other than the current owner returns PermissionDenied without closing
 the window or writing Admin. Invalid or unallocated channels and resource
 exhaustion also receive ordinary error responses.
+
+The [context manager](src/control/contexts.rs) discovers the hardware capacity.
+CreateContext publishes the owner and Default or PASID attributes by writing
+valid last. DrainContext and AbortContext leave the entry live. DestroyContext
+uses Drain and clears valid after a healthy completion. A live ring prevents
+cleanup. A stopped channel returns a failure with the first affected channel
+owned by the requester. See the [lifetime rules](../model/modeling/docs/context-contract.md)
+before recycling a slot. The management port uses one 32-bit request write.
 
 The [channel manager](src/control/channels.rs) grants the lowest free channel.
 Before the PF requests reset or release, the owner must quiesce and
@@ -105,11 +113,11 @@ the calling hart's ISR. Normal firmware never waits for a verification peer.
 Run the [subsystem tests](../verification/subsystem/README.md) to build and execute
 the ELF. The generator uses `rustfmt` from the active Rust toolchain. Run
 the following commands from the repository root after a schema change.
-The contract tests and subsystem preparation check both Rust outputs for drift.
+The contract tests and subsystem preparation check all three Rust outputs for drift.
 
 ```bash
 contract=model/modeling/crates/contract/Cargo.toml
-for view in registers records; do
+for view in maps registers records; do
     cargo run --locked --manifest-path "$contract" --bin pdma-fw-layout -- \
         "--$view" --write "firmware/src/layout/$view.rs"
 done

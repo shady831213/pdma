@@ -165,8 +165,10 @@ this access-window demonstration.
   Reset initializes Booting/no error. Runtime construction represents subsystem
   reset release; polling the firmware CPU starts the program without image loading
   or validation. DMA and channel reset do not reset this subsystem-level state.
-  Live subsystem reboot and watchdog remain outside the current implementation;
-  Host/firmware requests now use the separate control rings.
+  Live subsystem reboot and watchdog behavior remain outside the functional
+  model. The [RTL reset contract](reset.md#managed-subsystem-reset) defines
+  what the platform must do before restart. Host and firmware use separate
+  control rings.
 - `hw-components::windows::ChannelWindows` routes transactions to independent `ChannelWindow`
   objects. Each window owns owner/open registers, requester authorization, readiness,
   complete-transaction bounds and protection of its management registers. The bank

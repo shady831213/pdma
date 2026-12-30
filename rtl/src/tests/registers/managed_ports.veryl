@@ -25,6 +25,7 @@ module DmaManagedPortTest {
     inst dut: ManagedDma::<Cfg, $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>> #(
         CHANNEL_COUNT: 2,
     ) (
+        memory_drained: _,
         fatal_irq      : device_irq      ,
         admin_work_write_enable, work_clk: reg_clk, admin_clk, admin_rst_n: admin_rst,
         work_rst_n     : reg_rst         ,

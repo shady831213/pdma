@@ -1,6 +1,7 @@
 //! A single trusted PF manages channels on behalf of their Work owners.
 //! Every wake drains published requests until the response ring fills.
 mod channels;
+mod contexts;
 mod events;
 mod fatal;
 mod ring;
@@ -74,6 +75,11 @@ impl Control {
             || aperture.is_empty()
             || !(1..=MAX_CHANNELS).contains(&count)
             || !registers.dma.is_multiple_of(4)
+            || !registers.contexts.is_multiple_of(4)
+            || registers
+                .contexts
+                .checked_add(crate::layout::ContextManagementRegisters::SIZE - 1)
+                .is_none()
             || registers.channel_reset(count - 1).is_none()
             || registers.window_control(count - 1).is_none()
         {
@@ -138,6 +144,10 @@ impl Control {
                 Op::ACQUIRE_CHANNEL
                     | Op::RELEASE_CHANNEL
                     | Op::RESET_CHANNEL
+                    | Op::CREATE_CONTEXT
+                    | Op::DRAIN_CONTEXT
+                    | Op::ABORT_CONTEXT
+                    | Op::DESTROY_CONTEXT
                     | Op::RESET_DMA
                     | Op::RESET_EVENTS
             ) {
@@ -174,6 +184,9 @@ impl Control {
             Op::RESET_DMA => self.reset_dma(port)?,
             _ if self.failed() => Status::DEVICE_FAILED,
             _ if request.function >= self.functions => Status::INVALID_FUNCTION,
+            Op::CREATE_CONTEXT | Op::DRAIN_CONTEXT | Op::ABORT_CONTEXT | Op::DESTROY_CONTEXT => {
+                self.manage_context(port, request, &mut response)?
+            }
             Op::ACQUIRE_CHANNEL => self.acquire(port, request.function, &mut response.channel)?,
             Op::RESET_CHANNEL | Op::RELEASE_CHANNEL => self.reset_channel(
                 port,

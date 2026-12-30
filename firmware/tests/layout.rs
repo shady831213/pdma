@@ -12,6 +12,7 @@ fn channel_reset_address_tracks_the_admin_bank_for_every_population() {
     let registers = pdma_firmware::Registers {
         dma: 0x4000,
         windows: 0x8000,
+        contexts: 0xa000,
         firmware: 0x9000,
     };
     for count in 1..=pdma_firmware::MAX_CHANNELS {
@@ -114,4 +115,21 @@ fn nested_queue_preserves_independent_cursors_and_addresses() {
     assert_eq!(decoded.response.capacity, descriptor.response.capacity);
     assert_eq!(decoded.event.consumer, descriptor.event.consumer);
     assert_eq!(decoded.into_words(), encoded);
+}
+
+#[test]
+fn context_entry_and_tail_addresses_follow_the_selected_population() {
+    use pdma_model_contract::hw_components::context::ContextTableRegisters;
+    for capacity in [1u32, 2, 3, 12, 255] {
+        let map = ContextTableRegisters::for_channels(capacity as usize, 8).unwrap();
+        for i in 0..capacity {
+            let offset = fw::ContextTableRegisters::ENTRIES_OFFSET
+                + i * fw::ContextTableRegisters::ENTRIES_STRIDE;
+            assert_eq!(map.entries().offset(i as usize), Some(offset as usize));
+        }
+        assert_eq!(
+            fw::ContextTableRegisters::failed_offset(capacity),
+            map.failed().base() as u64
+        );
+    }
 }

@@ -3,7 +3,8 @@
 // Only the platform owns address decoding. The CPU sends absolute byte addresses.
 // Host and CPU have separate, fixed permissions.
 interface subsystem_bus(input logic clk);
-    bit rst_n;
+    bit rst_n, quiesce_req;
+    wire quiesce_ack;
     bit rpc_waiting, rpc_done;
     int unsigned delivered;
     import "DPI-C" function void pdma_host_enable(input int unsigned enabled);
@@ -12,6 +13,25 @@ interface subsystem_bus(input logic clk);
     wire gate, fatal, fatal_irq;
     wire [1:0] opened, irq [2];
     wire [31:0] memory_ar_function, memory_aw_function;
+    wire pdma_subsystem_Context::Access ar_access,aw_access;
+    // Reference board mapping. Capture each tuple in the VIP transaction at Ax handshake.
+    wire [31:0] ar_space={!ar_access.allowed,9'b0,ar_access.pasid_valid,ar_access.pasid,memory_ar_function[0]};
+    wire [31:0] aw_space={!aw_access.allowed,9'b0,aw_access.pasid_valid,aw_access.pasid,memory_aw_function[0]};
+    typedef struct packed { bit[31:0] owner; bit tagged_space; bit[19:0] pasid; } grant_t;
+    grant_t bindings[int unsigned];
+    int unsigned denied_reads,denied_writes;
+
+    typedef pdma_subsystem_Context::Access access_t;
+    function automatic access_t expected_space(logic[31:0] selector,requester);
+        access_t expected='0;
+        if(`PDMA_CONTEXTS==0) expected.allowed=selector==0;
+        else if(bindings.exists(selector) && bindings[selector].owner==requester) begin
+            expected.allowed=1;
+            expected.pasid_valid=bindings[selector].tagged_space;
+            expected.pasid=bindings[selector].pasid;
+        end
+        return expected;
+    endfunction
     // Driven from the grant requested by the scenario, independently of DUT owner.
     bit [31:0] expected_function [2];
     // Only an explicitly retained job may outlive closure of its Work window.
@@ -108,15 +128,26 @@ interface subsystem_bus(input logic clk);
         logic[2:0] ch=user[34:32];
         return !$isunknown({user,addr,requester}) && ch<$bits(opened) && (opened[ch]===1 || draining[ch]) &&
             owner[ch]===requester && requester==expected_function[ch] && requester<$size(irq) &&
-            user[31:0]==0 && addr[63:32]==0;
+            addr[63:32]==0;
     endfunction
 
+    `include "tb/quiesce_check.svh"
+
+    // Compare against the scenario's grant on first offer. Until acceptance
+    // the assertions below check it on every cycle, even if a new grant is published.
+    bit ar_stalled, aw_stalled;
+    always @(posedge clk) begin
+        ar_stalled <= rst_n && memory.arvalid && !memory.arready;
+        aw_stalled <= rst_n && memory.awvalid && !memory.awready;
+    end
     assert property (@(posedge clk) disable iff (!rst_n)
-        memory.arvalid && !memory.arready |=> memory.arvalid && $stable(memory_ar_function))
-        else $fatal(1,"AR Function changed under backpressure");
+        memory.arvalid && !memory.arready |=> memory.arvalid &&
+            $stable({memory.arid,memory.aruser,memory.araddr,memory_ar_function,ar_access}))
+        else $fatal(1,"AR address or identity changed under backpressure");
     assert property (@(posedge clk) disable iff (!rst_n)
-        memory.awvalid && !memory.awready |=> memory.awvalid && $stable(memory_aw_function))
-        else $fatal(1,"AW Function changed under backpressure");
+        memory.awvalid && !memory.awready |=> memory.awvalid &&
+            $stable({memory.awid,memory.awuser,memory.awaddr,memory_aw_function,aw_access}))
+        else $fatal(1,"AW address or identity changed under backpressure");
 
     always @(posedge clk) if (rst_n) begin
         if ($isunknown({event_irq,fatal,fatal_irq}) || (fatal_irq && !fatal))
@@ -131,6 +162,14 @@ interface subsystem_bus(input logic clk);
         foreach(irq[f]) for(int ch=0;ch<$bits(opened);ch++)
             if ($isunknown(irq[f][ch]) || (irq[f][ch] && (owner[ch]!==f || expected_function[ch]!=f)))
                 $fatal(1,"IRQ to wrong Function f=%0d channel=%0d",f,ch);
+        if (memory.arvalid && !ar_stalled &&
+            ar_access!==expected_space(memory.aruser[31:0],memory_ar_function))
+            $fatal(1,"AR context binding mismatch");
+        if (memory.awvalid && !aw_stalled &&
+            aw_access!==expected_space(memory.awuser[31:0],memory_aw_function))
+            $fatal(1,"AW context binding mismatch");
+        if (memory.arvalid && memory.arready && !ar_access.allowed) denied_reads++;
+        if (memory.awvalid && memory.awready && !aw_access.allowed) denied_writes++;
         if (memory.arvalid && !authorized(memory.aruser,memory.araddr,memory_ar_function)) $fatal(1,"Read without grant");
         if (memory.awvalid && !authorized(memory.awuser,memory.awaddr,memory_aw_function)) $fatal(1,"Write without grant");
     end

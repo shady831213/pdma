@@ -12,7 +12,7 @@ use std::{
 pub const FILE_ENV: &str = "PDMA_COSIM_MEMORY";
 pub const BOARD_ENV: &str = "PDMA_COSIM_BOARD";
 pub const PLIC: std::ops::Range<u64> = 0x0c00_0000..0x0c40_0000;
-pub const MMIO: std::ops::Range<u64> = 0x1000_0000..0x1100_3000;
+pub const MMIO: std::ops::Range<u64> = 0x1000_0000..0x1100_4000;
 const PAGE: u64 = 4096;
 
 #[derive(Clone, Copy, Deserialize)]

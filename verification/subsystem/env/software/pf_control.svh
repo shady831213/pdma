@@ -107,11 +107,17 @@ class pf_control;
         memory.write_int(descriptor+CONTROLQUEUE_COMMAND_OFFSET+CONTROLRINGSTATE_PRODUCER_OFFSET,sent);
     endfunction
     function void submit(longint unsigned id,int unsigned target=0,
-                         int unsigned opcode=CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,int unsigned channel=0);
+                         int unsigned opcode=CONTROLREQUEST_OPCODE_ACQUIRECHANNEL,int unsigned channel=0,
+                         int unsigned selector=0,ContextAttributes_t attributes='0);
         ControlRequest_t entry=request(id,target);
         longint unsigned address=next_request();
         ControlRequest_set_opcode(entry,opcode);
         ControlRequest_set_channel(entry,channel);
+        if(opcode inside {CONTROLREQUEST_OPCODE_CREATECONTEXT,CONTROLREQUEST_OPCODE_DRAINCONTEXT,
+                         CONTROLREQUEST_OPCODE_ABORTCONTEXT,CONTROLREQUEST_OPCODE_DESTROYCONTEXT}) begin
+            ControlRequest_set_context(entry,selector);
+            ControlRequest_set_attributes(entry,attributes);
+        end
         for(int i=0;i<CONTROLREQUEST_SIZE;i++) memory.write_byte(address+i,entry[8*i+:8]);
         publish_request();
     endfunction

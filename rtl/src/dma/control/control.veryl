@@ -6,6 +6,8 @@ pub module DmaControl #(
 ) (
     core_clk       : input   'core      clock                                       ,
     core_rst_n     : input   'core      reset_async_low                             ,
+    memory_stop: input 'core logic,
+    memory_drained: output 'core logic,
     admin_work_write_enable: input 'core logic,
     work: modport 'core DmaRegisterOperation::owner,
     admin: modport 'core DmaRegisterOperation::owner,
@@ -23,8 +25,18 @@ pub module DmaControl #(
     var global_pending    : 'core logic<CHANNEL_COUNT>;
     var global_irq_enable : 'core logic               ;
     let global_busy       : 'core logic                = |global_pending;
-    assign channels.reset_all      = global_request && !global_busy;
-    assign channels.global_blocked = global_busy || channels.reset_all;
+    // Join an in-flight software reset or start one hardware drain. Once the
+    // last channel clears, keep admission closed until physical reset.
+    let stopped: 'core logic = memory_stop || memory_drained;
+    assign channels.reset_all      = (global_request || memory_stop) && !global_busy && !memory_drained;
+    assign channels.global_blocked = global_busy || channels.reset_all || memory_drained;
+    always_ff (core_clk, core_rst_n) {
+        if_reset {
+            memory_drained = 0;
+        } else if memory_stop && channels.global_clear {
+            memory_drained = 1;
+        }
+    }
     assign channels.global_clear   = global_busy && (global_pending & ~channels.clear) == 0;
     assign channels.fatal_in       = channels.internal_fatal;
     assign fatal                   = channels.internal_fatal;
@@ -42,7 +54,7 @@ pub module DmaControl #(
         DUAL_PORT, CHANNEL_COUNT,
     ) (
         clk: core_clk, rst_n: core_rst_n, admin_work_write_enable, work, administration: admin,
-        global_reset_busy    : global_busy             ,
+        global_reset_busy    : global_busy || stopped  ,
         global_fatal         : fatal                   ,
         global_clear         : channels.global_clear   ,
         global_reset_request : global_request          ,

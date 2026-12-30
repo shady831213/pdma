@@ -1,7 +1,7 @@
 // Independent submitters use the same Work aperture, including during ISR access.
-class vf_concurrent_test extends channel_session;
+class vf_concurrent_test extends control_session;
     `uvm_component_utils(vf_concurrent_test)
-    localparam int PF_CH=0, VF_CH=1, VF=1, ROUNDS=2;
+    localparam int PF_CH=0, VF_CH=1, ROUNDS=2;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
     local task copy(pdma_task_flow flow_,int unsigned length);
@@ -46,9 +46,7 @@ class vf_concurrent_test extends channel_session;
         command(CONTROLREQUEST_OPCODE_RELEASECHANNEL,VF_CH,CONTROLRESPONSE_STATUS_SUCCESS,2'b00,.target(VF));
         host.channel.release_rings();
         guest.channel.release_rings();
-        cpu.finish_at_wfi();
-        power_on();
-        pf.release_buffers();
+        finish_session();
         $display("PDMA_VF_CONCURRENT_OK pf_irq=%0d vf_irq=%0d requests=%0d",
                  host.channel.delivered,guest.channel.delivered,sent);
         $display("PDMA_VF_CONCURRENT_COMPLETE");

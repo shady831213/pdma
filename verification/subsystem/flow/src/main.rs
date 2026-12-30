@@ -110,7 +110,7 @@ fn main() -> io::Result<()> {
     let mut path = || {
         args.next()
             .map(PathBuf::from)
-            .ok_or_else(|| io::Error::other("expected DIR SIMULATOR ISS ELF TEST TIMEOUT"))
+            .ok_or_else(|| io::Error::other("expected DIR SIMULATOR ISS ELF TEST CONTEXTS TIMEOUT"))
     };
     let dir = path()?;
     let mut rtl = Command::new(path()?.canonicalize()?);
@@ -118,33 +118,20 @@ fn main() -> io::Result<()> {
     let elf = path()?.canonicalize()?;
     iss.arg(&elf);
     rtl.env("PDMA_COSIM_ELF", &elf);
-    let test = args.next().unwrap_or_default();
-    if !matches!(
-        test.to_str(),
-        Some(
-            "boot"
-                | "control"
-                | "permissions"
-                | "mailbox"
-                | "dma"
-                | "lifecycle"
-                | "ownership"
-                | "vf_dma"
-                | "vf_peer"
-                | "vf_concurrent"
-                | "channel_error"
-                | "fatal"
-                | "fatal_drain"
-                | "fatal_release"
-        )
-    ) {
-        return Err(io::Error::other("unknown test"));
-    }
+    let test = args
+        .next()
+        .and_then(|value| value.into_string().ok())
+        .ok_or_else(|| io::Error::other("expected a scenario name"))?;
+    let contexts = args
+        .next()
+        .and_then(|value| value.to_str()?.parse::<u32>().ok())
+        .ok_or_else(|| io::Error::other("expected compiled context count"))?;
+    options::check_scenario(&test, contexts)?;
     iss.env_remove("PDMA_MAILBOX_TEST");
     if test == "mailbox" {
         iss.env("PDMA_MAILBOX_TEST", "1");
     }
-    rtl.arg(format!("+UVM_TESTNAME={}_test", test.to_string_lossy()));
+    rtl.arg(format!("+UVM_TESTNAME={test}_test"));
     let secs = args
         .next()
         .and_then(|s| s.to_str()?.parse::<u64>().ok())
@@ -164,7 +151,7 @@ fn main() -> io::Result<()> {
     rtl.env(FILE_ENV, shared.path());
     iss.env(FILE_ENV, shared.path());
     let mut peers = Vec::new();
-    if test != "permissions" {
+    if !matches!(test.as_str(), "permissions" | "quiesce_ports") {
         peers.push(("iss", &mut iss));
     }
     peers.push(("rtl", &mut rtl));

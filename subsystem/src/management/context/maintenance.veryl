@@ -1,0 +1,84 @@
+/// A full firmware word atomically submits selector and action. The DMA
+/// owns the frontier and channels. Firmware owns valid clearing.
+module ContextMaintenance #(
+    param BASE    : u32 = 0,
+    param FAILED  : u32 = 0,
+    param CHANNELS: u32 = 2,
+) (
+    clk          : input  clock                                         ,
+    rst_n        : input  reset_async_low                               ,
+    request      : input  my_common_cell::RegisterBus::Request          ,
+    commit       : input  logic                                         ,
+    reply        : output pdma_rtl::RegisterAccess::Result              ,
+    pending      : output logic                                         ,
+    valid        : input  logic                                         ,
+    maint_valid  : output logic                                         ,
+    maint_abort  : output logic                                         ,
+    maint_context: output u32                                           ,
+    maint_ready  : input  logic                                         ,
+    maint_status : input  pdma_rtl::MaintenanceState::Status            ,
+    maint_failed : input  logic                               <CHANNELS>,
+) {
+    alias package M = ContextManagementRegistersLayout;
+    alias package F = ChannelFailuresLayout;
+    alias package A = pdma_rtl::RegisterAccess;
+    alias package D = pdma_rtl::MaintenanceState;
+    var result: u32            ;
+    var failed: logic<CHANNELS>;
+    assign pending = result == M::RESULT_STATE_PENDING;
+    let state   : A::Result = A::leaf(
+        request,
+        BASE + M::RESULT_OFFSET,
+        M::RESULT_BYTES,
+        result as u64,
+        M::RESULT_READ,
+        false,
+        0,
+    );
+    let failures: A::Result = A::leaf(
+        request,
+        FAILED + F::BITS_OFFSET,
+        F::BITS_BYTES,
+        failed as u64,
+        F::BITS_READ,
+        false,
+        0,
+    );
+    assign maint_context = request.data[M::REQUEST_CONTEXT_ID_LSB+:M::REQUEST_CONTEXT_ID_BITS] as u32;
+    let action : u32       = request.data[M::REQUEST_ACTION_LSB+:M::REQUEST_ACTION_BITS] as u32;
+    let legal  : logic     = action == M::REQUEST_ACTION_DRAIN || action == M::REQUEST_ACTION_ABORT || action
+        == M::REQUEST_ACTION_IDLE;
+    let command: A::Result = A::leaf(
+        request,
+        BASE + M::REQUEST_OFFSET,
+        M::REQUEST_BYTES,
+        0,
+        M::REQUEST_READ,
+        M::REQUEST_WRITE && !pending && maint_ready && legal,
+        M::REQUEST_WRITABLE,
+    );
+    assign reply = if state.matched ? state : if failures.matched ? failures : command;
+    let submit: logic = commit && command.write && action != M::REQUEST_ACTION_IDLE;
+    assign maint_valid = submit && valid;
+    assign maint_abort = action == M::REQUEST_ACTION_ABORT;
+    always_ff (clk, rst_n) {
+        if_reset {
+            result = M::RESULT_RESET[31:0];
+            failed = 0;
+        } else {
+            if submit {
+                result = if valid ? M::RESULT_STATE_PENDING as u32 : M::RESULT_STATE_INVALIDCONTEXT as u32;
+                failed = 0;
+            } else if pending && maint_ready {
+                case maint_status {
+                    D::Status::Success  : result = M::RESULT_STATE_SUCCESS as u32;
+                    D::Status::RingBound: result = M::RESULT_STATE_BUSY as u32;
+                    default             : {
+                        result = M::RESULT_STATE_FAILED as u32;
+                        failed = maint_failed;
+                    }
+                }
+            }
+        }
+    }
+}

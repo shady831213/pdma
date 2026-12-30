@@ -190,7 +190,7 @@ DMA 可见性屏障**。相关平台 cache/ordering 义务保持不变。
 
 评审后依次推进，先有失败行为测试再改实现，不以文档表格代替运行证据：
 
-1. 以现有 DMA schema 为布局来源，核对 32/64 位访问矩阵；本阶段不改外围 ContextRequest。
+1. 以现有 DMA schema 为布局来源，核对 32/64 位访问矩阵。
 2. RTL 控制前端及各 DMA owner：实现 lane/strobe、配置半字合并和 CDC 接受/返回；
    testbench 驱动实际 AXI 访问，软件总线适配将 typed 64 位配置访问展开。
    schema 的完整 leaf API 保持原意，不为 AXI 增加通用读改写软件锁。
@@ -216,9 +216,10 @@ DMA 可见性屏障**。相关平台 cache/ordering 义务保持不变。
 生命周期约束仍是后续设计要求。内存事务和责任排空分别见 [memory-interface](memory-interface.md)
 与 [reset-cdc](reset-cdc.md)，不要求用户逐项设计握手状态机。
 
-## 外围阶段待办，不阻塞 DMA
+## 外围 Context 维护请求
 
-外围 ContextRequest 目前完整 64 位写的合同不能直接用于 32 位 AXI4-Lite。此前提出的
-30 位 index + 2 位 action 是一种候选，**未被实现或冻结**；对应容量限制也不是 DMA
-的规格。外围阶段再连同 context table、window 权限、control bootstrap/doorbell 和
-firmware 软件路径整体审查。当前 DMA selector 和内部维护请求保持完整 ContextId。
+固件对 `ContextRequest` 做一次对齐的 32 位写。低 30 位选择表项，高 2 位选择动作。
+例如 `0x4000_0005` 请求 Drain 第 5 项，`0x8000_0005` 请求 Abort 第 5 项。
+固件先用完整的 32 位 ID 检查容量及归属。DMA 仍接收 32 位 ID。
+该设计省去跨两笔写的暂存、提交和失败恢复状态，代价是表容量上限为 2³⁰ 项。
+见[接口合同](../../model/modeling/docs/context-contract.md#context-management-register-contract)。

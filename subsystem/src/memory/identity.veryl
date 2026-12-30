@@ -1,0 +1,36 @@
+/// One instance accompanies each independent address stream. A denied
+/// selector can become valid while its address is stalled. Bind the first
+/// offer even on a miss, without adding a cycle to an accepted address.
+module MemoryIdentity #(
+    param FUNCTIONS: u32 = 2,
+) (
+    clk        : input  clock          ,
+    rst_n      : input  reset_async_low,
+    valid      : input  logic          ,
+    ready      : input  logic          ,
+    owner      : input  u32            ,
+    lookup     : input  Context::Access,
+    function_id: output u32            ,
+    access     : output Context::Access,
+) {
+    var held        : logic          ;
+    var saved_owner : u32            ;
+    var saved_access: Context::Access;
+    // The platform can pack a dense Function index only after authorization.
+    let checked: Context::Access = if owner <: FUNCTIONS ? lookup : '0;
+    assign function_id = if held ? saved_owner : owner;
+    assign access      = if held ? saved_access : checked;
+    always_ff (clk, rst_n) {
+        if_reset {
+            held         = 0;
+            saved_owner  = 0;
+            saved_access = '0;
+        } else {
+            held = valid && !ready;
+            if valid && !ready && !held {
+                saved_owner  = owner;
+                saved_access = checked;
+            }
+        }
+    }
+}

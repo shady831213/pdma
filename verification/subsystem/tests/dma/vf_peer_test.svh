@@ -20,7 +20,7 @@ class vf_peer_test extends control_session;
     // The VF Fence is necessarily issued after the stalled B response.
     // Its memory identity must ignore the last grant on the Work write port.
     local task observe_vf_fence(longint unsigned address);
-        do @(posedge bus.clk);
+        do @(posedge bus.bus_clk);
         while(!(bus.memory.awvalid && bus.memory.awready && bus.memory.awaddr==address &&
                 bus.memory_aw_function==VF));
         if(bus.work_aw_function!=PF) `uvm_fatal("VF_PEER","Fence did not overlap PF ownership of Work")

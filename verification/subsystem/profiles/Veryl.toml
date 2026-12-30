@@ -1,0 +1,13 @@
+[project]
+name = "managed_profiles"
+version = "0.1.0"
+
+[build]
+sources = ["src"]
+target = {type = "directory", path = "target"}
+
+[dependencies]
+pdma_subsystem = {path = "../../../subsystem"}
+pdma_rtl = {path = "../../../rtl"}
+my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.5.0"}
+my_generic_tech_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.3.0"}

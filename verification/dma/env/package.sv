@@ -10,7 +10,6 @@ package pdma_env_pkg;
     import pdma_uvm_regs::*;
     import pdma_rtl_CommandState::*;
     import pdma_vip_pkg::*;
-    `include "env/clocks.svh"
     `include "env/coverage/execution_phases.svh"
     `include "env/software/device_driver.svh"
     `include "env/coverage/performance.svh"

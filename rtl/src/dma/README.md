@@ -132,8 +132,8 @@ A managed integrator can hold `memory_stop` high on the core clock through
 physical reset. The controller starts or joins a global drain and latches
 `memory_drained` when the last channel clears. This indication covers memory
 traffic only. The integrator must stop and drain the register ports separately.
-[ManagedReference](../../../integration/subsystem/managed_reference.veryl)
-combines both conditions. Direct and ordinary configured tops leave this
+[ManagedSubsystem](../../../subsystem/src/managed.veryl)
+combines both conditions after the Work and Admin domains return their drain acknowledgements. Direct and ordinary configured tops leave this
 request low.
 
 The memory endpoint has independent read/write lanes and ordered return tracking.

@@ -6,9 +6,9 @@ Neither bench imports the other's environment or tests.
 
 | Owner | Responsibility |
 |---|---|
-| [dma_vip](dma_vip/) | Work-port register access, AXI memory responder, memory policy, per-channel command and event rings, IRQ service, software tasks and result checks |
-| [dma/env](dma/env/) | DMA integration, clock groups, device reset, fatal IRQ, coverage and performance collection |
-| [subsystem/env](subsystem/env/) | PF shared memory and control rings, management buses, hart communication and mailbox service |
+| [dma_vip](dma_vip/) | Clock groups and reset sequencing, Work-port register access, AXI memory responder, memory policy, per-channel command and event rings, IRQ service, software tasks and result checks |
+| [dma/env](dma/env/) | DMA integration, device reset, fatal IRQ, coverage and performance collection |
+| [subsystem/env](subsystem/env/) | Shared PF memory, Function and PASID routing, control rings, management buses, hart communication and mailbox service |
 | Each bench's `tb/` and `tests/` | Physical connections and compile-time profile in `tb/`. Stimulus, scenario checks and test-specific policy in `tests/` |
 
 ## Reuse in a bench

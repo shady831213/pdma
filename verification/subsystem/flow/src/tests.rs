@@ -58,6 +58,9 @@ fn reject_invalid_heap_before_starting_either_peer() {
     };
     check("--heap 0x501ff000 4096 --seed 91").unwrap();
     check("--seed 91 --random-heap").unwrap();
+    for mode in ["fixed", "tied", "random", "target"] {
+        check(&format!("--clocks {mode} --seed 91")).unwrap();
+    }
     for args in [
         "--heap 0x501ff000 4097",
         "--heap 0x4fffffff 100",
@@ -67,6 +70,9 @@ fn reject_invalid_heap_before_starting_either_peer() {
         "--random-heap --heap 0x50000000 0x1000",
         "--seed 91 --seed 123",
         "--seed 0",
+        "--clocks",
+        "--clocks bogus",
+        "--clocks fixed --clocks random",
     ] {
         assert!(check(args).is_err(), "{args}");
     }
@@ -77,6 +83,7 @@ fn reject_mismatched_context_profiles_before_starting_peers() {
     for (test, accepted, rejected) in [
         ("contexts", 3, 4),
         ("context_abort", 2, 1),
+        ("context_fault", 3, 2),
         ("context_fatal", 3, 0),
         ("quiesce_wait", 0, 1),
         ("vf_concurrent", 0, 3),
@@ -87,6 +94,7 @@ fn reject_mismatched_context_profiles_before_starting_peers() {
     for count in [0, 1, 3, 255] {
         options::check_scenario("quiesce_drain", count).unwrap();
         options::check_scenario("permissions", count).unwrap();
+        options::check_scenario("publication", count).unwrap();
         assert!(options::check_scenario("unknown", count).is_err());
     }
 }

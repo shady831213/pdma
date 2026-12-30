@@ -125,6 +125,14 @@ class pf_control;
         logic [31:0] data;
         bus.transfer(bus.pf,1,CONTROL+REQUEST_OFFSET,1,data);
     endtask
+    // Firmware can already be servicing the ring when the PF posts its
+    // request. Either pulse may precede the PF's return from the MMIO write.
+    task wait_response();
+        int unsigned next=received+1;
+        wait(bus.response_pulses>=2*next);
+        if(bus.response_pulses!=2*next || consumed()!=next || produced()!=next)
+            `uvm_fatal("PF","Consumption and response doorbells disagree with the ring cursors")
+    endtask
     function ControlResponse_t peek();
         ControlResponse_t entry;
         longint unsigned address=current_response();

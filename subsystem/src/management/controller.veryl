@@ -1,0 +1,178 @@
+/// Each issuer has its own request and reply credit. Core state crosses
+/// out as a single acknowledged update per destination, independent of
+/// how long the CPU or host stalls its AXI-Lite response.
+pub module ManagedControl #(
+    param CHANNELS     : u32 = 2                           ,
+    param CONTEXTS     : u32 = 0                           ,
+    param CONTEXT_BASE : u32 = ManagementMap::CONTEXT_BASE ,
+    param PF_ID        : u32 = 0                           ,
+    param FIRMWARE_BASE: u32 = ManagementMap::FIRMWARE_BASE,
+    param CONTROL_BASE : u32 = ManagementMap::CONTROL_BASE ,
+    param WINDOW_BASE  : u32 = ManagementMap::WINDOW_BASE  ,
+) (
+    core_clk               : input   'core_domain  clock                                                          ,
+    core_rst_n             : input   'core_domain  reset_async_low                                                ,
+    work_clk               : input   'work_domain  clock                                                          ,
+    work_rst_n             : input   'work_domain  reset_async_low                                                ,
+    admin_clk              : input   'admin_domain clock                                                          ,
+    admin_rst_n            : input   'admin_domain reset_async_low                                                ,
+    bus_clk                : input   'bus          clock                                                          ,
+    bus_rst_n              : input   'bus          reset_async_low                                                ,
+    stopping               : input   'core_domain  logic                                                          ,
+    firmware               : modport 'admin_domain $std::axi4_lite_if::<ManagementBus>::slave                     ,
+    pf                     : modport 'work_domain  $std::axi4_lite_if::<ManagementBus>::slave                     ,
+    control_enabled        : output  'admin_domain logic                                                          ,
+    address_space          : output  'admin_domain u32                                                            ,
+    pasid                  : output  'admin_domain u32                                                            ,
+    request_irq            : output  'admin_domain logic                                                          ,
+    response_irq           : output  'work_domain  logic                                                          ,
+    event_irq              : output  'work_domain  logic                                                          ,
+    work_open              : output  'work_domain  logic                                     <CHANNELS>           ,
+    work_owner             : output  'work_domain  u32                                                  [CHANNELS],
+    memory_valid           : output  'bus          logic                                                          ,
+    memory_update          : output  'bus          Publication::Memory                                            ,
+    admin_work_write_enable: output  'core_domain  logic                                                          ,
+    maint_valid            : output  'core_domain  logic                                                          ,
+    maint_abort            : output  'core_domain  logic                                                          ,
+    maint_context          : output  'core_domain  u32                                                            ,
+    maint_channels         : output  'core_domain  logic                                     <CHANNELS>           ,
+    maint_ready            : input   'core_domain  logic                                                          ,
+    maint_status           : input   'core_domain  pdma_rtl::MaintenanceState::Status                             ,
+    maint_failed           : input   'core_domain  logic                                     <CHANNELS>           ,
+    opened                 : output  'core_domain  logic                                     <CHANNELS>           ,
+    owner                  : output  'core_domain  u32                                                  [CHANNELS],
+) {
+    inst firmware_port    : 'core_domain  my_common_cell::RegisterPort;
+    inst firmware_endpoint: ManagementEndpoint (
+        reg_clk    : admin_clk    ,
+        reg_rst_n  : admin_rst_n  ,
+        core_clk                  ,
+        core_rst_n                ,
+        cfg        : firmware     ,
+        target_port: firmware_port,
+    );
+    inst pf_port          : 'core_domain  my_common_cell::RegisterPort;
+    inst pf_endpoint: ManagementEndpoint (
+        reg_clk    : work_clk  ,
+        reg_rst_n  : work_rst_n,
+        core_clk               ,
+        core_rst_n             ,
+        cfg        : pf        ,
+        target_port: pf_port   ,
+    );
+    var work_ready  : 'core_domain  logic              ;
+    var work_send   : 'core_domain  logic              ;
+    var to_work     : 'core_domain  Publication::Work  ;
+    var admin_ready : 'core_domain  logic              ;
+    var admin_send  : 'core_domain  logic              ;
+    var to_admin    : 'core_domain  Publication::Admin ;
+    var memory_ready: 'core_domain  logic              ;
+    var memory_send : 'core_domain  logic              ;
+    var to_memory   : 'core_domain  Publication::Memory;
+    inst registers: ManagementRegisters #(
+        CHANNELS       ,
+        CONTEXTS       ,
+        CONTEXT_BASE   ,
+        PF_ID          ,
+        FIRMWARE_BASE  ,
+        CONTROL_BASE   ,
+        WINDOW_BASE    ,
+    ) (
+        clk                    : core_clk     ,
+        rst_n                  : core_rst_n   ,
+        stopping                              ,
+        firmware               : firmware_port,
+        pf                     : pf_port      ,
+        opened                                ,
+        owner                                 ,
+        admin_work_write_enable               ,
+        maint_valid                           ,
+        maint_abort                           ,
+        maint_context                         ,
+        maint_channels                        ,
+        maint_ready                           ,
+        maint_status                          ,
+        maint_failed                          ,
+        work_ready                            ,
+        work_send                             ,
+        to_work                               ,
+        admin_ready                           ,
+        admin_send                            ,
+        to_admin                              ,
+        memory_ready                          ,
+        memory_send                           ,
+        to_memory                             ,
+    );
+    var work_valid : 'work_domain  logic            ;
+    var work_update: 'work_domain  Publication::Work;
+    inst publish_work: $std::async_handshake::<$std::synchronizer_basic> #(
+        TYPE: Publication::Work,
+    ) (
+        is_clk  : core_clk   ,
+        is_rst  : core_rst_n ,
+        is_valid: work_send  ,
+        os_ready: work_ready ,
+        is_data : to_work    ,
+        id_clk  : work_clk   ,
+        id_rst  : work_rst_n ,
+        od_valid: work_valid ,
+        id_ready: 1'b1       ,
+        od_data : work_update,
+    );
+    var admin_valid : 'admin_domain logic             ;
+    var admin_update: 'admin_domain Publication::Admin;
+    inst publish_admin: $std::async_handshake::<$std::synchronizer_basic> #(
+        TYPE: Publication::Admin,
+    ) (
+        is_clk  : core_clk    ,
+        is_rst  : core_rst_n  ,
+        is_valid: admin_send  ,
+        os_ready: admin_ready ,
+        is_data : to_admin    ,
+        id_clk  : admin_clk   ,
+        id_rst  : admin_rst_n ,
+        od_valid: admin_valid ,
+        id_ready: 1'b1        ,
+        od_data : admin_update,
+    );
+    inst publish_memory: $std::async_handshake::<$std::synchronizer_basic> #(
+        TYPE: Publication::Memory,
+    ) (
+        is_clk  : core_clk     ,
+        is_rst  : core_rst_n   ,
+        is_valid: memory_send  ,
+        os_ready: memory_ready ,
+        is_data : to_memory    ,
+        id_clk  : bus_clk      ,
+        id_rst  : bus_rst_n    ,
+        od_valid: memory_valid ,
+        id_ready: 1'b1         ,
+        od_data : memory_update,
+    );
+
+    assign response_irq = work_valid && work_update.response;
+    assign event_irq    = work_valid && work_update.event_irq;
+    for ch in 0..CHANNELS :grants {
+        always_ff (work_clk, work_rst_n) {
+            if_reset {
+                work_owner[ch] = 0;
+                work_open[ch]  = 0;
+            } else if work_valid && work_update.window_write && work_update.grant.channel == ch {
+                work_owner[ch] = work_update.grant.owner;
+                work_open[ch]  = work_update.grant.opened;
+            }
+        }
+    }
+    assign request_irq = admin_valid && admin_update.request_irq;
+    always_ff (admin_clk, admin_rst_n) {
+        if_reset {
+            control_enabled = 0;
+            address_space   = 0;
+            pasid           = 0;
+        } else if admin_valid {
+            control_enabled = admin_update.enabled;
+            address_space   = admin_update.address_space;
+            pasid           = admin_update.pasid;
+        }
+    }
+}

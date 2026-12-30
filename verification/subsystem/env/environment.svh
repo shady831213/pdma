@@ -8,6 +8,12 @@ class subsystem_platform extends uvm_env;
     function_memory routed;
     function new(string name,uvm_component parent); super.new(name,parent); endfunction
 
+    function void inject_error(pdma_memory space,longint unsigned iova,bit writing,bit[1:0] reason);
+        cfg.fault_address[writing]=routed.target.vip_address(space,iova);
+        cfg.fault_reason[writing]=reason;
+        cfg.fault_enabled[writing]=1;
+    endfunction
+
     local function function_env requester(string name,pdma_memory memory);
         function_env host=function_env::type_id::create(name,this);
         host.cfg=cfg;

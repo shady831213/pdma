@@ -18,7 +18,7 @@ class quiesce_drain_test extends control_session;
     local task capture_write(int channel, pdma_task job);
         bit accepted;
         repeat(4096) begin
-            @(posedge bus.clk);
+            @(posedge bus.bus_clk);
             if(bus.memory.awvalid && bus.memory.awready) begin
                 if(accepted || bus.memory.awaddr!==job.dest_address || bus.memory.awlen!==0)
                     `uvm_fatal("QUIESCE","Expected one aligned write to the selected destination")
@@ -33,7 +33,7 @@ class quiesce_drain_test extends control_session;
     local task return_write(int index);
         platform.cfg.held[index].suspend_response=0;
         repeat(2048) begin
-            @(posedge bus.clk);
+            @(posedge bus.bus_clk);
             if(bus.quiesce_ack!==0) `uvm_fatal("QUIESCE","Ack before last write")
             if(bus.memory.bvalid && bus.memory.bready) begin
                 if(bus.memory.bid!==ids[index]) `uvm_fatal("QUIESCE","BID did not match released transaction")
@@ -84,12 +84,12 @@ class quiesce_drain_test extends control_session;
         end
         if(ids[0]===ids[1])
             `uvm_fatal("QUIESCE","Test requires two independent AXI IDs")
-        @(negedge bus.clk);
+        @(negedge bus.core_clk);
         bus.quiesce_req=1;
         platform.cfg.hold_write=0;
         return_write(1);
         repeat(128) begin
-            @(posedge bus.clk);
+            @(posedge bus.bus_clk);
             if(bus.quiesce_ack!==0 || bus.aw_outstanding!=1)
                 `uvm_fatal("QUIESCE","Lost the older write during out-of-order drain")
         end

@@ -8,7 +8,8 @@ module FunctionRoutingTest {
     var ar_function: u32                                ;
     var aw_function: u32                                ;
     var irq        : logic                       <2> [2];
-    inst dut: FunctionRouting ( owner, ar_channel, aw_channel, channel_irq, ar_function, aw_function, irq );
+    inst dut   : FunctionRouting ( owner, ar_channel, aw_channel, ar_function, aw_function );
+    inst levels: FunctionInterrupts ( owner, channel_irq, irq );
     initial {
         owner[0]    = 1;
         owner[1]    = 0;

@@ -4,6 +4,28 @@ The [reference system](../../docs/rtl/subsystem.md) connects a two-channel
 ManagedDma and management RTL to PF/VF drivers and an RV32IMAC hart executing
 the reference firmware. The CPU and PLIC are external platform models.
 
+## Native integration profiles
+
+[profiles](profiles/Veryl.toml) consumes `pdma_subsystem` as an external
+Veryl dependency. The [three profiles](profiles/src/configuration.veryl)
+exercise all four register ports, channel ownership, Copy, Fence and reset
+on the last channel of 1-, 3- and 8-channel systems. A pin-level memory
+responder checks identity, data and byte enables. The 3- and 8-channel
+cases install a PASID binding, issue AtomicSwap32 or AtomicSwap64 and
+separate R and B by 32 cycles in opposite orders. On a second boot, stop
+between the two returns and check that acknowledgement waits for both
+and the following Fence never executes. These profiles tie the four
+clocks together and use no CPU. Their specializations stay out of the
+reference simulator build. Run from the repository root.
+
+```sh
+cd verification/subsystem/profiles
+export GIT_MASTER=1
+bash ../../../tools/rtl-flow/veryl.sh test
+bash ../../../tools/rtl-flow/veryl.sh test --backend cranelift
+bash ../../../tools/rtl-flow/veryl.sh build
+```
+
 ## One simulation host, two processes
 
 ```text
@@ -46,8 +68,8 @@ on a socket to read RAM.
   walks and platform timing are outside this test.
 * The [Unix stream](link/src/lib.rs) carries MMIO, interrupts and lifecycle
   events. One outstanding MMIO transfer can block the hart while the RTL
-  clock advances. The [agent](env/cpu/hart_agent.svh) samples PF request pulses
-  and the DMA fatal line independently. The [DPI transport](dpi/src/transport.rs)
+  clocks advance. The [agent](env/cpu/hart_agent.svh) samples PF request pulses
+  on Admin edges and the DMA fatal level on core edges. The [DPI transport](dpi/src/transport.rs)
   queues frames. The hart confirms delivery to PLIC source 1 for requests and
   source 2 for fatal. The ISS uses pending bits, so the adapter forwards the
   fatal level once per assertion. Firmware masks the source before completing
@@ -59,10 +81,18 @@ on a socket to read RAM.
   subsystem bus drivers. Only the test may request termination at WFI.
   The runner stops both groups on failure and removes the socket and mapping.
 
+The bus monitor counts PF doorbell pulses continuously. Synchronous PF
+operations check both command consumption and response publication against
+the ring cursors. Firmware can already be active when the PF submits a
+request, so a pulse may precede the end of the PF's MMIO write. The DMA
+scenario deliberately defers servicing the response until the hart sleeps.
+The control scenario independently samples memory at each pulse.
+
 ## Scenarios
 
 | Test | Checks |
 |---|---|
+| [publication](tests/control/publication_test.svh) | Concurrent request and response doorbells. Check one delivery per write before B, stop during delivery, stall B for 64 Admin cycles, then reset and check both directions again. |
 | [boot](tests/boot/boot_test.svh) | Firmware reads the channel count, closes both windows and publishes Ready. PF makes progress while the hart sleeps. |
 | [control](tests/control/control_test.svh) | Two requests share a wake. A single response slot forces backpressure. Checks publication order, wraparound, InvalidFunction, NoResources and an empty wake. |
 | [lifecycle](tests/control/lifecycle_test.svh) | Hold a Copy write response while the PF reads WORK_SYNC and requests reset. Observe busy on Admin, release the response, check the old Fence did not execute, then release and reacquire the channel. Check peer retention, duplicate release rejection and a fresh Copy, Fence and Trap. |
@@ -73,6 +103,7 @@ on a socket to read RAM.
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
 | [contexts](tests/dma/contexts_test.svh) | With three slots, distinguish PASID zero from Default at the same IOVA. Hold B through a Drain, reject cross-Function reads and writes, recover a stopped channel and reassign a released slot. |
+| [context_fault](tests/dma/context_fault_test.svh) | Park VF Copy on a PASID read or default-space write. Drain must identify the blocked channel and return. Reject PF attempts to resume through Work. Require peer progress, VF resume followed by a successful Drain, and scoped Abort in a separate episode. |
 | [context_abort](tests/dma/context_abort_test.svh) | Keep a Wait blocked and its Fence queued. Reject Abort on the active ring, abort the target context and verify an independent Copy after reuse. |
 | [context_fatal](tests/dma/context_fatal_test.svh) | Hold a write response until global reset is busy. Trigger a peer fatal after firmware observes Destroy pending. Require a PF event and DeviceFailed while B is held, then drain the retained binding after reset and retry destruction. |
 | [vf_peer](tests/dma/vf_peer_test.svh) | Hold a VF write response while the PF fetches its descriptor. Verify VF Fence identity after a PF Work write. Unmask the VF Trap after PF service. |
@@ -83,6 +114,11 @@ on a socket to read RAM.
 | [fatal](tests/dma/fatal_test.svh) | Inject three reserved read responses on fetch. Check containment with a full response ring, event overflow, retained grants, independent ResetEvents repair and fresh transfers after recovery. |
 | [fatal_drain](tests/dma/fatal_drain_test.svh) | Hold a peer's write response across a fatal notification. Require an observed busy global reset and no early control completion. Check both old Fences and a new transfer. |
 | [fatal_release](tests/dma/fatal_release_test.svh) | Start ReleaseChannel, observe reset busy, then inject a global fault on the peer. Require a PF event before releasing the write response, DeviceFailed after drain and no grant reuse after ResetDma. |
+
+Specify injected errors with the driver's memory object and the IOVA.
+The [test platform](env/environment.svh) resolves the corresponding VIP
+address in [function memory](env/memory/function_memory.svh). The same
+numeric address in a peer Function or another PASID must remain accessible.
 
 The DMA test deliberately crosses ownership in both directions. Firmware
 writes the first response. DMA copies that slot to a guarded host buffer
@@ -108,7 +144,7 @@ addresses, last data beats and returned responses. They require no live
 traffic or open register port at acknowledgement, which must persist
 until reset. The [Work credit test](../../subsystem/src/tests/quiesce_port.veryl)
 also exercises two accepted addresses followed by a stalled offer.
-These checks apply to the single-clock AXI4 reference. CPU reset, external
+These checks apply to the four-domain AXI4 reference. CPU reset, external
 bridge isolation and watchdog escalation belong to the platform. Firmware
 memory port failures are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
@@ -131,23 +167,42 @@ mkdir -p .run
 run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
-bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions quiesce_ports quiesce_drain quiesce_wait mailbox dma lifecycle ownership vf_dma vf_peer vf_concurrent channel_error fatal fatal_drain fatal_release; do
-    bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
-done
-bash "$flow/compile.sh" "$run/images" "$run/table" --contexts 3
-for test in boot control mailbox permissions quiesce_ports quiesce_drain contexts context_abort context_fatal; do
-    bash "$flow/run.sh" "$run/images" "$run/table" "$run/table-$test" "$test"
-done
+bash "$flow/compile.sh" "$run/images" "$run/build-0"
+bash "$flow/run.sh" "$run/images" "$run/build-0" "$run/smoke" dma
 ```
+
+To reproduce the [four-domain regression](flow/regression.txt), keep the
+images and no-table build from above. Each row specifies Context capacity,
+clock mode, seed and independent scenarios. Each scenario starts a fresh
+simulation. The following serial replay stops on the first failure.
+
+```bash
+set -eu
+for count in 1 2 3; do
+    bash "$flow/compile.sh" "$run/images" "$run/build-$count" --contexts "$count"
+done
+while read -r count mode seed cases; do
+    for test in $cases; do
+        bash "$flow/run.sh" "$run/images" "$run/build-$count" \
+            "$run/$count-$mode-$seed-$test" "$test" --seed "$seed" \
+            --random-heap --clocks "$mode" </dev/null
+    done
+done < "$flow/regression.txt"
+```
+
+The 2026-12-30 functional run passed all 132 invocations across 22
+scenarios. The 37 fixed, 9 tied, 10 target and 76 randomized runs used
+12 distinct clock configurations in total. The randomized subset covered
+nine distinct combinations of periods, phases, jitter and reset lengths.
 
 The build records the table size in its hashed inputs. The runner checks the
 scenario against that size before starting the simulator or ISS.
 
 | Compiled Context entries | Scenarios |
 | --- | --- |
-| Any, including zero | `boot`, `control`, `mailbox`, `permissions`, `quiesce_ports`, `quiesce_drain` |
+| Any, including zero | `boot`, `control`, `mailbox`, `publication`, `permissions`, `quiesce_ports`, `quiesce_drain` |
 | Exactly three | `contexts` exercises exhaustion and reuse |
+| At least three | `context_fault` uses separate PF and VF rings and a VF PASID source |
 | At least two | `context_abort`, `context_fatal` |
 | Zero | Remaining scenarios submit DMA without publishing bindings |
 
@@ -161,6 +216,39 @@ For local checks run `cargo +nightly test --manifest-path verification/subsystem
 and `cargo test --manifest-path firmware/Cargo.toml --locked`.
 The [image adapter](iss/src/image.rs) loads only PT_LOAD segments and checks
 the entry point so an attributes header at address zero cannot overwrite RAM.
+
+## Clocks and reset
+
+The [shared clock component](../dma_vip/clocks/clocks.svh) starts four clock
+groups. The [test](tests/base/management_test.svh) sets their parameters
+before reset. Select a mode with `--clocks`. Periods below are in ns.
+
+| Mode | Work and PF | Core | Memory | Admin and firmware |
+|---|---|---|---|---|
+| `fixed` (default) | 10 | 6 | 14 | 14 |
+| `random` | 9–15 | 5–17 | 4–11 | 7–19 |
+| `target` | 2 | 1 | 1 | 2 |
+| `tied` | 10 | 10 | 10 | 10 |
+
+Fixed and target modes have distinct initial phases. Tied uses the same
+phase on every clock. Random mode selects each phase, jitter and reset
+length (5–12 local cycles) independently. The first reset runs in the
+reset phase. Tests that restart the platform wait for quiescence, then
+reset all four domains and wait for every domain to leave reset.
+
+```bash
+bash "$flow/run.sh" "$run/images" "$run/build-0" "$run/notice" publication --clocks tied
+bash "$flow/run.sh" "$run/images" "$run/build-3" "$run/target" context_abort --clocks target
+for seed in 77301 77380 77459; do
+    bash "$flow/run.sh" "$run/images" "$run/build-0" "$run/drain-$seed" quiesce_drain \
+        --clocks random --random-heap --seed "$seed"
+done
+```
+
+Check the `[CLOCKS]` entry in `rtl.log` for the actual settings. Reusing a
+seed across different scenarios may repeat the same clock configuration.
+Independent clocks exercise protocol behavior. Static crossing checks and
+timing analysis are separate qualification steps.
 
 ## Board and per-test memory configuration
 
@@ -179,9 +267,9 @@ Explicit run options take precedence. They change the allocator's range
 within PF RAM without rebuilding the firmware or simulator.
 
 ```bash
-bash "$flow/run.sh" "$run/images" "$run/build" "$run/fixed" dma \
+bash "$flow/run.sh" "$run/images" "$run/build-0" "$run/fixed" dma \
     --heap 0x40020000 0x20000 --seed 456
-bash "$flow/run.sh" "$run/images" "$run/build" "$run/random" dma \
+bash "$flow/run.sh" "$run/images" "$run/build-0" "$run/random" dma \
     --random-heap --seed 91
 ```
 

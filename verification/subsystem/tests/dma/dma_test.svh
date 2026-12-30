@@ -33,7 +33,9 @@ class dma_test extends firmware_test;
     local task acquire(int index);
         ControlResponse_t entry;
         pf.notify_firmware();
-        repeat(2) do @(posedge bus.clk); while(bus.response_irq!==1);
+        // Deliberately service the PF after both doorbells have passed.
+        wait(cpu.sleeps==index+2);
+        pf.wait_response();
         entry=pf.peek();
         if(ControlResponse_get_id(entry)!==TAG+index ||
            ControlResponse_get_context(entry)!==~(TAG[31:0]+index) ||
@@ -41,7 +43,6 @@ class dma_test extends firmware_test;
            ControlResponse_get_channel(entry)!==index || pf.consumed()!=index+1 ||
            bus.owner[index]!==0 || bus.opened[index]!==1)
             `uvm_fatal("ACQUIRE","Incorrect PF grant or stale control record")
-        wait(cpu.sleeps==index+2);
     endtask
 
     // Copy the next request into the free slot, then copy the firmware's

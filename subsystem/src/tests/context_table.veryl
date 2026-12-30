@@ -36,6 +36,20 @@ module ContextTableTest {
         function_id: _        ,
         access     : offered  ,
     );
+    var publish: logic           ;
+    var update : Publication::Row;
+    inst lookup: MemoryContexts (
+        clk                           ,
+        rst_n      : rst              ,
+        write      : commit && publish,
+        update                        ,
+        ar_function: 1                ,
+        aw_function: 0                ,
+        ar_selector                   ,
+        aw_selector: 1                ,
+        ar_access                     ,
+        aw_access                     ,
+    );
     inst dut: ContextTable (
         clk                ,
         rst_n         : rst,
@@ -43,12 +57,8 @@ module ContextTableTest {
         commit             ,
         reply              ,
         owner              ,
-        ar_function   : 1  ,
-        aw_function   : 0  ,
-        ar_selector        ,
-        aw_selector   : 1  ,
-        ar_access          ,
-        aw_access          ,
+        publish            ,
+        update             ,
         maint_valid        ,
         maint_abort        ,
         maint_context      ,

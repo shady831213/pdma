@@ -44,9 +44,10 @@ between a Work port for channel operations and an Admin port for lifecycle
 control. Each port has its own clock and can read immutable discovery information.
 AXI5 profiles can enable native Atomic and Semaphore independently for
 32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
-The managed reference leaves the CPU outside PDMA. PF control rings and
-doorbell interrupts drive real firmware acquisition on the reference board.
-The reference board lets PF 0 grant channels to itself or Function 1. The
+The [managed subsystem](docs/rtl/subsystem-integration.md) leaves the CPU
+outside PDMA. Work, Admin, core and memory clocks can run independently.
+PF control rings and doorbell interrupts drive firmware allocation and
+recovery. The reference board lets PF 0 grant channels to itself or Function 1. The
 Work port checks the requester on each read and write address. The retained
 channel owner selects the DMA requester and interrupt destination. The test
 platform gives PF and VF independent Default address spaces at the same

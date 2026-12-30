@@ -14,7 +14,7 @@ class control_test extends firmware_test;
     // Consumption releases command space before the actual result is ready.
     local task monitor_responses();
         forever begin
-            @(posedge bus.clk);
+            @(posedge bus.work_clk);
             if($isunknown(bus.response_irq)) `uvm_fatal("IRQ","Unknown PF notification")
             if(bus.response_irq) begin
                 notifications++;

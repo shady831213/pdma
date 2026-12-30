@@ -36,6 +36,9 @@ rmdir "$output/resources"
 cd "$project"
 bash "$root/tools/rtl-flow/veryl.sh" build > "$output/build.log" 2>&1
 bash "$root/tools/rtl-flow/veryl.sh" --version > "$output/compiler.txt"
+# Separate source roots can emit to the same path. Numbering copies below
+# would hide that one compilation unit has already overwritten the other.
+awk 'seen[$0]++ { print "Duplicate Veryl output path: " $0 > "/dev/stderr"; exit 1 }' "$project_name.f"
 index=0
 while IFS= read -r source; do
     [[ $source == */target/tests/* ]] && continue

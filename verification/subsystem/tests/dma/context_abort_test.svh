@@ -23,7 +23,7 @@ class context_abort_test extends control_session;
         bus.work_active=1;
         flow_.submit();
         // Observe a real dependency read before asking PF to abort.
-        do @(posedge bus.clk); while(!(bus.memory.arvalid && bus.memory.arready &&
+        do @(posedge bus.bus_clk); while(!(bus.memory.arvalid && bus.memory.arready &&
             bus.memory.araddr==job.source_address && bus.memory.aruser[31:0]==1));
         driver.sync_work_writes();
         manage(ABORT_OP,PF,0,CONTROLRESPONSE_STATUS_CONTEXTBUSY);

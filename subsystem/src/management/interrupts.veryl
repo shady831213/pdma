@@ -1,0 +1,15 @@
+/// Channel interrupt levels follow retained core ownership, even while closed.
+module FunctionInterrupts #(
+    param CHANNELS : u32 = 2,
+    param FUNCTIONS: u32 = 2,
+) (
+    owner      : input  u32             [CHANNELS] ,
+    channel_irq: input  logic<CHANNELS>            ,
+    irq        : output logic<CHANNELS> [FUNCTIONS],
+) {
+    for f in 0..FUNCTIONS :functions {
+        for ch in 0..CHANNELS :channels {
+            assign irq[f][ch] = channel_irq[ch] && owner[ch] == f;
+        }
+    }
+}

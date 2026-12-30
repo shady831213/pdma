@@ -1,0 +1,45 @@
+/// Two independent address lookups. A simultaneous publication becomes
+/// visible on the next cycle. MemoryIdentity retains any stalled offer.
+module MemoryContexts #(
+    param COUNT: u32 = 2,
+) (
+    clk        : input  clock           ,
+    rst_n      : input  reset_async_low ,
+    write      : input  logic           ,
+    update     : input  Publication::Row,
+    ar_function: input  u32             ,
+    aw_function: input  u32             ,
+    ar_selector: input  u32             ,
+    aw_selector: input  u32             ,
+    ar_access  : output Context::Access ,
+    aw_access  : output Context::Access ,
+) {
+    if COUNT == 0 :default_space {
+        assign ar_access = Context::Access'{allowed: ar_selector == 0, pasid_valid: 0, pasid: 0};
+        assign aw_access = Context::Access'{allowed: aw_selector == 0, pasid_valid: 0, pasid: 0};
+    } else :configured {
+        var bindings: Context::Binding [COUNT];
+        for i in 0..COUNT :rows {
+            always_ff (clk, rst_n) {
+                if_reset {
+                    bindings[i] = '0;
+                } else if write && update.selector == i {
+                    bindings[i] = update.binding;
+                }
+            }
+        }
+        // Full-width comparisons prevent aliasing an out-of-range row.
+        always_comb {
+            ar_access = '0;
+            aw_access = '0;
+            for i in 0..COUNT {
+                if ar_selector == i {
+                    ar_access = Context::resolve(bindings[i], ar_function);
+                }
+                if aw_selector == i {
+                    aw_access = Context::resolve(bindings[i], aw_function);
+                }
+            }
+        }
+    }
+}

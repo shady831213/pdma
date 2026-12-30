@@ -47,7 +47,7 @@ virtual class firmware_test extends management_test;
         wait(cpu.sleeps==1);
         if(!reported || cpu.requests!=0) `uvm_fatal("BOOT","Missing boot report or spurious wake")
         // A quiet socket must not stop the PF or the simulation clock.
-        repeat(64) @(posedge bus.clk);
+        repeat(64) @(posedge bus.admin_clk);
         expect_boot(READY);
         for(int i=0;i<CHANNELS;i++) begin
             bus.transfer(bus.pf,0,window(i)+STATUS_READY_OFFSET,0,data);

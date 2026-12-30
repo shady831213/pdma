@@ -1,42 +1,39 @@
 /// Core-clock firmware and PF apertures. The platform routes only the PF to
 /// the observation port. Permission outputs belong to the channel gate.
 /// Reset with the subsystem, independently of DMA and channel reset.
-pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
-    param CHANNELS     : u32 = 2       ,
-    param CONTEXTS     : u32 = 0       ,
-    param CONTEXT_BASE : u32 = 32'h3000,
-    param PF_ID        : u32 = 0       ,
-    param FIRMWARE_BASE: u32 = 0       ,
-    param CONTROL_BASE : u32 = 32'h2000,
-    param WINDOW_BASE  : u32 = 32'h1000,
+module ManagementRegisters #(
+    param CHANNELS     : u32 = 2                           ,
+    param CONTEXTS     : u32 = 0                           ,
+    param CONTEXT_BASE : u32 = ManagementMap::CONTEXT_BASE ,
+    param PF_ID        : u32 = 0                           ,
+    param FIRMWARE_BASE: u32 = ManagementMap::FIRMWARE_BASE,
+    param CONTROL_BASE : u32 = ManagementMap::CONTROL_BASE ,
+    param WINDOW_BASE  : u32 = ManagementMap::WINDOW_BASE  ,
 ) (
-    clk                    : input   clock                                                      ,
-    rst_n                  : input   reset_async_low                                            ,
-    stopping               : input   logic                                                   = 0,
-    firmware               : modport $std::axi4_lite_if::<B>::slave                             ,
-    pf                     : modport $std::axi4_lite_if::<B>::slave                             ,
-    admin_work_write_enable: output  logic                                                      ,
-    request_irq            : output  logic                                                      ,
-    response_irq           : output  logic                                                      ,
-    event_irq              : output  logic                                                      ,
-    control_enabled        : output  logic                                                      ,
-    address_space          : output  u32                                                        ,
-    pasid                  : output  u32                                                        ,
-    ar_function            : input   u32                                                        ,
-    aw_function            : input   u32                                                        ,
-    ar_selector            : input   u32                                                        ,
-    aw_selector            : input   u32                                                        ,
-    ar_access              : output  Context::Access                                            ,
-    aw_access              : output  Context::Access                                            ,
-    maint_valid            : output  logic                                                      ,
-    maint_abort            : output  logic                                                      ,
-    maint_context          : output  u32                                                        ,
-    maint_channels         : output  logic                             <CHANNELS>               ,
-    maint_ready            : input   logic                                                      ,
-    maint_status           : input   pdma_rtl::MaintenanceState::Status                         ,
-    maint_failed           : input   logic                             <CHANNELS>               ,
-    opened                 : output  logic                             <CHANNELS>               ,
-    owner                  : output  u32                                          [CHANNELS]    ,
+    clk                    : input   clock                                                       ,
+    rst_n                  : input   reset_async_low                                             ,
+    stopping               : input   logic                                                    = 0,
+    firmware               : modport my_common_cell::RegisterPort::slave                         ,
+    pf                     : modport my_common_cell::RegisterPort::slave                         ,
+    admin_work_write_enable: output  logic                                                       ,
+    work_ready             : input   logic                                                       ,
+    memory_ready           : input   logic                                                       ,
+    admin_ready            : input   logic                                                       ,
+    work_send              : output  logic                                                       ,
+    memory_send            : output  logic                                                       ,
+    admin_send             : output  logic                                                       ,
+    to_work                : output  Publication::Work                                           ,
+    to_memory              : output  Publication::Memory                                         ,
+    to_admin               : output  Publication::Admin                                          ,
+    maint_valid            : output  logic                                                       ,
+    maint_abort            : output  logic                                                       ,
+    maint_context          : output  u32                                                         ,
+    maint_channels         : output  logic                              <CHANNELS>               ,
+    maint_ready            : input   logic                                                       ,
+    maint_status           : input   pdma_rtl::MaintenanceState::Status                          ,
+    maint_failed           : input   logic                              <CHANNELS>               ,
+    opened                 : output  logic                              <CHANNELS>               ,
+    owner                  : output  u32                                           [CHANNELS]    ,
 ) {
     alias package Access = pdma_rtl::RegisterAccess;
     alias package L = FirmwareRegistersLayout;
@@ -63,50 +60,66 @@ pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
             $fatal(1, "Invalid management register geometry");
         }
     }
-    var fw_request: my_common_cell::RegisterBus::Request;
-    var pf_request: my_common_cell::RegisterBus::Request;
-    var fw_result : Access::Result                      ;
-    var pf_result : Access::Result                      ;
-    var commit    : logic                               ;
-    var pf_commit : logic                               ;
-    var fw_control: Access::Result                      ;
-    var pf_control: Access::Result                      ;
-    inst writer: ManagementEndpoint::<B> (
-        clk                 ,
-        rst_n               ,
-        stopping            ,
-        axi     : firmware  ,
-        request : fw_request,
-        result  : fw_result ,
-        commit              ,
+    var fw_request   : my_common_cell::RegisterBus::Request;
+    var pf_request   : my_common_cell::RegisterBus::Request;
+    var fw_result    : Access::Result                      ;
+    var pf_result    : Access::Result                      ;
+    var commit       : logic                               ;
+    var pf_commit    : logic                               ;
+    var fw_control   : Access::Result                      ;
+    var pf_control   : Access::Result                      ;
+    var fw_launch    : logic                               ;
+    var pf_publish   : logic                               ;
+    var row_write    : logic                               ;
+    let work_change  : logic                                = to_work.window_write || to_work.response
+        || to_work.event_irq;
+    let memory_change: logic                                = (to_work.window_write && to_work.grant.rebind)
+        || row_write;
+    assign work_send         = fw_launch && work_change;
+    assign memory_send       = fw_launch && memory_change;
+    assign to_memory.rebind  = to_work.window_write && to_work.grant.rebind;
+    assign to_memory.owner   = to_work.grant.owner;
+    assign to_memory.channel = to_work.grant.channel;
+    inst writer: ManagementCommit (
+        clk                                   ,
+        rst_n                                 ,
+        stopping                              ,
+        port    : firmware                    ,
+        publish : work_change || memory_change,
+        idle    : work_ready && memory_ready,
+        launch  : fw_launch                   ,
+        request : fw_request                  ,
+        result  : fw_result                   ,
+        commit                                ,
     );
-    inst observer: ManagementEndpoint::<B> (
-        clk                 ,
-        rst_n               ,
-        stopping            ,
-        axi     : pf        ,
-        request : pf_request,
-        result  : pf_result ,
-        commit  : pf_commit ,
+    inst observer: ManagementCommit (
+        clk                  ,
+        rst_n                ,
+        stopping             ,
+        port    : pf         ,
+        publish : pf_publish ,
+        idle    : admin_ready,
+        launch  : admin_send ,
+        request : pf_request ,
+        result  : pf_result  ,
+        commit  : pf_commit  ,
     );
 
     inst control: ControlRegisters #(
         BASE: CONTROL_BASE,
     ) (
-        clk                             ,
-        rst_n                           ,
-        firmware       : fw_request     ,
-        pf             : pf_request     ,
-        firmware_commit: commit         ,
-        pf_commit                       ,
-        firmware_result: fw_control     ,
-        pf_result      : pf_control     ,
-        request_irq                     ,
-        response_irq                    ,
-        event_irq                       ,
-        enabled        : control_enabled,
-        address_space                   ,
-        pasid                           ,
+        clk                               ,
+        rst_n                             ,
+        firmware       : fw_request       ,
+        pf             : pf_request       ,
+        firmware_commit: commit           ,
+        pf_commit                         ,
+        firmware_result: fw_control       ,
+        pf_result      : pf_control       ,
+        response_irq   : to_work.response ,
+        event_irq      : to_work.event_irq,
+        publish        : pf_publish       ,
+        update         : to_admin         ,
     );
 
     var fw_contexts: Access::Result;
@@ -115,25 +128,21 @@ pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
         COUNT   : CONTEXTS    ,
         CHANNELS              ,
     ) (
-        clk                        ,
-        rst_n                      ,
-        request       : fw_request ,
-        commit                     ,
-        reply         : fw_contexts,
-        owner                      ,
-        ar_function                ,
-        aw_function                ,
-        ar_selector                ,
-        aw_selector                ,
-        ar_access                  ,
-        aw_access                  ,
-        maint_valid                ,
-        maint_abort                ,
-        maint_context              ,
-        maint_channels             ,
-        maint_ready                ,
-        maint_status               ,
-        maint_failed               ,
+        clk                          ,
+        rst_n                        ,
+        request       : fw_request   ,
+        commit                       ,
+        reply         : fw_contexts  ,
+        owner                        ,
+        publish       : row_write    ,
+        update        : to_memory.row,
+        maint_valid                  ,
+        maint_abort                  ,
+        maint_context                ,
+        maint_channels               ,
+        maint_ready                  ,
+        maint_status                 ,
+        maint_failed                 ,
     );
     var boot  : u32           ;
     let report: Access::Result = Access::leaf(
@@ -168,10 +177,12 @@ pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
         }
     }
 
-    var fw_windows: Access::Result [CHANNELS];
-    var pf_windows: Access::Result [CHANNELS];
+    var grants    : Publication::Grant [CHANNELS];
+    var fw_windows: Access::Result     [CHANNELS];
+    var pf_windows: Access::Result     [CHANNELS];
     for i in 0..CHANNELS :channels {
         inst window: ChannelWindow #(
+            INDEX: i                 ,
             BASE : FIRST + i * STRIDE,
             PF_ID                    ,
         ) (
@@ -182,12 +193,15 @@ pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
             commit                        ,
             firmware_result: fw_windows[i],
             pf_result      : pf_windows[i],
+            update         : grants[i]    ,
             opened         : opened[i]    ,
             owner          : owner[i]     ,
         );
     }
     always_comb {
-        fw_result = if fw_control.matched ? fw_control : if report.matched ? report : gate;
+        to_work.grant        = '0;
+        to_work.window_write = 0;
+        fw_result            = if fw_control.matched ? fw_control : if report.matched ? report : gate;
         if fw_contexts.matched {
             fw_result = fw_contexts;
         }
@@ -198,7 +212,9 @@ pub module ManagementRegisters::<B: $std::axi4_lite_prototype> #(
         ;
         for i in 0..CHANNELS {
             if fw_windows[i].matched {
-                fw_result = fw_windows[i];
+                fw_result            = fw_windows[i];
+                to_work.window_write = fw_windows[i].write;
+                to_work.grant        = grants[i];
             }
             if pf_windows[i].matched {
                 pf_result = pf_windows[i];

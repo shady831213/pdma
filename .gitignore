@@ -18,3 +18,7 @@ __pycache__/
 /subsystem/*.f
 /firmware/target/
 /verification/subsystem/target/
+/verification/subsystem/profiles/.build/
+/verification/subsystem/profiles/target/
+/verification/subsystem/profiles/dependencies/
+/verification/subsystem/profiles/*.f

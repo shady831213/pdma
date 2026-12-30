@@ -1,6 +1,6 @@
 module pdma_clock_domain #(
     parameter string NAME="reg",
-    parameter string PATH="uvm_test_top.env.clocks.driver"
+    parameter string ENV_PATH="uvm_test_top.env.clocks"
 ) (
     input wire cold_reset_start,
     output wire clock,
@@ -8,7 +8,7 @@ module pdma_clock_domain #(
     output wire rst_process
 );
     import uvm_pkg::*;
-    jvs_clk_group_if #(.name(NAME),.path(PATH)) group_if();
+    jvs_clk_group_if #(.name(NAME),.path({ENV_PATH,".driver"})) group_if();
     assign clock=group_if.gen_clk_ifs[0].clock;
     assign rst_process=group_if.gen_clk_ifs[0].rst_process;
     // The platform asserts one cold reset across the DUT and its AXI peers.
@@ -21,6 +21,6 @@ module pdma_clock_domain #(
         reset_n <= 1;
     end
     initial begin
-        uvm_config_db#(virtual jvs_gen_clk_if)::set(null,"uvm_test_top.env.clocks",NAME,group_if.gen_clk_ifs[0]);
+        uvm_config_db#(virtual jvs_gen_clk_if)::set(null,ENV_PATH,NAME,group_if.gen_clk_ifs[0]);
     end
 endmodule

@@ -11,7 +11,7 @@ class fatal_test extends control_session;
         word_t error;
         ControlEvent_t consumed;
         int wakes=cpu.sleeps;
-        do @(posedge bus.clk); while(bus.event_irq!==1);
+        do @(posedge bus.work_clk); while(bus.event_irq!==1);
         episodes++;
         if(bus.fatal!==1 || bus.fatal_irq!==0 || bus.opened!=='0 || {bus.irq[0],bus.irq[1]}!=='0 ||
            cpu.fatal_deliveries!=episodes || pf.events_produced()!=1)

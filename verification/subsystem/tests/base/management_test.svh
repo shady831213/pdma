@@ -1,6 +1,7 @@
 virtual class management_test extends uvm_test;
     virtual subsystem_bus bus;
     subsystem_platform platform;
+    pdma_clocks clocks;
     typedef logic [31:0] word_t;
     localparam word_t WINDOWS = 'h1000;
     localparam int CHANNELS = `PDMA_CHANNEL_COUNT;
@@ -18,7 +19,18 @@ virtual class management_test extends uvm_test;
 
     function void build_phase(uvm_phase phase);
         subsystem_configuration cfg=new;
+        pdma_clocks_config cfg_clocks=new;
+        string mode="fixed";
         super.build_phase(phase);
+        void'($value$plusargs("clock_mode=%s",mode));
+        if (mode=="tied") begin
+            cfg_clocks.period_ns='{default:10};
+            cfg_clocks.initial_phase='{default:128};
+        end else cfg_clocks.select_mode(mode);
+        `uvm_info("CLOCKS",$sformatf("mode=%s periods=%p jitter=%p phase=%p reset=%p",mode,
+            cfg_clocks.period_ns,cfg_clocks.jitter,cfg_clocks.initial_phase,cfg_clocks.reset_cycles),UVM_LOW)
+        uvm_config_db#(pdma_clocks_config)::set(this,"clocks","cfg",cfg_clocks);
+        clocks=pdma_clocks::type_id::create("clocks",this);
         configure(cfg);
         cfg.apply_options();
         platform=subsystem_platform::type_id::create("platform",this);
@@ -40,32 +52,33 @@ virtual class management_test extends uvm_test;
 
     task reset_phase(uvm_phase phase);
         phase.raise_objection(this);
-        power_on();
+        initialize_ports();
         phase.drop_objection(this);
     endtask
 
-    task power_on();
+    local task initialize_ports();
         bus.idle(bus.firmware);
         bus.idle(bus.admin);
         bus.idle(bus.pf);
         if((|bus.draining) && bus.quiesce_ack!==1)
             `uvm_fatal("QUIESCE","Physical reset before old owners drained")
-        bus.rst_n = 0;
         bus.draining='0;
         foreach(bus.expected_function[ch]) bus.expected_function[ch]=0;
         bus.bindings.delete();
         bus.quiesce_req = 0;
-        repeat (5) @(posedge bus.clk);
-        bus.rst_n <= 1;
-        repeat (5) @(posedge bus.clk);
+    endtask
+
+    task power_on();
+        initialize_ports();
+        clocks.reset_all();
     endtask
 
     // The platform owns this pin. No hart transaction is required to make progress.
     task await_quiescence();
         repeat (2048) begin
-            @(posedge bus.clk);
+            @(posedge bus.core_clk);
             if (bus.quiesce_ack===1) begin
-                @(negedge bus.clk);
+                @(negedge bus.core_clk);
                 return;
             end
         end

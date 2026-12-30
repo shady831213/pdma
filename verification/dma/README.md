@@ -245,7 +245,7 @@ the placeholder address in an early W notification is never treated as real.
 The native VIP continues to own transaction assembly and memory effects.
 
 `PDMA_SUITE=dut` is the default. Clock period/jitter selfchecks are not instantiated
-in DUT runs; clock/reset integration lives in `env/clocks.svh`. AXI protocol checks,
+in DUT runs; clock/reset integration lives in `../dma_vip/clocks/clocks.svh`. AXI protocol checks,
 DUT assertions and per-source JarvisUK level monitors remain active. Each IRQ
 environment registers its handler on the first `configure_phase`. The binding
 survives subsequent DUT power cycles in the same simulation. JarvisUK dispatches the

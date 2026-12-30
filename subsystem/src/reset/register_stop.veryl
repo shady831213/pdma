@@ -1,0 +1,40 @@
+/// A live idle indication cannot acknowledge a future stop. The two
+/// local ports must first see the cutoff and then retire all obligations.
+/// Both levels remain asserted until coordinated physical reset.
+module RegisterStop (
+    core_clk  : input  'core clock             ,
+    core_rst_n: input  'core reset_async_low   ,
+    stopping  : input  'core logic             ,
+    drained   : output 'core logic             ,
+    reg_clk   : input  'regs clock             ,
+    reg_rst_n : input  'regs reset_async_low   ,
+    empty     : input  'regs logic          <2>,
+    stopped   : output 'regs logic             ,
+) {
+    inst request: $std::synchronizer_basic #(
+        WIDTH : 1,
+        STAGES: 2,
+    ) (
+        i_clk: reg_clk  ,
+        i_rst: reg_rst_n,
+        i_d  : stopping ,
+        o_d  : stopped  ,
+    );
+    var done: 'regs logic;
+    always_ff (reg_clk, reg_rst_n) {
+        if_reset {
+            done = 0;
+        } else if stopped && (&empty) {
+            done = 1;
+        }
+    }
+    inst receipt: $std::synchronizer_basic #(
+        WIDTH : 1,
+        STAGES: 2,
+    ) (
+        i_clk: core_clk  ,
+        i_rst: core_rst_n,
+        i_d  : done      ,
+        o_d  : drained   ,
+    );
+}

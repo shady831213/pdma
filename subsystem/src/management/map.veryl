@@ -1,0 +1,9 @@
+// Native management accesses use a single 32-bit commit, even on
+// platforms with 64-bit DMA registers. Bases are local byte offsets.
+alias package ManagementBus = $std::axi4_lite_pkg::<32, 4, 1>;
+pub package ManagementMap {
+    const FIRMWARE_BASE: u32 = 0;
+    const WINDOW_BASE  : u32 = 32'h1000;
+    const CONTROL_BASE : u32 = 32'h2000;
+    const CONTEXT_BASE : u32 = 32'h3000;
+}

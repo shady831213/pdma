@@ -1,0 +1,45 @@
+/// The memory domain retains its own committed identity. Closing a Work
+/// window never revokes the owner of an outstanding address.
+pub module MemoryBindings #(
+    param CHANNELS: u32 = 2,
+    param CONTEXTS: u32 = 0,
+) (
+    clk        : input  clock                       ,
+    rst_n      : input  reset_async_low             ,
+    valid      : input  logic                       ,
+    update     : input  Publication::Memory         ,
+    ar_channel : input  pdma_rtl::DmaMemory::Channel,
+    aw_channel : input  pdma_rtl::DmaMemory::Channel,
+    ar_function: output u32                         ,
+    aw_function: output u32                         ,
+    ar_selector: input  u32                         ,
+    aw_selector: input  u32                         ,
+    ar_access  : output Context::Access             ,
+    aw_access  : output Context::Access             ,
+) {
+    var owner: u32 [CHANNELS];
+    for i in 0..CHANNELS :channels {
+        always_ff (clk, rst_n) {
+            if_reset {
+                owner[i] = 0;
+            } else if valid && update.rebind && update.channel == i {
+                owner[i] = update.owner;
+            }
+        }
+    }
+    inst routing : FunctionRouting #( CHANNELS ) ( owner, ar_channel, aw_channel, ar_function, aw_function );
+    inst contexts: MemoryContexts #(
+        COUNT: CONTEXTS,
+    ) (
+        clk                                 ,
+        rst_n                               ,
+        write      : valid && !update.rebind,
+        update     : update.row             ,
+        ar_function                         ,
+        aw_function                         ,
+        ar_selector                         ,
+        aw_selector                         ,
+        ar_access                           ,
+        aw_access                           ,
+    );
+}

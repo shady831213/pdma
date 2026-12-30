@@ -1,6 +1,7 @@
 /// A channel binding survives a close. Firmware must close and drain the
 /// channel before rebinding it. Only the owner can observe the ready bit.
 module ChannelWindow #(
+    param INDEX: u32 = 0,
     param BASE : u32 = 0,
     param PF_ID: u32 = 0,
 ) (
@@ -11,6 +12,7 @@ module ChannelWindow #(
     commit         : input  logic                               ,
     firmware_result: output pdma_rtl::RegisterAccess::Result    ,
     pf_result      : output pdma_rtl::RegisterAccess::Result    ,
+    update         : output Publication::Grant                  ,
     opened         : output logic                               ,
     owner          : output u32                                 ,
 ) {
@@ -34,6 +36,10 @@ module ChannelWindow #(
         !opened && L::CONTROL_OWNER_WRITE,
         L::CONTROL_OWNER_WRITABLE,
     );
+    assign update.channel  = INDEX as pdma_rtl::DmaMemory::Channel;
+    assign update.rebind   = binding.write;
+    assign update.owner    = if binding.write ? binding.value[31:0] : owner;
+    assign update.opened   = if control.write ? control.value[0] : opened;
     assign firmware_result = if control.matched ? control : binding;
     assign pf_result       = Access::leaf(
         pf,

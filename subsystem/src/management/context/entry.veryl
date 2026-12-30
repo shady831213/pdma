@@ -7,6 +7,7 @@ module ContextEntry #(
     commit : input  logic                               ,
     pending: input  logic                               ,
     reply  : output pdma_rtl::RegisterAccess::Result    ,
+    publish: output logic                               ,
     binding: output Context::Binding                    ,
 ) {
     alias package L = ContextEntryRegistersLayout;
@@ -48,7 +49,8 @@ module ContextEntry #(
             && (!request.data[0] || Context::legal(binding.address_space, binding.pasid)),
         L::VALID_WRITABLE,
     );
-    assign reply = if owner.matched ? owner : if mode.matched ? mode : if pasid.matched ? pasid : valid;
+    assign publish = valid.write;
+    assign reply   = if owner.matched ? owner : if mode.matched ? mode : if pasid.matched ? pasid : valid;
     always_ff (clk, rst_n) {
         if_reset {
             binding = '0;

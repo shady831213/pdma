@@ -16,9 +16,9 @@ class quiesce_wait_test extends control_session;
         flow_.open(job);
         bus.work_active=1;
         flow_.submit();
-        do @(posedge bus.clk); while(!(bus.memory.arvalid && bus.memory.arready &&
+        do @(posedge bus.bus_clk); while(!(bus.memory.arvalid && bus.memory.arready &&
                                        bus.memory.araddr==job.source_address));
-        @(negedge bus.clk);
+        @(negedge bus.core_clk);
         bus.quiesce_req=1;
         await_quiescence();
         if(job.read_fence(flow_.memory)!==0) `uvm_fatal("QUIESCE","Passed an unsatisfied Wait")

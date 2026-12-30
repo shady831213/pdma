@@ -1,0 +1,72 @@
+// One 32-bit register operation at a time, including either half of a
+// 64-bit AXI-Lite bus. The scenario holds the request until complete.
+package Probe {
+    struct Request {
+        address: u32     ,
+        data   : u32     ,
+        write  : logic   ,
+        status : logic<2>,
+        valid  : logic   ,
+    }
+    function read (
+        address: input u64     ,
+        status : input logic<2>,
+    ) -> Request {
+        return Request'{address: address as u32, data: 0, write: 0, status: status, valid: 1};
+    }
+    function write (
+        address: input u64,
+        data   : input u32,
+    ) -> Request {
+        return Request'{address: address as u32, data: data, write: 1, status: 0, valid: 1};
+    }
+}
+
+module ProfileAccess::<B: $std::axi4_lite_prototype> (
+    clk     : input   clock                              ,
+    rst_n   : input   reset_async_low                    ,
+    bus     : modport $std::axi4_lite_if::<B>::master    ,
+    request : input   Probe::Request                     ,
+    complete: output  logic                              ,
+    data    : output  u32                             = _,
+) {
+    let upper    : logic = B::DATA_WIDTH_BYTES == 8 && request.address[2];
+    var addressed: logic;
+    var sent     : logic;
+    assign bus.araddr  = request.address;
+    assign bus.arprot  = 0;
+    assign bus.awaddr  = request.address;
+    assign bus.awprot  = 0;
+    assign bus.wdata   = if upper ?
+        (request.data as u64 << 32) as (B::DATA_WIDTH_BYTES * 8)
+    :
+        request.data as (B::DATA_WIDTH_BYTES * 8)
+    ;
+    assign bus.wstrb   = if upper ? 8'hf0 as B::DATA_WIDTH_BYTES : 8'h0f as B::DATA_WIDTH_BYTES;
+    assign bus.arvalid = request.valid && !request.write && !addressed;
+    assign bus.awvalid = request.valid && request.write && !addressed;
+    assign bus.wvalid  = request.valid && request.write && !sent;
+    assign bus.rready  = 1;
+    assign bus.bready  = 1;
+    assign complete    = bus.rvalid || bus.bvalid;
+    assign data        = if upper ? ((bus.rdata as u64) >> 32) as u32 : bus.rdata as u32;
+    always_ff (clk, rst_n) {
+        if_reset {
+            addressed = 0;
+            sent      = 0;
+        } else if complete {
+            $assert(request.valid && addressed && (sent == request.write), "ONE_RESPONSE_PER_OFFER");
+            $assert(bus.bvalid == request.write && bus.rvalid != request.write, "RESPONSE_DIRECTION");
+            $assert((if request.write ? bus.bresp as 2 : bus.rresp as 2) == request.status, "PERMISSION_STATUS");
+            addressed = 0;
+            sent      = 0;
+        } else {
+            if (bus.arvalid && bus.arready) || (bus.awvalid && bus.awready) {
+                addressed = 1;
+            }
+            if bus.wvalid && bus.wready {
+                sent = 1;
+            }
+        }
+    }
+}

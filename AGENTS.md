@@ -58,10 +58,16 @@ Do not restore their compatibility interfaces without a user request.
 
 The executable model is under `model/modeling`; read its `AGENTS.md` for model work.
 RTL preparation is under `rtl`, `verification/dma`, `impl/dma` and `tools/rtl-flow`.
-The next phase (2026-12-28) adds a separately composable managed subsystem.
+The managed subsystem is a separate composition of the DMA and peripheral hardware.
 Keep CPU implementation, boot storage, platform address decoding and interrupt
 delivery outside PDMA RTL. See `docs/rtl/subsystem.md` for the boundary.
 `rtl/` remains the DMA package. `subsystem/` consumes it as a native dependency.
+`ManagedSubsystem` retains four clock domains. PF and Work share Work,
+firmware management and Admin share Admin, and the core and memory bus
+each have their own clock. Preserve the destination acknowledgement before
+successful management write responses, and drain both register domains plus
+DMA memory before acknowledging platform quiescence. Keep external consumer
+profiles in `verification/subsystem/profiles`, outside the reusable package.
 Physical application tops live in `integration/{dma,subsystem}` so a dependency
 does not acquire mutually exclusive tops. `firmware/` contains the bare-metal
 library and reference board. The Terminus host adapter and system testbench

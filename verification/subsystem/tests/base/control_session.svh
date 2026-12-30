@@ -44,7 +44,7 @@ virtual class control_session extends firmware_test;
         sent++;
         pf.submit(id,target,opcode,channel,selector,attrs);
         pf.notify_firmware();
-        repeat(2) do @(posedge bus.clk); while(bus.response_irq!==1);
+        pf.wait_response();
         response=pf.peek();
         if(ControlResponse_get_id(response)!==id || ControlResponse_get_status(response)!==expected ||
            pf.consumed()!=sent)

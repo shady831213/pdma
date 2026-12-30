@@ -1,0 +1,361 @@
+// Exercise the public composition, without importing the reference board.
+// The last channel performs Copy, optional AtomicSwap and Fence, then resets.
+#[test(managed_subsystem_configuration)]
+module ManagedConfigurationTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var stop_on_atomic: logic   ;
+    var done          : logic<3>;
+    // The platform supplies the actual memory bus, including ID capacity.
+    alias package Small = $std::axi4_pkg::<64, 4, 1, 35, 1, 2, 35, 2>;
+    alias package Medium = $std::axi4_pkg::<64, 16, 3, 35, 1, 2, 35, 2>;
+    alias package Wide = $std::axi4_pkg::<64, 64, 4, 35, 1, 2, 35, 2>;
+    inst single: ManagedConfigurationCase::<1, 4, Small> #(
+        FUNCTIONS: 1,
+        PF_ID    : 0,
+        CONTEXTS : 0,
+    ) (
+        clk                    ,
+        stop_on_atomic         ,
+        rst_n         : rst    ,
+        done          : done[0],
+    );
+    inst odd: ManagedConfigurationCase::<3, 8, Medium> #(
+        FUNCTIONS: 3   ,
+        PF_ID    : 2   ,
+        CONTEXTS : 5   ,
+        ATOMIC32 : true,
+    ) (
+        clk                    ,
+        stop_on_atomic         ,
+        rst_n         : rst    ,
+        done          : done[1],
+    );
+    inst wide: ManagedConfigurationCase::<8, 8, Wide> #(
+        FUNCTIONS: 4   ,
+        PF_ID    : 0   ,
+        CONTEXTS : 1   ,
+        ATOMIC32 : true,
+        ATOMIC64 : true,
+    ) (
+        clk                    ,
+        stop_on_atomic         ,
+        rst_n         : rst    ,
+        done          : done[2],
+    );
+    initial {
+        // Repeat from physical reset. This time stop between the two
+        // returns instead of allowing the successor Fence to run.
+        for scenario in 0..2 {
+            stop_on_atomic = scenario != 0;
+            rst.assert();
+            for i in 0..2048 {
+                clk.next();
+                if &done {
+                    break;
+                }
+            }
+            $assert(done[0], "SINGLE_FUNCTION_NO_TABLE");
+            $assert(done[1], "NONZERO_PF_AND_ODD_COUNTS");
+            $assert(done[2], "WIDE_ATOMIC_PROFILE");
+        }
+        $finish();
+    }
+}
+
+module ManagedConfigurationCase::<CHANNELS: u32, REG_BYTES: u32, Mem: $std::axi4_prototype> #(
+    param FUNCTIONS: u32   = 1    ,
+    param PF_ID    : u32   = 0    ,
+    param CONTEXTS : u32   = 0    ,
+    param ATOMIC32 : bbool = false,
+    param ATOMIC64 : bbool = false,
+) (
+    clk           : input  clock          ,
+    rst_n         : input  reset_async_low,
+    stop_on_atomic: input  logic          ,
+    done          : output logic          ,
+) {
+    alias package ManagementBus = $std::axi4_lite_pkg::<32, 4, 1>;
+    alias package Cfg = $std::axi4_lite_pkg::<32, REG_BYTES, 1>;
+    alias package D = pdma_rtl::DmaDiscoveryLayout;
+    alias package W = pdma_subsystem::ChannelWindowRegistersLayout;
+    const WINDOWS: u32 = 32'h5000;
+    const TABLE  : u32 = 32'h8000;
+    const LAST   : u32 = WINDOWS
+        + (W::windows_offset(CHANNELS as u64) + (CHANNELS - 1) as u64 * W::windows_stride(CHANNELS as u64)
+            + pdma_subsystem::ChannelWindowBlockLayout::STATUS_READY_OFFSET) as u32;
+    const CAPS   : u32 = (if ATOMIC32 ? 1 << D::CAPABILITIES_ATOMIC32_LSB : 0)
+        | (if ATOMIC64 ? 1 << D::CAPABILITIES_ATOMIC64_LSB : 0);
+    inst work_cfg: $std::axi4_lite_if::<Cfg>;
+    inst admin   : $std::axi4_lite_if::<Cfg>;
+    inst firmware: $std::axi4_lite_if::<ManagementBus>;
+    inst pf      : $std::axi4_lite_if::<ManagementBus>;
+    inst memory  : $std::axi4_if::<Mem>;
+    assign pf.arid       = 0;
+    assign pf.awid       = 0;
+    assign firmware.arid = 0;
+    assign firmware.awid = 0;
+    assign admin.arid    = 0;
+    assign admin.awid    = 0;
+    assign work_cfg.arid = 0;
+    assign work_cfg.awid = 0;
+    // Exercise the highest real channel and row, including non-power-of-two
+    // configurations. Hold other masters idle after the four discovery reads.
+    alias package DM = pdma_rtl::DmaRegistersLayout;
+    alias package DA = pdma_rtl::DmaAdminLayout;
+    alias package CH = pdma_rtl::ChannelBlockLayout;
+    alias package Window = pdma_subsystem::ChannelWindowBlockLayout;
+    alias package CT = pdma_subsystem::ContextTableRegistersLayout;
+    alias package Row = pdma_subsystem::ContextEntryRegistersLayout;
+    const INDEX   : u32 = CHANNELS - 1;
+    const CLIENT  : u32 = if FUNCTIONS == 1 ? 0 : if PF_ID == FUNCTIONS - 1 ? 1 : FUNCTIONS - 1;
+    const SELECTOR: u32 = if CONTEXTS == 0 ? 0 : CONTEXTS - 1;
+    const ENTRY   : u64 = if CONTEXTS == 0 ?
+        0
+    :
+        TABLE as u64 + CT::entries_offset(CONTEXTS as u64, 1) + SELECTOR as u64 * CT::entries_stride(CONTEXTS as u64, 1)
+    ;
+    const WINDOW  : u64 = LAST as u64 - Window::STATUS_READY_OFFSET;
+    const CHANNEL : u64 = DM::channels_offset(CHANNELS as u64) + INDEX as u64 * DM::channels_stride(CHANNELS as u64);
+    const RESET   : u64 = DM::admin_offset(CHANNELS as u64) + DA::channels_offset(CHANNELS as u64) + INDEX as u64
+        * DA::channels_stride(CHANNELS as u64) + pdma_rtl::ChannelAdminLayout::RESET_OFFSET;
+    const TAG     : u32 = 20'h53129;
+    enum Phase {
+        ProbeAll,
+        Bind,
+        Owner,
+        Space,
+        Pasid,
+        Publish,
+        Open,
+        RejectPeer,
+        Capacity,
+        ContextId,
+        Producer,
+        Enable,
+        WaitFence,
+        Close,
+        Reset,
+        Poll,
+        Invalidate,
+        Denied,
+        Stop,
+    }
+    var phase   : Phase                ;
+    var checked : logic         <4>    ;
+    var wr      : Probe::Request       ;
+    var ar      : Probe::Request       ;
+    var fw      : Probe::Request       ;
+    var host    : Probe::Request       ;
+    var complete: logic         <4>    ;
+    var reply   : u32               [4];
+    inst work_agent: ProfileAccess::<Cfg> (
+        clk                  ,
+        rst_n                ,
+        bus     : work_cfg   ,
+        request : wr         ,
+        complete: complete[0],
+        data    : reply[0]   ,
+    );
+    inst admin_agent: ProfileAccess::<Cfg> (
+        clk                  ,
+        rst_n                ,
+        bus     : admin      ,
+        request : ar         ,
+        complete: complete[1],
+        data    : reply[1]   ,
+    );
+    inst fw_agent: ProfileAccess::<ManagementBus> (
+        clk                  ,
+        rst_n                ,
+        bus     : firmware   ,
+        request : fw         ,
+        complete: complete[2],
+        data    : reply[2]   ,
+    );
+    inst pf_agent: ProfileAccess::<ManagementBus> (
+        clk                  ,
+        rst_n                ,
+        bus     : pf         ,
+        request : host       ,
+        complete: complete[3],
+        data    : reply[3]   ,
+    );
+    var ack           : logic                             ;
+    var fenced        : logic                             ;
+    var fatal         : logic                             ;
+    var ar_access     : pdma_subsystem::Context::Access   ;
+    var aw_access     : pdma_subsystem::Context::Access   ;
+    var ar_function   : u32                               ;
+    var aw_function   : u32                               ;
+    var atop          : logic                          <6>;
+    var returns       : logic                          <2>;
+    let interrupt_swap: logic                              = stop_on_atomic && ATOMIC32;
+    let stop          : logic                              = if interrupt_swap ? (|returns) : phase == Phase::Stop;
+    assign done = stop && ack;
+
+    always_comb {
+        wr   = '0;
+        ar   = '0;
+        fw   = '0;
+        host = '0;
+        case phase {
+            Phase::ProbeAll: {
+                if !checked[0] {
+                    wr = Probe::read(D::CHANNEL_NUM_OFFSET, 0);
+                }
+                if !checked[1] {
+                    ar = Probe::read(D::CAPABILITIES_OFFSET, 0);
+                }
+                if !checked[2] {
+                    fw = Probe::read(
+                        TABLE as u64 + pdma_subsystem::ContextManagementRegistersLayout::CAPACITY_OFFSET,
+                        0,
+                    );
+                }
+                if !checked[3] {
+                    host = Probe::read(LAST as u64, if PF_ID != 0 ? 2'b10 : 0);
+                }
+            }
+            Phase::Bind                     : fw = Probe::write(WINDOW + Window::CONTROL_OWNER_OFFSET, CLIENT);
+            Phase::Owner                    : fw = Probe::write(ENTRY + Row::OWNER_OFFSET, CLIENT);
+            Phase::Space                    : fw = Probe::write(
+                ENTRY + Row::ATTRIBUTES_ADDRESS_SPACE_OFFSET,
+                pdma_subsystem::ContextAddressSpace::PASID,
+            );
+            Phase::Pasid                    : fw = Probe::write(ENTRY + Row::ATTRIBUTES_PASID_OFFSET, TAG);
+            Phase::Publish                  : fw = Probe::write(ENTRY + Row::VALID_OFFSET, 1);
+            Phase::Open                     : fw = Probe::write(WINDOW + Window::CONTROL_OPEN_OFFSET, 1);
+            Phase::RejectPeer, Phase::Denied: wr = Probe::read(CHANNEL + CH::COMMAND_CAPACITY_OFFSET, 2'b11);
+            Phase::Capacity                 : wr = Probe::write(CHANNEL + CH::COMMAND_CAPACITY_OFFSET, 4);
+            Phase::ContextId                : wr = Probe::write(
+                CHANNEL + CH::CONTROL_CONFIG_RING_CONTEXT_OFFSET,
+                SELECTOR,
+            );
+            Phase::Producer                 : wr = Probe::write(
+                CHANNEL + CH::COMMAND_PRODUCER_OFFSET,
+                if ATOMIC32 ? 3 : 2,
+            );
+            Phase::Enable                   : wr = Probe::write(CHANNEL + CH::CONTROL_CONFIG_ENABLE_OFFSET, 1);
+            Phase::Close                    : fw = Probe::write(WINDOW + Window::CONTROL_OPEN_OFFSET, 0);
+            Phase::Reset                    : ar = Probe::write(RESET, 1);
+            Phase::Poll                     : ar = Probe::read(RESET, 0);
+            Phase::Invalidate               : fw = Probe::write(ENTRY + Row::VALID_OFFSET, 0);
+            default                         : {}
+        }
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            phase   = Phase::ProbeAll;
+            checked = 0;
+        } else {
+            $assert(!fatal, "NO_PROFILE_FATAL");
+            if interrupt_swap {
+                $assert(!ack || (&returns), "STOP_WAITS_FOR_BOTH_RETURNS");
+                $assert(!fenced, "NO_FENCE_AFTER_ATOMIC_STOP");
+            }
+            if phase == Phase::ProbeAll {
+                checked |= complete;
+                if complete[0] {
+                    $assert(reply[0] == CHANNELS, "PROFILE_CHANNELS");
+                }
+                if complete[1] {
+                    $assert(reply[1] == CAPS, "PROFILE_CAPABILITIES");
+                }
+                if complete[2] {
+                    $assert(reply[2] == CONTEXTS, "PROFILE_CONTEXTS");
+                }
+                if complete[3] {
+                    $assert(reply[3] == 0, "PROFILE_INITIAL_GRANT");
+                }
+                if &checked {
+                    phase = Phase::Bind;
+                }
+            } else if phase == Phase::WaitFence {
+                if fenced {
+                    phase = Phase::Close;
+                }
+            } else if |complete {
+                case phase {
+                    Phase::Bind: phase = if CONTEXTS == 0 ? Phase::Open : Phase::Owner;
+                    Phase::Open: phase = if FUNCTIONS == 1 ? Phase::Capacity : Phase::RejectPeer;
+                    Phase::Poll: if reply[1] == 0 {
+                        phase = if CONTEXTS == 0 ? Phase::Denied : Phase::Invalidate;
+                    }
+                    default    : phase = ((phase as u32) + 1) as Phase;
+                }
+            }
+        }
+    }
+    inst dut: pdma_subsystem::ManagedSubsystem::<Cfg, Mem, 4, 3> #(
+        CHANNELS                  ,
+        FUNCTIONS                 ,
+        PF_ID                     ,
+        CONTEXTS                  ,
+        WINDOW_BASE      : WINDOWS,
+        CONTEXT_BASE     : TABLE  ,
+        PREFETCH_DEPTH   : 1      ,
+        READ_OUTSTANDING : 3      ,
+        WRITE_OUTSTANDING: 2      ,
+        REQUEST_DEPTH    : 4      ,
+        RECEIPT_DEPTH    : 4      ,
+        ATOMIC32                  ,
+        ATOMIC64                  ,
+    ) (
+        core_clk   : clk  ,
+        core_rst_n : rst_n,
+        work_clk   : clk  ,
+        work_rst_n : rst_n,
+        admin_clk  : clk  ,
+        admin_rst_n: rst_n,
+        bus_clk    : clk  ,
+        bus_rst_n  : rst_n,
+
+        quiesce_req            : stop                                          ,
+        quiesce_ack            : ack                                           ,
+        admin                                                                  ,
+        work_cfg                                                               ,
+        work_ar_function       : if phase == Phase::RejectPeer ? PF_ID : CLIENT,
+        work_aw_function       : CLIENT                                        ,
+        firmware                                                               ,
+        pf                                                                     ,
+        memory                                                                 ,
+        awatop                 : atop                                          ,
+        memory_ar_access       : ar_access                                     ,
+        memory_aw_access       : aw_access                                     ,
+        memory_ar_function     : ar_function                                   ,
+        memory_aw_function     : aw_function                                   ,
+        request_irq            : _                                             ,
+        response_irq           : _                                             ,
+        event_irq              : _                                             ,
+        control_enabled        : _                                             ,
+        address_space          : _                                             ,
+        pasid                  : _                                             ,
+        opened                 : _                                             ,
+        owner                  : _                                             ,
+        admin_work_write_enable: _                                             ,
+        irq                    : _                                             ,
+        fatal                  : fatal                                         ,
+        fatal_irq              : _                                             ,
+    );
+    inst target: ProfileMemory::<Mem> #(
+        CLIENT                   ,
+        INDEX                    ,
+        SELECTOR                 ,
+        TAG                      ,
+        TRANSLATED: CONTEXTS != 0,
+        ATOMIC32                 ,
+        ATOMIC64                 ,
+    ) (
+        clk                ,
+        rst_n              ,
+        axi        : memory,
+        ar_function        ,
+        aw_function        ,
+        ar_access          ,
+        aw_access          ,
+        atop               ,
+        fenced             ,
+        returns            ,
+    );
+}

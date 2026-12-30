@@ -3,39 +3,45 @@
 pub module ManagedReference #(
     param CONTEXTS: u32 = 0,
 ) (
-    clk  : input clock          ,
-    rst_n: input reset_async_low,
+    core_clk   : input 'core_domain  clock          ,
+    core_rst_n : input 'core_domain  reset_async_low,
+    work_clk   : input 'work_domain  clock          ,
+    work_rst_n : input 'work_domain  reset_async_low,
+    admin_clk  : input 'admin_domain clock          ,
+    admin_rst_n: input 'admin_domain reset_async_low,
+    bus_clk    : input 'bus          clock          ,
+    bus_rst_n  : input 'bus          reset_async_low,
     /// Platform stops new issuers and holds the request through reset.
-    quiesce_req       : input   logic                                                                      ,
-    quiesce_ack       : output  logic                                                                      ,
-    admin             : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    firmware          : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    pf                : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    work_ar_function  : input   u32                                                                        ,
-    work_aw_function  : input   u32                                                                        ,
-    work_cfg          : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    memory            : modport $std::axi4_if::<$std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>>::master       ,
-    memory_ar_access  : output  Context::Access                                                            ,
-    memory_aw_access  : output  Context::Access                                                            ,
-    memory_ar_function: output  u32                                                                        ,
-    memory_aw_function: output  u32                                                                        ,
-    request_irq       : output  logic                                                                      ,
-    response_irq      : output  logic                                                                      ,
-    event_irq         : output  logic                                                                      ,
-    control_enabled   : output  logic                                                                      ,
-    address_space     : output  u32                                                                        ,
-    pasid             : output  u32                                                                        ,
-    gate              : output  logic                                                                      ,
-    opened            : output  logic                                                               <2>    ,
-    owner             : output  u32                                                                     [2],
-    irq               : output  logic                                                               <2> [2],
-    fatal_irq         : output  logic                                                                      ,
-    fatal             : output  logic                                                                      ,
+    quiesce_req: input  'core_domain logic,
+    quiesce_ack: output 'core_domain logic,
+
+    admin           : modport 'admin_domain $std::axi4_lite_if::<ManagementBus>::slave,
+    firmware        : modport 'admin_domain $std::axi4_lite_if::<ManagementBus>::slave,
+    pf              : modport 'work_domain  $std::axi4_lite_if::<ManagementBus>::slave,
+    work_ar_function: input   'work_domain  u32                                       ,
+    work_aw_function: input   'work_domain  u32                                       ,
+    work_cfg        : modport 'work_domain  $std::axi4_lite_if::<ManagementBus>::slave,
+
+    memory            : modport 'bus $std::axi4_if::<ReferenceMemory>::master,
+    memory_ar_access  : output  'bus Context::Access                         ,
+    memory_aw_access  : output  'bus Context::Access                         ,
+    memory_ar_function: output  'bus u32                                     ,
+    memory_aw_function: output  'bus u32                                     ,
+
+    request_irq    : output 'admin_domain logic,
+    response_irq   : output 'work_domain  logic,
+    event_irq      : output 'work_domain  logic,
+    control_enabled: output 'admin_domain logic,
+    address_space  : output 'admin_domain u32  ,
+    pasid          : output 'admin_domain u32  ,
+
+    gate     : output 'core_domain logic                                                      ,
+    opened   : output 'core_domain logic<ReferenceBoard::CHANNELS>                            ,
+    owner    : output 'core_domain u32                             [ReferenceBoard::CHANNELS] ,
+    irq      : output 'core_domain logic<ReferenceBoard::CHANNELS> [ReferenceBoard::FUNCTIONS],
+    fatal_irq: output 'core_domain logic                                                      ,
+    fatal    : output 'core_domain logic                                                      ,
 ) {
-    alias package Reg = $std::axi4_lite_pkg::<32, 4, 1>;
-    alias package Mem = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
-    const CHANNELS : u32 = 2;
-    const FUNCTIONS: u32 = 2;
     // This board decodes a single 4 KiB context page. With no table the
     // aperture contains only the capacity register.
     if CONTEXTS != 0 :check_context_page {
@@ -45,200 +51,45 @@ pub module ManagedReference #(
             }
         }
     }
-    var stopping      : logic   ;
-    var memory_drained: logic   ;
-    var register_idle : logic<4>;
-    always_ff (clk, rst_n) {
-        if_reset {
-            stopping    = 0;
-            quiesce_ack = 0;
-        } else {
-            if quiesce_req {
-                stopping = 1;
-            }
-            if stopping && memory_drained && (&register_idle) {
-                quiesce_ack = 1;
-            }
-        }
-    }
+    inst system: ManagedSubsystem::<ManagementBus, ReferenceMemory> #(
+        CHANNELS : ReferenceBoard::CHANNELS ,
+        FUNCTIONS: ReferenceBoard::FUNCTIONS,
+        CONTEXTS                            ,
+    ) (
+        core_clk     ,
+        core_rst_n   ,
+        work_clk     ,
+        work_rst_n   ,
+        admin_clk    ,
+        admin_rst_n  ,
+        bus_clk      ,
+        bus_rst_n    ,
 
-    inst admin_bus: $std::axi4_lite_if::<Reg>;
-    assign admin_bus.awid = 0;
-    assign admin_bus.arid = 0;
-    inst admin_stop: QuiescePort::<Reg> (
-        clk                       ,
-        rst_n                     ,
-        stopping                  ,
-        host    : admin           ,
-        target  : admin_bus       ,
-        empty   : register_idle[0],
-    );
-    inst firmware_bus: $std::axi4_lite_if::<Reg>;
-    assign firmware_bus.awid = 0;
-    assign firmware_bus.arid = 0;
-    inst firmware_stop: QuiescePort::<Reg> (
-        clk                       ,
-        rst_n                     ,
-        stopping                  ,
-        host    : firmware        ,
-        target  : firmware_bus    ,
-        empty   : register_idle[1],
-    );
-    inst pf_bus       : $std::axi4_lite_if::<Reg>;
-    assign pf_bus.awid = 0;
-    assign pf_bus.arid = 0;
-    inst pf_stop: QuiescePort::<Reg> (
-        clk                       ,
-        rst_n                     ,
-        stopping                  ,
-        host    : pf              ,
-        target  : pf_bus          ,
-        empty   : register_idle[2],
-    );
-    inst work_cfg_bus: $std::axi4_lite_if::<Reg>;
-    assign work_cfg_bus.awid = 0;
-    assign work_cfg_bus.arid = 0;
-    inst work_cfg_stop: QuiescePort::<Reg> (
-        clk                       ,
-        rst_n                     ,
-        stopping                  ,
-        host    : work_cfg        ,
-        target  : work_cfg_bus    ,
-        empty   : register_idle[3],
-    );
-
-    var maint_valid   : logic                                       ;
-    var maint_abort   : logic                                       ;
-    var maint_context : u32                                         ;
-    var maint_channels: logic                             <CHANNELS>;
-    var maint_ready   : logic                                       ;
-    var maint_status  : pdma_rtl::MaintenanceState::Status          ;
-    var maint_failed  : logic                             <CHANNELS>;
-    var ar_owner      : u32                                         ;
-    var ar_lookup     : Context::Access                             ;
-    inst ar_identity: MemoryIdentity #(
-        FUNCTIONS  ,
-    ) (
-        clk                            ,
-        rst_n                          ,
-        valid      : memory.arvalid    ,
-        ready      : memory.arready    ,
-        owner      : ar_owner          ,
-        lookup     : ar_lookup         ,
-        function_id: memory_ar_function,
-        access     : memory_ar_access  ,
-    );
-    var aw_owner : u32            ;
-    var aw_lookup: Context::Access;
-    inst aw_identity: MemoryIdentity #(
-        FUNCTIONS  ,
-    ) (
-        clk                            ,
-        rst_n                          ,
-        valid      : memory.awvalid    ,
-        ready      : memory.awready    ,
-        owner      : aw_owner          ,
-        lookup     : aw_lookup         ,
-        function_id: memory_aw_function,
-        access     : memory_aw_access  ,
-    );
-    inst registers: ManagementRegisters::<Reg> #(
-        CHANNELS  ,
-        CONTEXTS  ,
-    ) (
-        clk                                         ,
-        rst_n                                       ,
-        stopping                                    ,
-        firmware               : firmware_bus       ,
-        pf                     : pf_bus             ,
-        request_irq                                 ,
-        response_irq                                ,
-        event_irq                                   ,
-        control_enabled                             ,
-        address_space                               ,
-        pasid                                       ,
-        ar_function            : ar_owner           ,
-        aw_function            : aw_owner           ,
-        ar_selector            : memory.aruser[31:0],
-        aw_selector            : memory.awuser[31:0],
-        ar_access              : ar_lookup          ,
-        aw_access              : aw_lookup          ,
-        maint_valid                                 ,
-        maint_abort                                 ,
-        maint_context                               ,
-        maint_channels                              ,
-        maint_ready                                 ,
-        maint_status                                ,
-        maint_failed                                ,
-        admin_work_write_enable: gate               ,
-        opened                                      ,
-        owner                                       ,
-    );
-    inst work       : $std::axi4_lite_if::<Reg>;
-    // AXI4-Lite carries no transaction IDs.
-    assign work.awid = 0;
-    assign work.arid = 0;
-    // The platform authenticates the caller. A diagnostic owner value
-    // outside this board's Function range cannot enable a Work window.
-    var granted: logic<CHANNELS>;
-    for ch in 0..CHANNELS :grants {
-        assign granted[ch] = opened[ch] && owner[ch] <: FUNCTIONS;
-    }
-    inst permissions: WorkPort::<Reg> #(
-        CHANNELS  ,
-    ) (
-        clk                          ,
-        rst_n                        ,
-        opened     : granted         ,
+        quiesce_req                  ,
+        quiesce_ack                  ,
+        admin                        ,
+        firmware                     ,
+        pf                           ,
+        work_ar_function             ,
+        work_aw_function             ,
+        work_cfg                     ,
+        memory                       ,
+        awatop                 : _   ,
+        memory_ar_access             ,
+        memory_aw_access             ,
+        memory_ar_function           ,
+        memory_aw_function           ,
+        request_irq                  ,
+        response_irq                 ,
+        event_irq                    ,
+        control_enabled              ,
+        address_space                ,
+        pasid                        ,
+        admin_work_write_enable: gate,
+        opened                       ,
         owner                        ,
-        ar_function: work_ar_function,
-        aw_function: work_aw_function,
-        host       : work_cfg_bus    ,
-        dma        : work            ,
-    );
-    alias package M = pdma_rtl::DmaMemory;
-    var channel_irq: logic<CHANNELS>;
-    inst routing: FunctionRouting #(
-        CHANNELS   ,
-        FUNCTIONS  ,
-    ) (
-        owner                                                       ,
-        ar_channel : memory.aruser[M::USER_BITS - 1:M::CONTEXT_BITS],
-        aw_channel : memory.awuser[M::USER_BITS - 1:M::CONTEXT_BITS],
-        channel_irq                                                 ,
-        ar_function: ar_owner                                       ,
-        aw_function: aw_owner                                       ,
-        irq                                                         ,
-    );
-    inst dma: pdma_rtl::ManagedDma::<Reg, Mem, 8, 8> #(
-        CHANNEL_COUNT: CHANNELS,
-    ) (
-        work_clk               : clk        ,
-        work_rst_n             : rst_n      ,
-        admin_clk              : clk        ,
-        admin_rst_n            : rst_n      ,
-        bus_clk                : clk        ,
-        bus_rst_n              : rst_n      ,
-        core_clk               : clk        ,
-        core_rst_n             : rst_n      ,
-        work_cfg               : work       ,
-        admin_cfg              : admin_bus  ,
-        memory_stop            : stopping   ,
-        memory_drained                      ,
-        admin_work_write_enable: gate       ,
-        memory                              ,
-        timer_available        : 1'b0       ,
-        timer_value            : 64'd0      ,
-        maint_valid                         ,
-        maint_abort                         ,
-        maint_context                       ,
-        maint_channels                      ,
-        maint_ready                         ,
-        maint_status                        ,
-        maint_failed                        ,
-        irq                    : channel_irq,
-        fatal                               ,
-        fatal_irq                           ,
-        awatop                 : _          ,
+        irq                          ,
+        fatal_irq                    ,
+        fatal                        ,
     );
 }

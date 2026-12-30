@@ -20,7 +20,7 @@ endclass
 
 class pdma_clocks_config extends uvm_object;
     `uvm_object_utils(pdma_clocks_config)
-    // Array indices are reg, core, bus. Only the test chooses randomization.
+    // Array indices are Work (or direct), core, memory and optional Admin. Only the test chooses randomization.
 `ifdef PDMA_SPLIT_CFG
     localparam int DOMAINS=4;
 `else
@@ -130,6 +130,13 @@ class pdma_clocks extends uvm_component;
     endtask
     virtual task reset_phase(uvm_phase phase);
         phase.raise_objection(this);
+        reset_all();
+        phase.drop_objection(this);
+    endtask
+
+    // A later platform reset uses the same coordinated assertion and
+    // independent releases, without restarting a UVM runtime phase.
+    task reset_all();
         // The wrapper process owns only this reset operation and its watchdog.
         fork begin
             fork
@@ -140,6 +147,9 @@ class pdma_clocks extends uvm_component;
                         await_reset(0);
                         await_reset(1);
                         await_reset(2);
+`ifdef PDMA_SPLIT_CFG
+                        await_reset(3);
+`endif
                     join
                 end
                 begin
@@ -149,6 +159,5 @@ class pdma_clocks extends uvm_component;
             join_any
             disable fork;
         end join
-        phase.drop_objection(this);
     endtask
 endclass

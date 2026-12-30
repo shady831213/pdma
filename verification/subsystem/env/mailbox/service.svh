@@ -4,12 +4,12 @@ import "DPI-C" context function int pdma_mailbox_poll();
 export "DPI-C" function mb_sv_call;
 export "DPI-C" task mb_step;
 task mb_step();
-    @(posedge clk);
+    @(posedge admin_clk);
 endtask
 
 int unsigned calls;
 longint unsigned cycle,deadline;
-always @(posedge clk) cycle++;
+always @(posedge admin_clk) cycle++;
 
 function automatic int unsigned mb_sv_call(input string channel, method,
         input int unsigned count, input int unsigned args[19], output int unsigned status);
@@ -37,7 +37,7 @@ initial if($test$plusargs("UVM_TESTNAME=mailbox_test")) begin
     wait(bus.delivered!=0);
     while(result==0) begin
         result=pdma_mailbox_poll();
-        repeat(4) @(posedge clk);
+        repeat(4) @(posedge admin_clk);
     end
     if(result!=1 || calls!=8) $fatal(1,"Mailbox failed after %0d RPCs",calls);
     $display("PDMA_RPC_OK calls=%0d delivered=%0d",calls,bus.delivered);

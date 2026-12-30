@@ -17,9 +17,7 @@ virtual class fatal_session extends drain_session;
 
     protected task inject_and_observe_fatal();
         ControlEvent_t entry;
-        platform.cfg.fault_enabled[0]=1;
-        platform.cfg.fault_address[0]=fault.channel.next_command_address();
-        platform.cfg.fault_reason[0]=2'b10;
+        platform.inject_error(fault.memory,fault.channel.next_command_address(),0,2'b10);
         bus.expect_dma_failure=1;
         fault.submit();
         wait(bus.event_pulses!=0);

@@ -11,13 +11,14 @@ module ControlRegisters #(
     pf_commit      : input  logic                               ,
     firmware_result: output pdma_rtl::RegisterAccess::Result    ,
     pf_result      : output pdma_rtl::RegisterAccess::Result    ,
-    request_irq    : output logic                               ,
     response_irq   : output logic                               ,
     event_irq      : output logic                               ,
-    enabled        : output logic                               ,
-    address_space  : output u32                                 ,
-    pasid          : output u32                                 ,
+    publish        : output logic                               ,
+    update         : output Publication::Admin                  ,
 ) {
+    var enabled      : logic;
+    var address_space: u32  ;
+    var pasid        : u32  ;
     alias package L = ControlRegistersLayout;
     alias package Access = pdma_rtl::RegisterAccess;
     var bootstrap: u64;
@@ -137,6 +138,20 @@ module ControlRegisters #(
 
     assign firmware_result = decode(firmware, false, bootstrap, address_space, pasid, enabled, failure);
     assign pf_result       = decode(pf, true, bootstrap, address_space, pasid, enabled, failure);
+    // Project the complete configuration from the accepted write.
+    let enable: logic = pf_result.write && pf.address == BASE + L::CONFIG_ENABLE_OFFSET;
+    let mode  : logic = pf_result.write && pf.address == BASE + L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_OFFSET;
+    let id    : logic = pf_result.write && pf.address == BASE + L::CONFIG_ATTRIBUTES_PASID_OFFSET;
+    assign update.request_irq   = pf_result.write && pf.address == BASE + L::REQUEST_OFFSET && pf_result.value[0];
+    assign update.enabled       = if enable ? pf_result.value[0] : enabled;
+    assign update.address_space = if mode ? pf_result.value[31:0] : address_space;
+    assign update.pasid         = if id ? pf_result.value[31:0] : pasid;
+    assign publish              = enable || mode || id || update.request_irq;
+    assign response_irq         = firmware_result.write && firmware.address == BASE + L::NOTIFICATION_RESPONSE_OFFSET
+        && firmware_result.value[0];
+    assign event_irq            = firmware_result.write && firmware.address == BASE + L::NOTIFICATION_EVENT_OFFSET
+        && firmware_result.value[0];
+
     let host_write: logic = pf_commit && pf_result.write;
     let fw_write  : logic = firmware_commit && firmware_result.write;
     always_ff (clk, rst_n) {
@@ -146,15 +161,7 @@ module ControlRegisters #(
             address_space = L::CONFIG_ATTRIBUTES_ADDRESS_SPACE_RESET[31:0];
             pasid         = L::CONFIG_ATTRIBUTES_PASID_RESET[31:0];
             failure       = L::NOTIFICATION_EVENT_ERROR_RESET[31:0];
-            request_irq   = 0;
-            response_irq  = 0;
-            event_irq     = 0;
         } else {
-            request_irq  = host_write && pf.address == BASE + L::REQUEST_OFFSET && pf_result.value[0];
-            response_irq = fw_write && firmware.address == BASE + L::NOTIFICATION_RESPONSE_OFFSET
-                && firmware_result.value[0];
-            event_irq    = fw_write && firmware.address == BASE + L::NOTIFICATION_EVENT_OFFSET
-                && firmware_result.value[0];
             if host_write {
                 if pf.address == BASE + L::CONFIG_BOOTSTRAP_OFFSET || pf.address == BASE + L::CONFIG_BOOTSTRAP_OFFSET
                     + 4 {

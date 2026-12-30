@@ -1,46 +1,38 @@
-/// One core-clock MMIO port. A register commits only when its response
-/// has storage. The caller supplies a separate instance per access domain.
-module ManagementEndpoint::<B: $std::axi4_lite_prototype> (
-    clk     : input   clock                               ,
-    rst_n   : input   reset_async_low                     ,
-    stopping: input   logic                               ,
-    axi     : modport $std::axi4_lite_if::<B>::slave      ,
-    request : output  my_common_cell::RegisterBus::Request,
-    result  : input   pdma_rtl::RegisterAccess::Result    ,
-    commit  : output  logic                               ,
+/// Independent transport for each management aperture.
+module ManagementEndpoint (
+    reg_clk    : input   'registers clock                                     ,
+    reg_rst_n  : input   'registers reset_async_low                           ,
+    core_clk   : input   'core      clock                                     ,
+    core_rst_n : input   'core      reset_async_low                           ,
+    cfg        : modport 'registers $std::axi4_lite_if::<ManagementBus>::slave,
+    target_port: modport 'core      my_common_cell::RegisterPort::master      ,
 ) {
-    initial {
-        if B::ADDRESS_WIDTH != 32 || B::DATA_WIDTH_BYTES != 4 {
-            $fatal(1, "Management requires 32-bit addresses and data");
-        }
-    }
-    inst port    : my_common_cell::RegisterPort::<B::ADDRESS_WIDTH>;
-    inst frontend: my_common_cell::AxiLiteRegisterFrontend::<B> (
-        clk        ,
-        rst_n      ,
-        axi        ,
-        core : port,
+    inst source_port: 'registers my_common_cell::RegisterPort::<ManagementBus::ADDRESS_WIDTH>;
+    inst frontend: my_common_cell::AxiLiteRegisterFrontend::<ManagementBus> (
+        clk  : reg_clk    ,
+        rst_n: reg_rst_n  ,
+        axi  : cfg        ,
+        core : source_port,
     );
-    assign request = port.request;
-    // Drain the transport without allowing a late write to revoke the
-    // context or owner of an outstanding DMA access. Held replies are intact.
-    let reject: logic = stopping && port.request.write;
-    assign commit = port.request_valid && port.request_ready && !reject;
-    var reply: my_common_cell::RegisterBus::Response;
-    assign reply.status = if reject ? my_common_cell::RegisterBus::ACCESS_ERROR : result.status;
-    assign reply.data   = result.data;
-    inst response: my_common_cell::ReadyValidSlice #(
-        TYPE: my_common_cell::RegisterBus::Response         ,
-        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
+    inst crossing: my_common_cell::DuplexMailbox #(
+        REQUEST_TYPE : my_common_cell::RegisterBus::Request ,
+        RESPONSE_TYPE: my_common_cell::RegisterBus::Response,
     ) (
-        clk                          ,
-        rst_n                        ,
-        s_valid : port.request_valid ,
-        s_ready : port.request_ready ,
-        s_data  : reply              ,
-        m_valid : port.response_valid,
-        m_ready : port.response_ready,
-        m_data  : port.response      ,
-        occupied: _                  ,
+        s_clk           : reg_clk                   ,
+        s_rst_n         : reg_rst_n                 ,
+        s_valid         : source_port.request_valid ,
+        s_ready         : source_port.request_ready ,
+        s_request       : source_port.request       ,
+        s_response_valid: source_port.response_valid,
+        s_response_ready: source_port.response_ready,
+        s_response      : source_port.response      ,
+        d_clk           : core_clk                  ,
+        d_rst_n         : core_rst_n                ,
+        d_valid         : target_port.request_valid ,
+        d_ready         : target_port.request_ready ,
+        d_request       : target_port.request       ,
+        d_response_valid: target_port.response_valid,
+        d_response_ready: target_port.response_ready,
+        d_response      : target_port.response      ,
     );
 }

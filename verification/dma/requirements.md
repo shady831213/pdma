@@ -196,7 +196,7 @@ paths, deployment settings or assumptions.
 ## Testbench lifecycle and selftest scope
 
 Ordinary DUT regressions do not instantiate the clock-generator selftest.
-`pdma_clocks` in `env/clocks.svh` is a component around the existing `jvs_clk_env`;
+`pdma_clocks` in `../dma_vip/clocks/clocks.svh` is a component around the existing `jvs_clk_env`;
 it owns configuration, power-on reset control, event-driven completion waits and
 a bounded reset watchdog. It has no `run_phase`, period sampler or selftest counters.
 All three real reset interfaces must finish before `reset_phase` is released.

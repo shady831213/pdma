@@ -58,7 +58,7 @@ class hart_agent extends uvm_component;
     local task drive_requests();
         longint unsigned message;
         while (!stopped) begin
-            @(negedge bus.clk);
+            @(negedge bus.admin_clk);
             message=pdma_link_poll();
             case(message[63:32])
                 0: continue;
@@ -75,17 +75,24 @@ class hart_agent extends uvm_component;
         end
     endtask
 
-    local task sample_interrupts();
-        // This ISS has pending-bit sources. Present the sticky DMA line
-        // once per assertion. Firmware masks it before completing the claim.
-        bit fatal_asserted;
+    local task sample_requests();
         while(!stopped) begin
-            @(posedge bus.clk);
-            if ($isunknown({bus.request_irq,bus.fatal_irq})) `uvm_fatal("IRQ","Unknown interrupt level")
+            @(posedge bus.admin_clk);
+            if ($isunknown(bus.request_irq)) `uvm_fatal("IRQ","Unknown request interrupt")
             if (bus.request_irq) begin
                 requests++;
                 post(INTERRUPT,REQUEST_PIN);
             end
+        end
+    endtask
+
+    local task sample_fatal();
+        // This ISS has pending-bit sources. Present the sticky DMA line
+        // once per assertion. Firmware masks it before completing the claim.
+        bit fatal_asserted;
+        while(!stopped) begin
+            @(posedge bus.core_clk);
+            if ($isunknown(bus.fatal_irq)) `uvm_fatal("IRQ","Unknown fatal interrupt")
             if(bus.fatal_irq && !fatal_asserted) post(INTERRUPT,FATAL_PIN);
             fatal_asserted=bus.fatal_irq;
         end
@@ -95,7 +102,8 @@ class hart_agent extends uvm_component;
         wait(started);
         fork
             drive_requests();
-            sample_interrupts();
+            sample_requests();
+            sample_fatal();
         join
     endtask
 endclass

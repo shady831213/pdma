@@ -1,0 +1,51 @@
+/// The incoming mailbox holds the complete operation until acceptance.
+/// Launch is irrevocable. Wait for the destination mailboxes to return
+/// their credits before publishing the new state to readers or replying.
+/// A stop cancels only writes that have not already launched.
+module ManagementCommit (
+    clk     : input   clock                               ,
+    rst_n   : input   reset_async_low                     ,
+    stopping: input   logic                               ,
+    port    : modport my_common_cell::RegisterPort::slave ,
+    request : output  my_common_cell::RegisterBus::Request,
+    result  : input   pdma_rtl::RegisterAccess::Result    ,
+    publish : input   logic                               ,
+    idle    : input   logic                               ,
+    launch  : output  logic                               ,
+    commit  : output  logic                               ,
+) {
+    assign request = port.request;
+    var sent    : logic;
+    var space   : logic;
+    let reject  : logic = stopping && port.request.write && !sent;
+    let complete: logic = if sent ? idle : reject || !publish;
+    assign port.request_ready = space && complete;
+    assign launch             = port.request_valid && space && !sent && !reject && publish && idle;
+    always_ff (clk, rst_n) {
+        if_reset {
+            sent = 0;
+        } else if launch {
+            sent = 1;
+        } else if port.request_valid && port.request_ready {
+            sent = 0;
+        }
+    }
+    assign commit = port.request_valid && port.request_ready && !reject;
+    var reply: my_common_cell::RegisterBus::Response;
+    assign reply.status = if reject ? my_common_cell::RegisterBus::ACCESS_ERROR : result.status;
+    assign reply.data   = result.data;
+    inst response: my_common_cell::ReadyValidSlice #(
+        TYPE: my_common_cell::RegisterBus::Response         ,
+        MODE: my_common_cell::ReadyValid::SliceMode::Forward,
+    ) (
+        clk                                     ,
+        rst_n                                   ,
+        s_valid : port.request_valid && complete,
+        s_ready : space                         ,
+        s_data  : reply                         ,
+        m_valid : port.response_valid           ,
+        m_ready : port.response_ready           ,
+        m_data  : port.response                 ,
+        occupied: _                             ,
+    );
+}

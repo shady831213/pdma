@@ -1,0 +1,8 @@
+// Physical interfaces of the reference CPU and its PF/VF test platform.
+package ReferenceBoard {
+    const CHANNELS : u32 = 2;
+    const FUNCTIONS: u32 = 2;
+    const ID_BITS  : u32 = $clog2(2 * CHANNELS);
+}
+
+alias package ReferenceMemory = $std::axi4_pkg::<64, 8, ReferenceBoard::ID_BITS, 35, 1, 2, 35, 2>;

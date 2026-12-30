@@ -151,7 +151,10 @@ fn main() -> io::Result<()> {
     rtl.env(FILE_ENV, shared.path());
     iss.env(FILE_ENV, shared.path());
     let mut peers = Vec::new();
-    if !matches!(test.as_str(), "permissions" | "quiesce_ports") {
+    if !matches!(
+        test.as_str(),
+        "permissions" | "publication" | "quiesce_ports"
+    ) {
         peers.push(("iss", &mut iss));
     }
     peers.push(("rtl", &mut rtl));

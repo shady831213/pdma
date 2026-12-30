@@ -2,8 +2,11 @@
 
 // Only the platform owns address decoding. The CPU sends absolute byte addresses.
 // Host and CPU have separate, fixed permissions.
-interface subsystem_bus(input logic clk);
-    bit rst_n, quiesce_req;
+interface subsystem_bus(
+    input logic work_clk, admin_clk, core_clk, bus_clk,
+    input logic work_rst_n, admin_rst_n, core_rst_n, bus_rst_n
+);
+    bit quiesce_req;
     wire quiesce_ack;
     bit rpc_waiting, rpc_done;
     int unsigned delivered;
@@ -43,8 +46,8 @@ interface subsystem_bus(input logic clk);
     `PDMA_REGISTER_INTERFACE work();
     `PDMA_MEMORY_INTERFACE memory();
 
-    always @(rst_n or control_enabled or address_space or pasid)
-        pdma_host_enable(rst_n===1 && control_enabled===1 && address_space===0 && pasid===0);
+    always @(admin_rst_n or control_enabled or address_space or pasid)
+        pdma_host_enable(admin_rst_n===1 && control_enabled===1 && address_space===0 && pasid===0);
 
     typedef virtual `PDMA_REGISTER_INTERFACE port_t;
     typedef logic [31:0] word_t;
@@ -70,7 +73,11 @@ interface subsystem_bus(input logic clk);
     task automatic transfer(port_t bus, bit writing, word_t address,
                             word_t data, output word_t result, input bit reject = 0);
         logic [1:0] status;
-        @(negedge clk);
+        // This BFM drives PF management or one of the two CPU ports.
+        // Work transactions are driven by the AXI VIP.
+        bit host = bus == pf;
+        if (!host && bus != firmware && bus != admin) $fatal(1,"Invalid management BFM port");
+        @(negedge (host ? work_clk : admin_clk));
         result = '0;
         if (writing) begin
             bus.awvalid = 1;
@@ -79,39 +86,39 @@ interface subsystem_bus(input logic clk);
             bus.wdata = data;
             fork
                 begin
-                    do @(posedge clk); while (bus.awready !== 1);
-                    @(negedge clk);
+                    do @(posedge (host ? work_clk : admin_clk)); while (bus.awready !== 1);
+                    @(negedge (host ? work_clk : admin_clk));
                     bus.awvalid = 0;
                 end
                 begin
-                    do @(posedge clk); while (bus.wready !== 1);
-                    @(negedge clk);
+                    do @(posedge (host ? work_clk : admin_clk)); while (bus.wready !== 1);
+                    @(negedge (host ? work_clk : admin_clk));
                     bus.wvalid = 0;
                 end
             join
-            do @(posedge clk); while (bus.bvalid !== 1);
+            do @(posedge (host ? work_clk : admin_clk)); while (bus.bvalid !== 1);
             status = bus.bresp;
-            @(negedge clk);
+            @(negedge (host ? work_clk : admin_clk));
             bus.bready = 1;
-            @(posedge clk);
+            @(posedge (host ? work_clk : admin_clk));
             if (bus.bvalid !== 1 || status !== bus.bresp) $fatal(1, "B changed while stalled");
-            @(negedge clk);
+            @(negedge (host ? work_clk : admin_clk));
             bus.bready = 0;
         end else begin
             bus.arvalid = 1;
             bus.araddr = address;
-            do @(posedge clk); while (bus.arready !== 1);
-            @(negedge clk);
+            do @(posedge (host ? work_clk : admin_clk)); while (bus.arready !== 1);
+            @(negedge (host ? work_clk : admin_clk));
             bus.arvalid = 0;
-            do @(posedge clk); while (bus.rvalid !== 1);
+            do @(posedge (host ? work_clk : admin_clk)); while (bus.rvalid !== 1);
             result = bus.rdata;
             status = bus.rresp;
-            @(negedge clk);
+            @(negedge (host ? work_clk : admin_clk));
             bus.rready = 1;
-            @(posedge clk);
+            @(posedge (host ? work_clk : admin_clk));
             if (bus.rvalid !== 1 || status !== bus.rresp || result !== bus.rdata)
                 $fatal(1, "R changed while stalled");
-            @(negedge clk);
+            @(negedge (host ? work_clk : admin_clk));
             bus.rready = 0;
         end
         if ($isunknown({result, status}) || status[1] != reject || (!reject && status != 0))
@@ -123,7 +130,7 @@ interface subsystem_bus(input logic clk);
     wire work_read_contention, work_write_contention;
     wire [1:0] work_crossed;
     bit work_active, expect_dma_failure;
-    int unsigned event_pulses;
+    int unsigned request_pulses, response_pulses, event_pulses;
     function automatic bit authorized(logic[34:0] user,logic[63:0] addr,logic[31:0] requester);
         logic[2:0] ch=user[34:32];
         return !$isunknown({user,addr,requester}) && ch<$bits(opened) && (opened[ch]===1 || draining[ch]) &&
@@ -136,32 +143,48 @@ interface subsystem_bus(input logic clk);
     // Compare against the scenario's grant on first offer. Until acceptance
     // the assertions below check it on every cycle, even if a new grant is published.
     bit ar_stalled, aw_stalled;
-    always @(posedge clk) begin
-        ar_stalled <= rst_n && memory.arvalid && !memory.arready;
-        aw_stalled <= rst_n && memory.awvalid && !memory.awready;
+    always @(posedge bus_clk) begin
+        ar_stalled <= bus_rst_n && memory.arvalid && !memory.arready;
+        aw_stalled <= bus_rst_n && memory.awvalid && !memory.awready;
     end
-    assert property (@(posedge clk) disable iff (!rst_n)
+    assert property (@(posedge bus_clk) disable iff (!bus_rst_n)
         memory.arvalid && !memory.arready |=> memory.arvalid &&
             $stable({memory.arid,memory.aruser,memory.araddr,memory_ar_function,ar_access}))
         else $fatal(1,"AR address or identity changed under backpressure");
-    assert property (@(posedge clk) disable iff (!rst_n)
+    assert property (@(posedge bus_clk) disable iff (!bus_rst_n)
         memory.awvalid && !memory.awready |=> memory.awvalid &&
             $stable({memory.awid,memory.awuser,memory.awaddr,memory_aw_function,aw_access}))
         else $fatal(1,"AW address or identity changed under backpressure");
 
-    always @(posedge clk) if (rst_n) begin
-        if ($isunknown({event_irq,fatal,fatal_irq}) || (fatal_irq && !fatal))
-            $fatal(1,"Invalid fatal status or interrupt level");
-        if (!expect_dma_failure && {event_irq, fatal, fatal_irq} !== '0)
-            $fatal(1,"Unexpected fatal or event");
+    always @(posedge admin_clk) if (!admin_rst_n) begin
+        request_pulses=0;
+    end else begin
+        if ($isunknown(request_irq)) $fatal(1,"Unknown Admin notification");
+        if (request_irq) request_pulses++;
+    end
+    always @(posedge work_clk) if (!work_rst_n) begin
+        response_pulses=0;
+        event_pulses=0;
+    end else begin
+        if ($isunknown({response_irq,event_irq}) || (!expect_dma_failure && event_irq))
+            $fatal(1,"Unexpected PF notification");
+        if (response_irq) response_pulses++;
         if (event_irq) event_pulses++;
-        if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid,irq[0],irq[1]} !== '0)
-            $fatal(1,"DMA active outside granted workload");
+    end
+    always @(posedge core_clk) if (core_rst_n) begin
+        if ($isunknown({fatal,fatal_irq}) || (fatal_irq && !fatal) ||
+            (!expect_dma_failure && (fatal || fatal_irq))) $fatal(1,"Unexpected fatal status");
+        if (!work_active && {irq[0],irq[1]} !== '0)
+            $fatal(1,"IRQ active outside granted workload");
         foreach(owner[ch]) if(draining[ch] && owner[ch]!==expected_function[ch])
             $fatal(1,"Owner changed before drain completed on channel %0d",ch);
         foreach(irq[f]) for(int ch=0;ch<$bits(opened);ch++)
             if ($isunknown(irq[f][ch]) || (irq[f][ch] && (owner[ch]!==f || expected_function[ch]!=f)))
                 $fatal(1,"IRQ to wrong Function f=%0d channel=%0d",f,ch);
+    end
+    always @(posedge bus_clk) if (bus_rst_n) begin
+        if (!work_active && {memory.arvalid,memory.awvalid,memory.wvalid} !== '0)
+            $fatal(1,"DMA active outside granted workload");
         if (memory.arvalid && !ar_stalled &&
             ar_access!==expected_space(memory.aruser[31:0],memory_ar_function))
             $fatal(1,"AR context binding mismatch");

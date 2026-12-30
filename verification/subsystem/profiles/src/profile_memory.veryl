@@ -1,0 +1,219 @@
+// Pin-level scenario oracle. The image follows the published byte ABI,
+// independently of the RTL opcode decoder. Only one burst per direction
+// is accepted at a time. Every address must carry the expected identity.
+module ProfileMemory::<B: $std::axi4_prototype> #(
+    param CLIENT    : u32   = 0    ,
+    param INDEX     : u32   = 0    ,
+    param SELECTOR  : u32   = 0    ,
+    param TAG       : u32   = 0    ,
+    param TRANSLATED: bbool = false,
+    param ATOMIC32  : bbool = false,
+    param ATOMIC64  : bbool = false,
+) (
+    clk        : input   clock                             ,
+    rst_n      : input   reset_async_low                   ,
+    axi        : modport $std::axi4_if::<B>::slave         ,
+    ar_function: input   u32                               ,
+    aw_function: input   u32                               ,
+    ar_access  : input   pdma_subsystem::Context::Access   ,
+    aw_access  : input   pdma_subsystem::Context::Access   ,
+    atop       : input   logic                          <6>,
+    returns    : output  logic                          <2>,
+    fenced     : output  logic                             ,
+) {
+    const BYTES   : u32        = B::DATA_WIDTH_BYTES;
+    const BITS    : u32        = BYTES * 8;
+    const SOURCE  : u32        = 32'h400;
+    const DEST    : u32        = 32'h500;
+    const EXCHANGE: u32        = 32'h600;
+    const FENCE   : u32        = 32'h700;
+    const MARKER  : u32        = 32'hc0fe3210;
+    const PAYLOAD : logic<128> = 128'hfeccba9876543210_9876543210abcdef;
+    const WORD    : u64        = if ATOMIC64 ? 64'hfedcba9876543210 : 64'h76543210;
+    const STRIDE  : u32        = pdma_rtl::CommandLayout::EXTENT as u32;
+    // All endpoints are naturally aligned. A wide port must still fetch
+    // the second descriptor at byte 96, halfway through a 512-bit beat.
+    function image () -> logic<STRIDE * 8 * 3> {
+        var copy          : logic<STRIDE * 8>;
+        var swap          : logic<STRIDE * 8>;
+        var fence         : logic<STRIDE * 8>;
+        copy           = '0;
+        copy[191:128]  = 16;
+        copy[223:192]  = SELECTOR;
+        copy[255:224]  = SELECTOR;
+        copy[319:256]  = SOURCE;
+        copy[575:512]  = DEST;
+        swap           = '0;
+        swap[7:0]      = 4;
+        swap[191:128]  = EXCHANGE;
+        swap[223:192]  = SELECTOR;
+        swap[224]      = ATOMIC64;
+        swap[319:288]  = 5;
+        swap[383:320]  = WORD;
+        fence          = '0;
+        fence[7:0]     = 6;
+        fence[191:128] = FENCE;
+        fence[223:192] = SELECTOR;
+        fence[287:256] = MARKER;
+        return if ATOMIC32 ? {fence, swap, copy} : {fence, fence, copy};
+    }
+    function identity (
+        requester: input u32                                ,
+        user     : input logic                          <35>,
+        access   : input pdma_subsystem::Context::Access    ,
+    ) -> logic {
+        return requester == CLIENT && user[34:32] == INDEX && user[31:0] == SELECTOR && access.allowed
+            && access.pasid_valid == TRANSLATED && access.pasid == (if TRANSLATED ? TAG : 0);
+    }
+    var read_addr   : u32       ;
+    var read_step   : u32       ;
+    var remaining   : u32       ;
+    var read_id     : B::id_t   ;
+    var write_id    : B::id_t   ;
+    var write_addr  : u32       ;
+    var write_step  : u32       ;
+    var write_left  : u32       ;
+    var writing     : logic     ;
+    var b_pending   : logic     ;
+    var r_pending   : logic     ;
+    var gap         : logic  <6>;
+    var exchanged   : logic     ;
+    var copied      : u32       ;
+    var swap_active : logic     ;
+    let read_base   : u32        = read_addr & ~(BYTES - 1);
+    let read_reply  : logic      = remaining != 0;
+    let atomic_reply: logic      = r_pending && (!ATOMIC64 || (!b_pending && gap == 0));
+    assign axi.arready = !read_reply && !r_pending;
+    assign axi.rvalid  = read_reply || atomic_reply;
+    assign axi.rid     = if read_reply ? read_id : write_id;
+    assign axi.rresp   = $std::axi4_config::resp_variants::OKAY;
+    assign axi.rlast   = if read_reply ? remaining == 1 : 1;
+    assign axi.ruser   = 0;
+    assign axi.rdata   = if !read_reply ?
+        '0
+    : if read_base >= SOURCE ?
+        (PAYLOAD >> ((read_base - SOURCE) * 8)) as BITS
+    :
+        (image() >> (read_base * 8)) as BITS
+    ;
+    assign axi.awready = !writing && !b_pending && !r_pending;
+    assign axi.wready  = writing;
+    assign axi.bid     = write_id;
+    assign axi.bresp   = $std::axi4_config::resp_variants::OKAY;
+    assign axi.buser   = 0;
+    // Opposite serialization of the two mandatory returns on the two
+    // atomic-capable configurations. Either one can arrive first.
+    assign axi.bvalid = b_pending && (!swap_active || ATOMIC64 || (!r_pending && gap == 0));
+
+    always_ff (clk, rst_n) {
+        if_reset {
+            returns     = 0;
+            gap         = 0;
+            remaining   = 0;
+            writing     = 0;
+            b_pending   = 0;
+            r_pending   = 0;
+            copied      = 0;
+            fenced      = 0;
+            exchanged   = 0;
+            swap_active = 0;
+        } else {
+            // Keep the second return back long enough to expose a command
+            // retiring on just R or just B even across the DMA clock bridges.
+            if swap_active && r_pending && b_pending {
+                gap = 32;
+            } else if gap != 0 {
+                gap -= 1;
+            }
+            if swap_active && axi.bvalid && axi.bready {
+                $assert(returns[0] == !ATOMIC64 && !returns[1], "SWAP_B_ORDER");
+                returns[1] = 1;
+            }
+            if !read_reply && axi.rvalid && axi.rready {
+                $assert(returns[1] == ATOMIC64 && !returns[0], "SWAP_R_ORDER");
+                returns[0] = 1;
+            }
+            if axi.arvalid && axi.arready {
+                $assert(
+                    axi.araddr[63:32] == 0 && (axi.araddr <: 3 * STRIDE || (axi.araddr >= SOURCE && axi.araddr <: SOURCE + 16)),
+                    "PROFILE_READ_RANGE",
+                );
+                $assert(identity(ar_function, axi.aruser, ar_access), "PROFILE_AR_IDENTITY");
+                read_addr = axi.araddr as u32;
+                read_step = 1 << (axi.arsize as 3);
+                remaining = (axi.arlen as u32) + 1;
+                read_id   = axi.arid;
+            } else if axi.rvalid && axi.rready {
+                if read_reply {
+                    remaining -= 1;
+                    read_addr += read_step;
+                } else {
+                    r_pending = 0;
+                }
+            }
+            if axi.bvalid && axi.bready {
+                b_pending = 0;
+            }
+            if axi.awvalid {
+                $assert(!swap_active || (!r_pending && !b_pending), "FENCE_AFTER_BOTH_RETURNS");
+            }
+            if axi.awvalid && axi.awready {
+                $assert(identity(aw_function, axi.awuser, aw_access), "PROFILE_AW_IDENTITY");
+                $assert(
+                    axi.awaddr == DEST + copied || axi.awaddr == FENCE || (ATOMIC32 && axi.awaddr == EXCHANGE),
+                    "PROFILE_WRITE_ADDRESS",
+                );
+                $assert(atop == (if axi.awaddr == EXCHANGE ? 6'h30 : 0), "PROFILE_ATOP");
+                write_id    = axi.awid;
+                write_addr  = axi.awaddr as u32;
+                write_step  = 1 << (axi.awsize as 3);
+                write_left  = axi.awlen as u32;
+                writing     = 1;
+                swap_active = axi.awaddr == EXCHANGE;
+            }
+            if axi.wvalid && axi.wready {
+                let last: logic = axi.wlast;
+                // A wide transfer can end with a partial strobe.
+                let bytes : u32 = if write_addr == FENCE ?
+                    4
+                : if swap_active ?
+                    (if ATOMIC64 ? 8 : 4)
+                : if BYTES >: 16 ?
+                    16
+                :
+                    BYTES
+                ;
+                let strobe: u64 = (64'd1 << bytes) - 1;
+                $assert(last == (write_left == 0) && write_step >= bytes, "PROFILE_BURST");
+                $assert(axi.wstrb == strobe as BYTES, "PROFILE_STROBE");
+                if write_addr == FENCE {
+                    $assert(
+                        copied == 16 && exchanged == ATOMIC32 && ((&returns) == ATOMIC32) && !fenced,
+                        "PROFILE_COMPLETION_ORDER",
+                    );
+                    $assert(last && write_step == 4 && axi.wdata[31:0] == MARKER, "PROFILE_FENCE");
+                    fenced = 1;
+                } else if swap_active {
+                    $assert(
+                        last && !exchanged && copied == 16 && write_step == (if ATOMIC64 ? 8 : 4),
+                        "PROFILE_SWAP_WIDTH",
+                    );
+                    $assert((if ATOMIC64 ? axi.wdata as u64 : axi.wdata[31:0] as u64) == WORD, "PROFILE_SWAP_WORD");
+                    exchanged = 1;
+                    r_pending = 1;
+                } else {
+                    $assert(write_addr == DEST + copied && copied + bytes <= 16, "PROFILE_COPY_RANGE");
+                    $assert((axi.wdata as 128) == ((PAYLOAD >> (copied * 8)) as BITS) as 128, "PROFILE_COPY_DATA");
+                    copied += bytes;
+                }
+                if last {
+                    b_pending = 1;
+                    writing   = 0;
+                } else {
+                    write_left -= 1;
+                    write_addr += write_step;
+                }
+            }
+        }
+    }
+}

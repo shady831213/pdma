@@ -52,10 +52,14 @@ CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片
 
 ## 可运行的管理通路
 
-[ManagedReference](../../integration/subsystem/managed_reference.veryl) 把两通道 `ManagedDma`
-和 [ManagementRegisters](../../subsystem/src/management/registers.veryl)
-接在一起。参考实例的寄存器、core 和 bus 使用同一时钟，CPU 在验证环境内。
-原 DMA 的独立时钟端口保留。参考顶层的管理端口只接可信 PF。PF 0 和 VF 1
+[ManagedSubsystem](../../subsystem/src/managed.veryl) 把 `ManagedDma` 和
+[ManagedControl](../../subsystem/src/management/controller.veryl) 接在一起，
+负责 Work 权限、访存身份、IRQ 路由和停机确认。管理寄存器位于 core 域，
+通过[带确认的跨域更新](subsystem-integration.md#四个时钟域)发布授权、表项和通知。
+[ManagedReference](../../integration/subsystem/managed_reference.veryl)
+选择两通道、32 位寄存器、64 位 AXI4 的板级配置，CPU 在验证环境内。
+PF 和 Work 共用 Work 时钟，固件管理口和 Admin 共用 Admin 时钟。
+参考顶层的管理端口只接可信 PF。PF 0 和 VF 1
 共用[受窗口保护的 Work 端口](../../subsystem/src/management/work.veryl)。
 
 | 使用者 | 参考板字节地址 | 实际访问 |
@@ -91,15 +95,18 @@ Work 口的译码规则，允许只读 discovery，Admin 不可见。AR、AW 各
 
 ### DMA 访存与中断归属
 
-[FunctionRouting](../../subsystem/src/management/routing.veryl) 分别从 DMA 的
-ARUSER、AWUSER 取出 channel，在窗口的 owner 表中查找 Function。
+[FunctionRouting](../../subsystem/src/memory/routing.veryl) 分别从 DMA 的
+ARUSER、AWUSER 取出 channel，从 bus 域副本查找 Function。
+[FunctionInterrupts](../../subsystem/src/management/interrupts.veryl) 在 core 域按保留的 owner 分发通道电平。
 `memory_ar_function` 随 AR 交付，`memory_aw_function` 随 AW 交付。
 两者可同时属于不同 Function。Work 口此刻的访问者与这两个输出无关。
 DMA 保留原始地址和 context，平台在各自握手时采样身份并选择地址空间。
 W 先到时平台须等到匹配的 AW 才能决定写入哪个空间。后续数据和响应必须
 沿用已接受事务的身份。
 
-[ContextTable](../../subsystem/src/management/context/table.veryl) 独立解析读、写选择器。
+[ContextTable](../../subsystem/src/management/context/table.veryl) 负责固件侧表项、维护请求和结果。
+固件写 valid 时将完整表项发送给 bus 域，等待确认后才回复。
+[MemoryContexts](../../subsystem/src/memory/contexts.veryl) 在 bus 域独立解析读、写选择器。
 `CONTEXTS=0` 保留按 Function 选择默认空间的配置，仅接受选择器 0。
 容量非零时，全表共享一套编号，包括第 0 项。每次取命令、访问 SG、读写
 payload 或写事件都要用完整选择器匹配有效表项，并校验其 owner 与通道 owner 相同。
@@ -107,7 +114,7 @@ PF 的控制队列和事件队列使用独立的控制内存配置，不占用�
 
 [MemoryIdentity](../../subsystem/src/memory/identity.veryl) 在读、写两路分别绑定
 首次出示的 Function 与授权结果。参考板只接受编号 0 和 1。超出范围的 owner
-即使低位与已有编号相同，也不能打开Work 授权或获得访存授权。
+即使低位与已有编号相同，也不能打开 Work 授权或获得访存授权。
 地址被反压时保持整组身份，期间发布新表项不能把原先拒绝的请求改成授权。
 握手后的下一笔可立即使用新的查表结果。这个保护只覆盖出示到握手之间的
 稳定性。固件和使用者仍须遵守后文的停提、排空和重绑约束。
@@ -156,8 +163,8 @@ Host 必须对等待设置上限。启动路径和权限验证见[复现步骤](
    的低、高两个字以及地址属性。硬件在接受 enable 时检查属性，失败时配置仍可改。
    一旦启用，只有子系统复位能解除冻结。RTL 暴露 mode 和 PASID。
    参考 CPU 平台只接入 PF 0 的 Default 地址空间。
-2. PF 先写请求，再发布 producer，最后敲请求 doorbell。每个写一操作产生
-   一个时钟周期的脉冲。独立的中断接收器必须锁存请求。多个通知可合并，
+2. PF 先写请求，再发布 producer，最后敲请求 doorbell。每个被接受的写一操作在
+   Admin 域产生一拍请求脉冲。响应和事件脉冲在 Work 域产生。独立的中断接收器必须锁存请求。多个通知可合并，
    接收端依据环游标确定实际工作量。DMA 数据通道 IRQ 保持原有电平语义。
 3. Terminus 的 PLIC 把请求交给固件。ISR 执行 claim、置待处理标志、complete。
    主程序观察到 enable 后验证队列，后续沿用已接受的几何配置。检查工作标志和
@@ -228,31 +235,34 @@ PF 事件错误，ResetEvents 也不复位 DMA。完整约定见[故障规范](.
 
 ## 独立停机与物理复位
 
-平台隔离新访问后，在参考顶层的 `clk` 域拉高 `quiesce_req`，保持到
-`rst_n` 断言。请求采样沿仍属于旧会话。之后，即使外部提前撤回请求，
-硬件也保持停机。固件可以已经停止，控制环和中断不参与握手。
+平台隔离新访问后，在 `core_clk` 域拉高 `quiesce_req`，保持到四域同时
+断言异步复位。每个域再用本地时钟同步释放复位。禁止仅复位跨域握手的一端。
+请求采样沿仍属于旧会话。core 一旦锁存请求，即使外部提前撤回请求也保持停机。
+固件可以已经停止，控制环和中断不参与握手。四个时钟和总线响应端须保持工作。
 
 ```text
-                     ┌─ Work     ─┐
-                     ├─ Admin    ─┤
-quiesce_req → 停机锁存 ├─ firmware ─┼─ 四口均已排空 ─┐
-                     ├─ PF       ─┘                ├→ quiesce_ack
-                     └─ DMA 全局复位 → 各通道排空 ────┘
+                     ┌→ Work 域截止  → Work 和 PF 排空   → 同步回 core ─┐
+quiesce_req → core 锁存 ├→ Admin 域截止 → Admin 和固件排空 → 同步回 core ─┼→ quiesce_ack
+                     └→ DMA 全局复位 → 各通道排空 → memory_drained ───┘
 ```
 
+- [RegisterStop](../../subsystem/src/reset/register_stop.veryl) 分别向 Work 与
+  Admin 同步停机电平。各域在观察到本地截止且两口都已空闲后才锁存排空回执。
+  正常运行中的空闲不会提前满足这一条件。
 - 每个 [QuiescePort](../../subsystem/src/reset/register_port.veryl)
   在端口处跟踪 AR 到 R、AW 到 B、W 到 B 的未完成数量。Work 的 AR、AW
-  各有一个额外的授权切片，所以各自最多有两笔地址在途。停机沿之前或当拍
+  各有一个额外的授权切片，所以各自最多有两笔地址在途。本域截止沿之前或当拍
   已经拉高的 VALID 继续握手。此后只补齐已提出写事务缺少的另一半，
   接收方必须取走所有 R 和 B。端口不增加寄存器访问延迟。
-- 采样沿已经提交的操作保留作用和返回值。此后 firmware 和 PF 端口
-  尚未提交的写返回 SLVERR，不再改变 owner、映射或控制环。Work 和 Admin
+- core 锁存停机前或当拍已发起的跨域更新必须等目标域确认并提交。
+  此后 firmware 和 PF 端口尚未发起更新或本地提交的写返回 SLVERR。
+  即使通知已经送达，写响应未取走也不能确认停机。Work 和 Admin
   继续通过 DMA 原有的复位期访问检查。停机期间的读回不能用来恢复运行。
 - `ManagedDma.memory_stop` 复用 [DmaControl](../../rtl/src/dma/control/control.veryl)
   的全局复位路径，有在途全局复位时共同等待同一次清理。各通道交回已发出的
   访存后才置 `memory_drained`。即使 Wait 永远不满足，也不要求完成它或
   后继 Fence。这个信号只覆盖 DMA 内存主口，不能替代四个寄存器口的排空。
-- 参考顶层寄存上述条件的合取结果。确认保持到物理复位，旧会话无法重新开放。
+- ManagedSubsystem 在 core 域寄存上述条件的合取结果。确认保持到物理复位，旧会话无法重新开放。
   若对端不交付缺失的半笔写、永久拒收响应或内存不返回，确认保持低，
   平台看门狗负责升级处置。禁止把超时当作排空。平台还要独立处置 CPU、
   上游桥和中断控制器持有的事务或通知。
@@ -303,14 +313,22 @@ ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
   通道发写。请求停机后按 AWID 的逆序交还两笔 B，检查旧写仍未返回时
   不会提前确认。复位后重新启动的用例重新分配通道，执行 Copy、Fence 和 Trap。
 
+- **缺页与维护** 在 VF 的 PASID 源读或默认空间目的写注入可恢复缺页。
+  PF 发起 Drain，固件回复维护失败并指出 VF 通道。仅有管理权的 PF 在 Work
+  口写该通道的 Resume 必须被拒绝，同时 PF 自己的通道须能完成复制。
+  验证两条恢复路径。一条由 VF 修复映射并恢复原任务，再由 PF 重试 Drain。
+  另一条由 PF 对挂起的任务发起 Abort，确认没有完成事件。验证平台只模拟
+  对应访存的错误与修复，不实现 MMU。
+
+- **跨域通知** 同时从 PF 和固件写 doorbell，核对接收域实际交付与写响应的先后。
+  已送达的响应通知跨越停机，延后取走 B，复位后再次检查两个方向。
+
 [验证说明](../../verification/subsystem/README.md)记录了检查点和复现命令。
 联合仿真不建立 CPU 指令和总线周期的定量关系，也不模拟缓存一致性。
 
 ## 后续验收
 
-[参数与时钟域方案](subsystem-integration.md)列出待确认的集成选择和验收矩阵。
-当前参考实例仍使用单一时钟。
-
-1. 引入独立时钟后单独验证子系统 CDC/RDC。
-2. 若集成 AXI5，在子系统停机时验证原子操作的 R/B 分离返回。当前参考
-   实例使用 AXI4，独立 DMA 的 AXI5 复位回归只覆盖内核本身。
+[配置和时钟域](subsystem-integration.md)列出外部集成测试及其边界。
+参考配置的独立时钟回归和三档绑钟测试覆盖不同场景。完整子系统的吞吐、
+综合、CDC/RDC 及覆盖率仍需分别验收。AXI5 的原子操作已在三通道和八通道
+绑钟测试中验证 R/B 分离返回，独立时钟的参考板仍使用 AXI4。

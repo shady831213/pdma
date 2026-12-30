@@ -1,0 +1,16 @@
+0 fixed 98001 publication quiesce_ports quiesce_drain quiesce_wait fatal_drain fatal_release boot control permissions mailbox dma lifecycle ownership vf_dma vf_peer vf_concurrent channel_error fatal
+1 fixed 98002 publication quiesce_drain permissions control
+2 fixed 98003 publication context_abort context_fatal quiesce_drain
+3 fixed 98001 context_fault contexts context_abort context_fatal publication quiesce_ports quiesce_drain permissions control boot mailbox
+0 tied 99010 publication permissions quiesce_ports dma vf_concurrent mailbox control quiesce_wait quiesce_drain
+3 target 99011 context_fault publication permissions control contexts context_fatal context_abort quiesce_drain quiesce_ports mailbox
+0 random 99123 publication vf_concurrent ownership lifecycle dma vf_dma vf_peer quiesce_wait quiesce_ports quiesce_drain fatal fatal_drain fatal_release channel_error permissions control mailbox boot
+1 random 99013 publication quiesce_ports boot mailbox quiesce_drain permissions control
+2 random 99012 publication quiesce_ports context_fatal context_abort quiesce_drain permissions control mailbox
+3 random 99123 context_fault publication contexts context_abort context_fatal quiesce_ports quiesce_drain permissions control mailbox boot
+0 random 77301 publication quiesce_ports quiesce_drain vf_concurrent fatal_drain
+0 random 77380 publication quiesce_ports quiesce_drain vf_dma fatal_release
+0 random 77459 publication quiesce_ports quiesce_drain ownership quiesce_wait
+3 random 77538 publication quiesce_ports quiesce_drain context_fault contexts context_abort
+3 random 77617 publication quiesce_ports quiesce_drain context_fault contexts context_fatal
+2 random 77696 publication quiesce_ports quiesce_drain context_abort context_fatal

@@ -19,6 +19,15 @@ class function_backing extends svt_mem;
         return space;
     endfunction
 
+    // Select errors in the same space as the driver. A bare IOVA can
+    // silently fault a different Function when both use the same address.
+    function bit[63:0] vip_address(pdma_memory space,longint unsigned iova);
+        if(iova[63:32]!=0 || space==null) `uvm_fatal("FUNCTION","Invalid reference-board address")
+        foreach(spaces[key]) if(spaces[key]==space) return {10'b0,key,iova[31:0]};
+        `uvm_fatal("FUNCTION","No mapped space for injected response")
+        return '0;
+    endfunction
+
     function pdma_memory resolve(bit[63:0] address);
         space_t key=address[53:32];
         if(address[63:54]!=0 || !spaces.exists(key))

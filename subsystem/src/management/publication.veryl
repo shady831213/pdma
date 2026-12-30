@@ -1,0 +1,32 @@
+/// One committed management operation may update a window, publish a
+/// complete binding or deliver a notification. No per-field synchronizers.
+pub package Publication {
+    struct Grant {
+        channel: pdma_rtl::DmaMemory::Channel,
+        owner  : u32                         ,
+        opened : logic                       ,
+        rebind : logic                       ,
+    }
+    struct Work {
+        window_write: logic,
+        grant       : Grant,
+        response    : logic,
+        event_irq   : logic,
+    }
+    struct Row {
+        selector: u32             ,
+        binding : Context::Binding,
+    }
+    struct Memory {
+        rebind : logic                       ,
+        channel: pdma_rtl::DmaMemory::Channel,
+        owner  : u32                         ,
+        row    : Row                         ,
+    }
+    struct Admin {
+        request_irq  : logic,
+        enabled      : logic,
+        address_space: u32  ,
+        pasid        : u32  ,
+    }
+}

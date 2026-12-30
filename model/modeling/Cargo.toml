@@ -20,7 +20,7 @@ publish = false
 [workspace.dependencies]
 hw-model-io = { version = "0.1.1", default-features = false }
 hw-model-irq = "0.1.1"
-hw-model-pipeline = "0.5.0"
+hw-model-pipeline = "0.5.1"
 hw-model-schema = "0.3.1"
 hw-model-swenv = "0.1.1"
 

@@ -37,9 +37,9 @@ dependencies = [
 
 [[package]]
 name = "hw-model-pipeline"
-version = "0.5.0"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39ff4a5522ecafd888da046942b3fb36d4aef6f156cb0d8f052780761aba95c3"
+checksum = "ac11c62b1ded45b215c2a3f4904fd4ad9f36beef162890a9d07c1c914ab38b81"
 
 [[package]]
 name = "hw-model-schema"

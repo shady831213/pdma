@@ -5,8 +5,8 @@ PDMA consumes the six `hw-model-*` libraries from crates.io. The workspace
 facade pins its macro crate, and [Cargo.lock](../Cargo.lock) records all six checksums. Source, release
 instructions and standalone consumer fixtures are maintained in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
 
-PDMA uses [hw-model-pipeline 0.5.0](https://crates.io/crates/hw-model-pipeline/0.5.0).
-The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.5.0/crates/hw-model-pipeline)
+PDMA uses [hw-model-pipeline 0.5.1](https://crates.io/crates/hw-model-pipeline/0.5.1).
+The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.5.1/crates/hw-model-pipeline)
 contains the migration guide. Bind a persistent hardware stage once with
 `device(stage)`. Keep the returned device across steps and cancelled drives
 if execution will resume. Use `Operation` for finite invocations.

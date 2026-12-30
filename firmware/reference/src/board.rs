@@ -12,6 +12,8 @@ pub(super) const REGISTERS: Registers = Registers {
     windows: 0x1100_1000,
 };
 
+/// PF 0 is the sole manager. Both PF 0 and VF 1 can own Work channels.
+pub(super) const FUNCTIONS: u32 = 2;
 pub(super) const CONTROL: u32 = 0x1100_2000;
 const fn address(value: &str) -> u32 {
     match u32::from_str_radix(value, 10) {

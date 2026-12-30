@@ -211,3 +211,32 @@ fn fault_during_an_accepted_reset_or_release_never_reopens_or_frees_the_grant() 
         p.request(&mut c, AcquireChannel, NoResources);
     }
 }
+
+#[test]
+fn global_recovery_keeps_the_foreign_grant_closed_until_its_owner_resets() {
+    use pdma_model_contract::hw_components::windows::WindowControl;
+    let (mut port, _) = Port::fixture();
+    let mut control = Control::new(REG, CTRL, DESC..END, 1, 2).unwrap();
+    // Slot zero targets the VF. Slot one targets the PF through the same queue.
+    port.board.set(CMD + Request::FUNCTION_OFFSET as u32, 1);
+    port.request(&mut control, AcquireChannel, Success);
+    port.fault();
+    control.service(&mut port).unwrap();
+    port.request(&mut control, ResetDma, Success);
+    assert_eq!(port.board.get(REG.windows), 0);
+
+    port.request(&mut control, AcquireChannel, NoResources);
+    port.request(
+        &mut control,
+        ReleaseChannel,
+        ControlResponseStatus::PermissionDenied,
+    );
+    assert_eq!(port.board.get(REG.windows), 0);
+    port.request(&mut control, ResetChannel, Success);
+    assert_eq!(
+        port.board
+            .get(REG.windows + WindowControl::OWNER.offset() as u32),
+        1
+    );
+    assert_eq!(port.board.get(REG.windows), 1);
+}

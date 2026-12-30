@@ -11,12 +11,12 @@ virtual class channel_session extends firmware_test;
     endtask
 
     task command(int unsigned opcode, int unsigned channel, int unsigned status,
-                 logic [CHANNELS-1:0] windows, bit retain_response=0);
+                 logic [CHANNELS-1:0] windows, bit retain_response=0, int unsigned target=0);
         ControlResponse_t response;
         longint unsigned id=64'hff00_1234_0000_0000+sent;
         int unsigned wakes=cpu.sleeps;
         sent++;
-        pf.submit(id,0,opcode,channel);
+        pf.submit(id,target,opcode,channel);
         pf.notify_firmware();
         repeat(2) do @(posedge bus.clk); while(bus.response_irq!==1);
         response=pf.peek();

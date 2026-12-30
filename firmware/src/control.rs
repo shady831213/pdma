@@ -1,4 +1,4 @@
-//! PF-only channel management on the reference platform. Interrupts are hints.
+//! A single trusted PF manages channels on behalf of their Work owners.
 //! Every wake drains published requests until the response ring fills.
 mod channels;
 mod events;
@@ -53,21 +53,24 @@ pub struct Control {
     aperture: Range<u32>,
     registers: Registers,
     count: u32,
-    allocated: u8,
+    functions: u32,
+    owners: [Option<u32>; MAX_CHANNELS as usize],
     health: Health,
     queue: Option<Queue>,
 }
 
 impl Control {
-    /// Supply the trusted PF memory aperture, independent of peripheral MMIO.
+    /// The control aperture belongs to the PF. Channel targets are in `0..functions`.
     pub fn new(
         registers: Registers,
         base: u32,
         aperture: Range<u32>,
         count: u32,
+        functions: u32,
     ) -> Result<Self, ControlError> {
         if !base.is_multiple_of(4)
             || base.checked_add(ControlRegisters::SIZE - 1).is_none()
+            || functions == 0
             || aperture.is_empty()
             || !(1..=MAX_CHANNELS).contains(&count)
             || !registers.dma.is_multiple_of(4)
@@ -81,7 +84,8 @@ impl Control {
             notify: base + ControlRegisters::NOTIFICATION_OFFSET,
             registers,
             count,
-            allocated: 0,
+            functions,
+            owners: [None; MAX_CHANNELS as usize],
             health: Health::Healthy,
             aperture,
             queue: None,
@@ -169,11 +173,14 @@ impl Control {
                 .reset_events(port, &self.aperture, self.notify)?,
             Op::RESET_DMA => self.reset_dma(port)?,
             _ if self.failed() => Status::DEVICE_FAILED,
-            _ if request.function != 0 => Status::INVALID_FUNCTION,
-            Op::ACQUIRE_CHANNEL => self.acquire(port, &mut response.channel)?,
-            Op::RESET_CHANNEL | Op::RELEASE_CHANNEL => {
-                self.reset_channel(port, request.channel, request.opcode == Op::RELEASE_CHANNEL)?
-            }
+            _ if request.function >= self.functions => Status::INVALID_FUNCTION,
+            Op::ACQUIRE_CHANNEL => self.acquire(port, request.function, &mut response.channel)?,
+            Op::RESET_CHANNEL | Op::RELEASE_CHANNEL => self.reset_channel(
+                port,
+                request.function,
+                request.channel,
+                request.opcode == Op::RELEASE_CHANNEL,
+            )?,
             _ => return Err(ControlError::Unsupported),
         };
         Ok(response)

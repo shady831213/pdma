@@ -55,8 +55,8 @@ CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片
 [ManagedReference](../../integration/subsystem/managed_reference.veryl) 把两通道 `ManagedDma`
 和 [ManagementRegisters](../../subsystem/src/management/registers.veryl)
 接在一起。参考实例的寄存器、core 和 bus 使用同一时钟，CPU 在验证环境内。
-原 DMA 的独立时钟端口保留。参考顶层向可信 PF 提供独立的管理端口和
-[受窗口保护的 Work 端口](../../subsystem/src/management/work.veryl)。
+原 DMA 的独立时钟端口保留。参考顶层的管理端口只接可信 PF。PF 0 和 VF 1
+共用[受窗口保护的 Work 端口](../../subsystem/src/management/work.veryl)。
 
 | 使用者 | 参考板字节地址 | 实际访问 |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ CPU 子系统由平台提供。PDMA 不要求特定的 CPU 实现、缓存、片
 | Firmware | 默认从 `0x4000_0000` 起的 1 MiB | 映射 PF 共享内存，仅支持 Default |
 | Host PF | 管理口局部偏移 `0x2000` 起 | 配置 bootstrap、内存属性和 enable，写请求 doorbell，读事件错误状态 |
 | Host PF | 管理口局部偏移 `0`、`0x1000` 起 | 读取启动状态和自身窗口的 ready |
-| Host PF | Work 口的 discovery 和 channel 区域 | 可读公开配置，只读写已打开且归 PF 所有的 channel |
+| PF 或 VF | Work 口的 discovery 和 channel 区域 | 可读公开配置，只读写已打开且归请求者所有的 channel |
 
 PF 的管理口和固件的管理口各用一个 32 位 AXI4-Lite 前端。两个前端分别保存响应，读数据在
 请求被接受时采样。同一拍写入与观察同一字段时读到旧值。接受写入的边沿
@@ -75,7 +75,13 @@ PF 的管理口和固件的管理口各用一个 32 位 AXI4-Lite 前端。两�
 写 owner 前固件还须保证旧流量已排空。硬件只能检查窗口是否关闭。
 启用 Admin 写入后，软件必须自行串行化对同一 Work 状态的修改。
 
-PF Work 口按生成的 channel 基址和步长过滤窗口。基址之前的区域沿用 DMA
+平台在汇聚 Work 访问前鉴别请求者，向 `work_cfg` 的 AR 和 AW 分别提供
+`work_ar_function` 和 `work_aw_function`，随各自地址保持到握手。
+二者可不同。平台必须将 W 与对应 AW 正确配对，包括 W 先到的情况。
+只接 PF 0 时将两个输入接零。控制请求里的目标 Function 只用于资源管理，
+不改变请求者身份，也不会将 PF 管理口授权给 VF。
+
+Work 口按生成的 channel 基址和步长过滤窗口。基址之前的区域沿用 DMA
 Work 口的译码规则，允许只读 discovery，Admin 不可见。AR、AW 各用一级独立的
 寄存切片，在地址握手时锁定授权结果。已接受的地址不会因窗口随后改变
 而重新译码。未授权地址映射到最后一个窗口之外，由 DMA 返回总线错误，
@@ -97,8 +103,11 @@ PCIe 平台可采用[同设备读回](https://docs.kernel.org/driver-api/device-
 PF 代读、Admin 读和管理口的 doorbell 都不能替代使用者的同步。
 
 读回不等待 DMA 任务结束。固件仍须关闭窗口并等待 DMA reset 排空在途访存，
-成功回复后软件才能释放旧缓冲区。参考板只实现 PF 0。跨 Function 的协调
-见[模型约定](../../model/modeling/docs/function-isolation.md)。
+成功回复后软件才能释放旧缓冲区。VF 通过平台通路通知 PF。控制请求中的
+Function 校验可以阻止旧 owner 操作已经转授给其他 Function 的通道。
+同一 Function 重新取得同一通道时，硬件和固件无法区分两次授权。PF 须在
+重新分配前完成或作废旧授权下的管理请求。跨 Function 的协调见
+[模型约定](../../model/modeling/docs/function-isolation.md)。
 
 参考板由 Terminus 加载 ELF，在 CPU 本地 RAM 启动。固件读取真实 DMA discovery，
 按 schema 给出的 stride 逐个关闭窗口，使能 DMA fatal 中断，再发布 Ready。PF 在独立端口观察启动状态。
@@ -121,7 +130,10 @@ Host 必须对等待设置上限。启动路径和权限验证见[复现步骤](
 4. 响应环有空位时，固件读取一条请求，推进命令 consumer，通知 PF 命令空间
    已释放。PF 必须检查游标。此时请求可以仍在执行。响应环满时保留未接受
    的请求，PF 释放响应槽后再次敲请求 doorbell。
-5. AcquireChannel 选择编号最小的空闲通道，先写 owner 再打开窗口。
+5. 参考板由 PF 0 管理，控制请求可以为 PF 0 或 VF 1 指定通道归属。
+   AcquireChannel 选择编号最小的空闲通道，先写目标 owner 再打开窗口。
+   目标越界返回 InvalidFunction。对已分配通道指定其他有效目标执行复位或
+   释放时返回 PermissionDenied，窗口和 DMA 状态保持不变。
    ResetChannel 和 ReleaseChannel 都先校验归属，关闭窗口，经 Admin 对相应
    通道的 reset 写 1，随后轮询至读回 0。前者保留分配并重开窗口，软件必须
    重新配置通道。后者释放分配并保持窗口关闭。其余通道的窗口和配置不变。
@@ -181,7 +193,8 @@ ISS 等待 MMIO 或进入 WFI 时，RTL 时钟仍可推进。
 
 ## 后续验收
 
-1. 扩展到多个 Function，验证 Work、IRQ 及访存身份隔离。
+1. 当前已覆盖跨 Function 的 Work 授权、复位和重绑。访存仍只接 PF 的
+   Default 地址空间。启用 VF 数据通路前须验证独立访存身份及 IRQ 路由。
    引入独立时钟后单独验证子系统 CDC/RDC。
 2. 验证独立于固件的 quiesce 和再次启动。覆盖半笔寄存器写、背压、乱序返回、
    原子操作和外部停顿。任何旧事务都不能借用重启后的 owner 或映射。

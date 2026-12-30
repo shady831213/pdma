@@ -128,6 +128,7 @@ fn main() -> io::Result<()> {
                 | "mailbox"
                 | "dma"
                 | "lifecycle"
+                | "ownership"
                 | "channel_error"
                 | "fatal"
                 | "fatal_drain"

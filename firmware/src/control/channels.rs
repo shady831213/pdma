@@ -1,4 +1,4 @@
-//! PF 0 owns every allocated channel. Commit changes to the grant only after
+//! A closed window can still have an owner. Commit grant changes only after
 //! observing DMA health at the hardware transition.
 use super::{Control, ControlError, read, write};
 use crate::{
@@ -28,13 +28,23 @@ impl Control {
     pub(super) fn acquire(
         &mut self,
         port: &mut impl ManagementPort,
+        function: u32,
         channel: &mut u32,
     ) -> Result<Status, ControlError> {
-        let index = self.allocated.trailing_ones();
-        if index >= self.count {
+        let Some(slot) = self
+            .owners
+            .iter()
+            .take(self.count as usize)
+            .position(Option::is_none)
+        else {
             return Ok(Status::NO_RESOURCES);
-        }
-        write(port, self.window(index)? + WindowControl::OWNER_OFFSET, 0)?;
+        };
+        let index = slot as u32;
+        write(
+            port,
+            self.window(index)? + WindowControl::OWNER_OFFSET,
+            function,
+        )?;
         self.observe(port)?;
         if self.failed() {
             return Ok(Status::DEVICE_FAILED);
@@ -44,7 +54,7 @@ impl Control {
         if self.failed() {
             return Ok(Status::DEVICE_FAILED);
         }
-        self.allocated |= 1 << index;
+        self.owners[slot] = Some(function);
         *channel = index;
         Ok(Status::SUCCESS)
     }
@@ -52,14 +62,17 @@ impl Control {
     pub(super) fn reset_channel(
         &mut self,
         port: &mut impl ManagementPort,
+        function: u32,
         index: u32,
         release: bool,
     ) -> Result<Status, ControlError> {
         if index >= self.count {
             return Ok(Status::INVALID_CHANNEL);
         }
-        if self.allocated & (1 << index) == 0 {
-            return Ok(Status::NOT_ALLOCATED);
+        match self.owners[index as usize] {
+            None => return Ok(Status::NOT_ALLOCATED),
+            Some(owner) if owner != function => return Ok(Status::PERMISSION_DENIED),
+            Some(_) => {}
         }
         let reset = self
             .registers
@@ -77,7 +90,7 @@ impl Control {
             return Ok(Status::DEVICE_FAILED);
         }
         if release {
-            self.allocated &= !(1 << index);
+            self.owners[index as usize] = None;
         } else {
             self.set_open(port, index, true)?;
             self.observe(port)?;

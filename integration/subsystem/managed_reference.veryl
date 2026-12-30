@@ -1,25 +1,27 @@
 /// Reference board with a trusted PF, independent firmware apertures and
-/// a channel-windowed PF Work port. CPU and memory remain platform-owned.
+/// a Function-qualified Work port. CPU and memory remain platform-owned.
 pub module ManagedReference (
-    clk            : input   clock                                                                      ,
-    rst_n          : input   reset_async_low                                                            ,
-    admin          : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    firmware       : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    pf             : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    pf_work        : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
-    memory         : modport $std::axi4_if::<$std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>>::master       ,
-    request_irq    : output  logic                                                                      ,
-    response_irq   : output  logic                                                                      ,
-    event_irq      : output  logic                                                                      ,
-    control_enabled: output  logic                                                                      ,
-    address_space  : output  u32                                                                        ,
-    pasid          : output  u32                                                                        ,
-    gate           : output  logic                                                                      ,
-    opened         : output  logic                                                               <2>    ,
-    owner          : output  u32                                                                     [2],
-    irq            : output  logic                                                               <2>    ,
-    fatal_irq      : output  logic                                                                      ,
-    fatal          : output  logic                                                                      ,
+    clk             : input   clock                                                                      ,
+    rst_n           : input   reset_async_low                                                            ,
+    admin           : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    firmware        : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    pf              : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    work_ar_function: input   u32                                                                        ,
+    work_aw_function: input   u32                                                                        ,
+    work_cfg        : modport $std::axi4_lite_if::<$std::axi4_lite_pkg::<32, 4, 1>>::slave               ,
+    memory          : modport $std::axi4_if::<$std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>>::master       ,
+    request_irq     : output  logic                                                                      ,
+    response_irq    : output  logic                                                                      ,
+    event_irq       : output  logic                                                                      ,
+    control_enabled : output  logic                                                                      ,
+    address_space   : output  u32                                                                        ,
+    pasid           : output  u32                                                                        ,
+    gate            : output  logic                                                                      ,
+    opened          : output  logic                                                               <2>    ,
+    owner           : output  u32                                                                     [2],
+    irq             : output  logic                                                               <2>    ,
+    fatal_irq       : output  logic                                                                      ,
+    fatal           : output  logic                                                                      ,
 ) {
     alias package Reg = $std::axi4_lite_pkg::<32, 4, 1>;
     alias package Mem = $std::axi4_pkg::<64, 8, 2, 35, 1, 2, 35, 2>;
@@ -44,8 +46,17 @@ pub module ManagedReference (
     // AXI4-Lite carries no transaction IDs.
     assign work.awid = 0;
     assign work.arid = 0;
-    inst permissions: PfWorkPort::<Reg> #(CHANNELS: 2) (
-        clk, rst_n, opened, owner, host: pf_work, dma: work,
+    inst permissions: WorkPort::<Reg> #(
+        CHANNELS: 2,
+    ) (
+        clk                          ,
+        rst_n                        ,
+        opened                       ,
+        owner                        ,
+        ar_function: work_ar_function,
+        aw_function: work_aw_function,
+        host       : work_cfg        ,
+        dma        : work            ,
     );
     inst dma: pdma_rtl::ManagedDma::<Reg, Mem, 8, 8> #(
         CHANNEL_COUNT: 2,

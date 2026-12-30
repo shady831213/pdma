@@ -21,19 +21,25 @@ Only access live ring cursors individually using their generated offsets.
 Writing a whole queue descriptor can overwrite a peer update.
 
 The [control task](src/control.rs) supports AcquireChannel, ResetChannel,
-ReleaseChannel, ResetDma and ResetEvents for PF 0. It validates and retains
+ReleaseChannel, ResetDma and ResetEvents on PF 0's control queue. The board
+supplies the number of valid channel owners to `Control::new` independently
+of the hardware channel count. The reference board permits PF 0 and VF 1.
+Only the PF manages the device and its event queue. Firmware validates and retains
 ring geometry on attachment. It checks
 response space before taking a request, notifies the PF of command space,
 executes the request, then publishes and notifies the response.
-Invalid Functions, invalid or unallocated channels and resource exhaustion
-receive ordinary error responses.
+An out-of-range target returns InvalidFunction. Reset or release with a valid
+target other than the current owner returns PermissionDenied without closing
+the window or writing Admin. Invalid or unallocated channels and resource
+exhaustion also receive ordinary error responses.
 
 The [channel manager](src/control/channels.rs) grants the lowest free channel.
-Before requesting reset or release, the PF must quiesce the owner and
-[synchronize Work writes](../model/modeling/docs/function-isolation.md#synchronizing-the-work-port).
+Before the PF requests reset or release, the owner must quiesce and
+[synchronize Work writes](../model/modeling/docs/function-isolation.md#synchronizing-the-work-port)
+through its own mapping, then notify the PF via a platform-specific path.
 Firmware closes the window, writes the channel reset word on Admin and polls
 until DMA returns zero. Reset reopens the disabled, unconfigured channel for
-the same owner. Release frees the slot with its window closed. The PF must keep
+the same owner. Release frees the slot with its window closed. The owner must keep
 the old mappings and buffers valid until the successful response.
 
 Reset blocks this serial service until the memory system makes progress.

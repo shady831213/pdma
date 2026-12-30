@@ -41,6 +41,8 @@ virtual class management_test extends uvm_test;
         bus.idle(bus.firmware);
         bus.idle(bus.admin);
         bus.idle(bus.pf);
+        bus.work_ar_function=0;
+        bus.work_aw_function=0;
         bus.rst_n = 0;
         repeat (5) @(posedge bus.clk);
         bus.rst_n <= 1;

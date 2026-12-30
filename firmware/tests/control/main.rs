@@ -61,6 +61,9 @@ impl Board {
         self.words.insert(address, value);
     }
     fn start() -> (Self, Control) {
+        Self::with_functions(1)
+    }
+    fn with_functions(functions: u32) -> (Self, Control) {
         let mut board = Self::default();
         board.set(CTRL + Config::BOOTSTRAP.offset() as u32, DESC);
         board.set(CTRL + Config::ENABLE.offset() as u32, 1);
@@ -83,7 +86,10 @@ impl Board {
             );
         }
         board.set(PRODUCER, 2);
-        (board, Control::new(REG, CTRL, DESC..END, 1).unwrap())
+        (
+            board,
+            Control::new(REG, CTRL, DESC..END, 1, functions).unwrap(),
+        )
     }
 }
 #[test]
@@ -175,7 +181,7 @@ fn failed_response_does_not_publish_or_overwrite_the_peer_cursor() {
 fn register_aperture_must_fit_before_use() {
     let end = u32::MAX - (Ctl::NOTIFICATION.offset() + Notify::RESPONSE.offset()) as u32 - 3;
     assert!(matches!(
-        Control::new(REG, end, DESC..END, 1),
+        Control::new(REG, end, DESC..END, 1, 1),
         Err(ControlError::Geometry)
     ));
 }

@@ -23,6 +23,7 @@ package subsystem_tests;
     `include "tests/control/permissions_test.svh"
     `include "tests/control/control_test.svh"
     `include "tests/control/lifecycle_test.svh"
+    `include "tests/control/ownership_test.svh"
     `include "tests/mailbox/mailbox_test.svh"
     `include "tests/dma/dma_test.svh"
     `include "tests/dma/channel_error_test.svh"

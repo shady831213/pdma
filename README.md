@@ -12,7 +12,7 @@ outside the data path.
 | Layer | Responsibility | Current status |
 | --- | --- | --- |
 | Copy Engine core | Channel arbitration, command execution, completion, fault/resume and independent channel reset | Rust functional model and DMA RTL for nine command families, plus context Drain/Abort |
-| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Managed model implemented. The [reference subsystem](docs/rtl/subsystem.md) runs RV32 firmware, grants PF Work access and executes DMA commands against shared memory |
+| Managed resource control | Firmware channel allocation and lifecycle policy; peripheral MMIO permissions, Function/context resolution and notification routing | Managed model implemented. The [reference subsystem](docs/rtl/subsystem.md) runs RV32 firmware, grants Work access by Function and executes DMA commands against shared memory |
 | Integration platform | Trusted requester identity, memory backing/translation, interconnect and interrupt transport | Injected model capabilities; actual PCIe/IOMMU integration unimplemented |
 
 Function/context isolation and Default/PASID bindings are modeled under the
@@ -46,8 +46,10 @@ AXI5 profiles can enable native Atomic and Semaphore independently for
 32- and 64-bit operands through `atomic32` and `atomic64`. Both default to off.
 The managed reference leaves the CPU outside PDMA. PF control rings and
 doorbell interrupts drive real firmware acquisition on the reference board.
-The PF Work aperture admits only its open channels. The reference system
-uses a single Default address space shared by firmware, PF software and DMA.
+The reference board lets PF 0 grant channels to itself or Function 1. The
+Work port checks the requester on each read and write address. The test
+platform runs DMA in the PF's Default address space. A separate VF address
+space and interrupt delivery require platform integration.
 See the [implemented microarchitecture](docs/rtl/microarchitecture.md) and
 [verification results](verification/dma/results.md).
 

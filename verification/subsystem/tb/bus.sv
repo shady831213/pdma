@@ -93,6 +93,8 @@ interface subsystem_bus(input logic clk);
             $fatal(1, "unexpected AXI response addr=%h write=%b status=%b data=%h", address, writing, status, result);
     endtask
 
+    // Platform authentication accompanies each address, independently of W.
+    bit [31:0] work_ar_function, work_aw_function;
     bit work_active, expect_dma_failure;
     int unsigned event_pulses;
     function automatic bit authorized(logic[34:0] user);

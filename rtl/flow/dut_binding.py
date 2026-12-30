@@ -51,7 +51,7 @@ def subsystem_binding(snapshot):
     header, = re.findall(r'^module pdma_subsystem_ManagedReference\s*\((.*?)\);',
                          top.read_text(), re.S | re.M)
     registers = {interface_defines(header, [(port, 'slave', 'REGISTER')])[0]
-                 for port in ('firmware', 'pf', 'admin', 'pf_work')}
+                 for port in ('firmware', 'pf', 'admin', 'work_cfg')}
     register, = registers
     memory, = interface_defines(header, [('memory', 'master', 'MEMORY')])
     return register + memory

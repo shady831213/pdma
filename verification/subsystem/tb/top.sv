@@ -24,7 +24,8 @@ module subsystem_top;
         .clk, .rst_n(bus.rst_n), .admin(bus.admin), .firmware(bus.firmware),
         .request_irq(bus.request_irq), .response_irq(bus.response_irq), .event_irq(bus.event_irq),
         .control_enabled(bus.control_enabled), .address_space(bus.address_space), .pasid(bus.pasid),
-        .pf(bus.pf), .pf_work(bus.work), .memory(bus.memory), .gate(bus.gate), .opened(bus.opened),
+        .work_ar_function(bus.work_ar_function), .work_aw_function(bus.work_aw_function),
+        .pf(bus.pf), .work_cfg(bus.work), .memory(bus.memory), .gate(bus.gate), .opened(bus.opened),
         .owner(bus.owner), .irq(bus.irq), .fatal(bus.fatal), .fatal_irq(bus.fatal_irq)
     );
     initial begin

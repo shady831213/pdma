@@ -19,7 +19,13 @@ pub extern "C" fn main() -> u32 {
         return 1;
     };
     port.channels = count;
-    let Ok(mut control) = Control::new(board::REGISTERS, board::CONTROL, board::HOST, count) else {
+    let Ok(mut control) = Control::new(
+        board::REGISTERS,
+        board::CONTROL,
+        board::HOST,
+        count,
+        board::FUNCTIONS,
+    ) else {
         return 1;
     };
     // A sticky DMA fault may precede control enable or the first ISR.

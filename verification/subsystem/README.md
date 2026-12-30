@@ -32,7 +32,8 @@ on a socket to read RAM.
   payloads. One JarvisUK allocator owns all allocations. The [PF software
   and AXI slave](env/memory/shared_memory.svh) use the same backing. The [hart
   adapter](iss/src/ram.rs) checks the control aperture on each access.
-  Only PF 0 with Default addressing is supported.
+  The memory responder permits only PF 0 with Default addressing. The
+  second Function exercises Work access and grant lifetime only.
 * Aligned 32-bit cursor stores and loads use release and acquire. Partial
   writes touch only enabled bytes. Producers finish writing a slot before
   publishing it and ring the doorbell last. Consumers retain the slot until
@@ -60,6 +61,7 @@ on a socket to read RAM.
 | [boot](tests/boot/boot_test.svh) | Firmware reads the channel count, closes both windows and publishes Ready. PF makes progress while the hart sleeps. |
 | [control](tests/control/control_test.svh) | Two requests share a wake. A single response slot forces backpressure. Checks publication order, wraparound, InvalidFunction, NoResources and an empty wake. |
 | [lifecycle](tests/control/lifecycle_test.svh) | Hold a Copy write response while the PF reads WORK_SYNC and requests reset. Observe busy on Admin, release the response, check the old Fence did not execute, then release and reacquire the channel. Check peer retention, duplicate release rejection and a fresh Copy, Fence and Trap. |
+| [ownership](tests/control/ownership_test.svh) | PF grants a channel to VF 1. Supply different Function IDs on AR and AW, reject foreign accesses and wrong-target reset/release, then reset and reassign to PF. Reject stale VF requests and run Copy, Fence and Trap on the new PF grant. |
 | [permissions](tests/control/permissions_test.svh) | Independent stimulus without an ISS checks public discovery, closed and foreign windows, bootstrap, freeze, event status, Admin permission and reset retention. |
 | [mailbox](tests/mailbox/mailbox_test.svh) | Eight vfw RPCs through vhost and mailbox_rs check guest stack arguments, SV writes and return values. A second doorbell arrives during the first pending RPC. The PLIC retains it until interrupts are unmasked. |
 | [dma](tests/dma/dma_test.svh) | Checks closed Work reads and writes, a firmware grant, two real DMA copies, Fence64 visibility, Trap delivery and acknowledgement, and a second grant from a DMA-written control request. |
@@ -77,7 +79,7 @@ request and grant channel 1. The scenario checks AXI backing activity,
 channel identity and the absence of unexpected traffic outside the batch.
 
 The reference uses common clocks. Tests stop the hart and reset the platform
-before releasing live control buffers. Live subsystem teardown, VF routing
+before releasing live control buffers. Live subsystem teardown, VF memory and interrupt routing
 and throughput qualification need separate scenarios. Faults of a fallible
 firmware memory port are tested at the [library boundary](../../firmware/tests/control/fatal/events.rs).
 
@@ -101,7 +103,7 @@ run=$(mktemp -d .run/managed.XXXXXXXX)
 flow=verification/subsystem/flow
 bash "$flow/prepare.sh" "$run/images"
 bash "$flow/compile.sh" "$run/images" "$run/build"
-for test in boot control permissions mailbox dma lifecycle channel_error fatal fatal_drain fatal_release; do
+for test in boot control permissions mailbox dma lifecycle ownership channel_error fatal fatal_drain fatal_release; do
     bash "$flow/run.sh" "$run/images" "$run/build" "$run/$test" "$test"
 done
 ```

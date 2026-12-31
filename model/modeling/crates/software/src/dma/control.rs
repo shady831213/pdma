@@ -27,22 +27,25 @@ impl ChannelControl {
     }
 
     /// Discovers a channel in a DMA block placed in the caller's register bus.
+    /// The discovery word and each selected register block must fit the 32-bit bus.
     pub async fn discover_at<B: RegisterAccess + Sync>(
         bus: &B,
         id: ChannelId,
         dma_base: u32,
     ) -> Result<Self, Error<B::Error>> {
         let dma_base = usize::try_from(dma_base).map_err(|_| Error::Geometry)?;
-        let address = |offset| {
-            dma_base
-                .checked_add(offset)
-                .filter(|&addr| u32::try_from(addr).is_ok())
-                .ok_or(Error::Geometry)
+        let address = |offset, extent: usize| -> Result<usize, Error<B::Error>> {
+            let start = dma_base.checked_add(offset).ok_or(Error::Geometry)?;
+            let last = extent
+                .checked_sub(1)
+                .and_then(|delta| start.checked_add(delta))
+                .ok_or(Error::Geometry)?;
+            u32::try_from(last).map_err(|_| Error::Geometry)?;
+            Ok(start)
         };
-        // The complete discovery word must fit before issuing any MMIO.
         let capacity = DmaRegisters::hier().discovery().channel_num();
-        address(capacity.offset() + capacity.definition().width() - 1)?;
-        let available = read_word(bus, address(capacity.offset())?).await?;
+        let count_addr = address(capacity.offset(), capacity.definition().width())?;
+        let available = read_word(bus, count_addr).await?;
         let count = usize::try_from(available).map_err(|_| Error::Geometry)?;
         if id.index() >= count {
             return Err(Error::Channel {
@@ -56,9 +59,9 @@ impl ChannelControl {
         let admin = dma.admin();
         let recovery = admin.channels(id.index()).ok_or(Error::Geometry)?;
         Ok(Self {
-            channel: address(channel.offset())?,
-            admin: address(recovery.offset())?,
-            global: address(admin.control().offset())?,
+            channel: address(channel.offset(), ChannelBlock::EXTENT)?,
+            admin: address(recovery.offset(), ChannelAdmin::EXTENT)?,
+            global: address(admin.control().offset(), DmaControl::EXTENT)?,
         })
     }
 

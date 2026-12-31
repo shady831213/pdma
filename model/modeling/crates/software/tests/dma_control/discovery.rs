@@ -1,7 +1,7 @@
 //! MMIO discovery and placement boundaries without allocating a channel array.
 
 use hw_model_io::register::RegisterAccess;
-use pdma_model_contract::dma::ChannelId;
+use pdma_model_contract::dma::{ChannelBlock, ChannelId};
 use pdma_model_software::dma::{ChannelControl, Error};
 use std::sync::Mutex;
 
@@ -95,4 +95,26 @@ async fn discovery_checks_the_whole_count_word_before_reading() {
         Err(Error::Geometry)
     ));
     assert!(truncated.accesses.into_inner().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn discovery_requires_only_the_selected_channel_to_fit()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Given a relocated device whose first channel ends at the final bus byte.
+    let first = ChannelId::new(0);
+    let offset = first.register_offset(2).ok_or("first channel")?;
+    let base = u32::MAX - u32::try_from(offset + ChannelBlock::EXTENT - 1)?;
+    let bus = Probe::new(2);
+    // When the second channel is outside the bus, the first is still usable.
+    ChannelControl::discover_at(&bus, first, base).await?;
+    // Then even a one-byte truncation of the selected aperture must reject binding.
+    assert!(matches!(
+        ChannelControl::discover_at(&bus, first, base + 1).await,
+        Err(Error::Geometry)
+    ));
+    assert_eq!(
+        bus.accesses.into_inner().unwrap(),
+        [(base, None), (base + 1, None)]
+    );
+    Ok(())
 }

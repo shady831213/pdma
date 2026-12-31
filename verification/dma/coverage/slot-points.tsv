@@ -2,8 +2,8 @@ profiles	reason	metric	owner	site	outcome	detail
 typed-slots	row-write-retained	fsm	integration.dma.core.datapath.execution.copy	states_{row}	State_Write->State_Read	-
 typed-slots	slot-configuration	branch	integration.dma.{ingress}	14	1	-
 typed-slots	slot-configuration	line	integration.dma.{ingress}	15	miss	-
-typed-slots	slot-configuration	branch	integration.dma.core.control	15	1	-
-typed-slots	slot-configuration	line	integration.dma.core.control	16	miss	-
+typed-slots	slot-configuration	branch	integration.dma.core.control	15 => 15 => 15 => 15 => 15 => 15 => 15 => 17	1	-
+typed-slots	slot-configuration	line	integration.dma.core.control	16 => 16 => 16 => 16 => 16 => 16 => 16 => 18	miss	-
 typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution	20	1	-
 typed-slots	slot-configuration	line	integration.dma.core.datapath.execution	21	miss	-
 typed-slots	slot-configuration	branch	integration.dma.core.datapath.execution.copy.buffers	17	1	-

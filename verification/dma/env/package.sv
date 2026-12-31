@@ -12,7 +12,6 @@ package pdma_env_pkg;
     import pdma_vip_pkg::*;
     `include "env/coverage/execution_phases.svh"
     `include "env/software/device_driver.svh"
-    `include "env/coverage/performance.svh"
     `include "env/coverage/scenario_coverage.svh"
     `include "env/device_env.svh"
     `include "env/environment.svh"

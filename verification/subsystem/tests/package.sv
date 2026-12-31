@@ -30,6 +30,7 @@ package subsystem_tests;
     `include "tests/control/ownership_test.svh"
     `include "tests/mailbox/mailbox_test.svh"
     `include "tests/dma/dma_test.svh"
+    `include "tests/dma/throughput_test.svh"
     `include "tests/dma/vf_dma_test.svh"
     `include "tests/dma/vf_peer_test.svh"
     `include "tests/dma/vf_concurrent_test.svh"

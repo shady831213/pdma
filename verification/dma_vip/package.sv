@@ -31,6 +31,7 @@ package pdma_vip_pkg;
     `include "memory/memory_response.svh"
     `include "memory/memory_bus.svh"
     `include "checking/task_checker.svh"
+    `include "checking/performance.svh"
     `include "flow/task_flow.svh"
     `include "channel_env.svh"
 endpackage

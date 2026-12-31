@@ -95,6 +95,8 @@ fn reject_mismatched_context_profiles_before_starting_peers() {
         options::check_scenario("quiesce_drain", count).unwrap();
         options::check_scenario("permissions", count).unwrap();
         options::check_scenario("publication", count).unwrap();
+        options::check_scenario("throughput", count).unwrap();
+        options::check_scenario("throughput_stalled", count).unwrap();
         assert!(options::check_scenario("unknown", count).is_err());
     }
 }

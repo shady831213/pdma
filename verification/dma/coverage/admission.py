@@ -18,6 +18,12 @@ def admission_state(snapshot, output, config, core, prefix):
                                         'copy.recovering', 'copy.states', 'copy.error_code')]
     state.extend(transfer_counters(core, prefix + 'copy.', channels))
     state.append(core + '.control.global_pending')
+    # Older snapshots only have the reset mask. Where present, keep the
+    # acknowledgement flop too. Cutting it lets the solver drop an SG grant
+    # without ever requesting a drain.
+    units = (snapshot / 'sources.f').read_text().splitlines()
+    if any('memory_drained' in (snapshot / unit).read_text() for unit in units):
+        state.append(core + '.control.memory_drained')
     # Trace the register that actually drives the row number. The slot
     # port itself is only wiring. Older snapshots predate the library pool.
     sources = (snapshot / 'design.sha256').read_text().splitlines()
@@ -69,6 +75,8 @@ def claims(state, channels, widths, core, prefix, cursors):
         raise ValueError('Inconsistent per-channel state widths')
     owner, locked = engine('owner'), engine('locked')
     pending = net(core + '.control.global_pending')
+    acknowledgement = core + '.control.memory_drained'
+    drained = net(acknowledgement) if acknowledgement in widths else 'false'
     busy = f'(distinct {pending} (_ bv0 {channels}))'
     result = {'owner-range': f'(bvule {owner} (_ bv{channels-1} {widths[prefix+"owner"]}))'}
     for label, (name, depth) in cursors.items():
@@ -94,7 +102,9 @@ def claims(state, channels, widths, core, prefix, cursors):
         result[f'walk-{index}'] = f'(=> {walking} (or {chosen} {closing} {fatal}))'
         result[f'list-read-{index}'] = f'(=> {waiting} (or (and {chosen} {walking} {receiving}) {closing} {fatal}))'
         result[f'reset-{index}'] = f'(=> {current_reset} {closing})'
-        collected = f'(and {busy} (not {current_reset}))'
+        # The last clear removes global_pending, but a held stop still owns
+        # every channel. Prove the same empty state through physical reset.
+        collected = f'(or {drained} (and {busy} (not {current_reset})))'
         result[f'cleared-{index}'] = f'(=> {collected} (and {idle} (not {waiting}) (not {chosen})))'
 
         # WalkState holds two packed 192-bit cursors. Each available count is

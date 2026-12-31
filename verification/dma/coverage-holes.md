@@ -6,7 +6,7 @@ The [review table](coverage/points.tsv) identifies the channel profile, instance
 metric, site and exact missing outcome. A logic site is a line offset from the
 generated module declaration. Condition records also identify the expression.
 An entry can record successive locations as
-`original => native top => AXI beat slices => separate execution queues => byte realignment => typed slots => per-channel burst limits`.
+`original => native top => AXI beat slices => separate execution queues => byte realignment => typed slots => per-channel burst limits => managed memory drain`.
 The same rule applies to expressions, outcomes and the profiles selected
 for an exclusion. A new revision can retire an exclusion for one profile
 while retaining the historical review for older snapshots.
@@ -73,6 +73,19 @@ identifies its occurrence in the native report. Each occurrence is counted.
 For example, the eight-channel split build observes channel 5's
 Fetch failure coincident with producer publication in the frontdoor test at
 seed 41. That build requires a native hit for this condition.
+
+The same table records the stop handshake at the standalone integration
+boundary. The Direct wrapper uses the default low `memory_stop` input on
+`DmaCore`. The standalone split top uses the same default on `ManagedDma`.
+In both cases `memory_drained`
+starts clear and cannot rise. The ten unreachable control outcomes apply to
+the seven reviewed standalone builds. Only the split builds also expose the
+four constant port transitions. The complete subsystem drives the handshake.
+Its [drain test](../subsystem/tests/reset/quiesce_drain_test.svh) holds a
+write response, checks that acknowledgement stays low until the write
+completes and verifies recovery after reset. The standalone dispositions
+do not apply to that top.
+
 Port records identify a bit and a direction. Channel and burst-row placeholders
 expand against the elaborated dimensions. Each expanded row must match exactly
 one unhit native point. The [reasons](coverage/reasons.json) cite the source

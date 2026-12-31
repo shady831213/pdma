@@ -218,7 +218,7 @@ W 输出前增加寄存后，32 个 burst 从最后一拍 R 到第一拍 W 的�
 * 普通吞吐场景要求 payload 区间读/写各 **零 bubble**，没有为此次测量调宽门槛。
 * 本轮没有更改 DUT、重跑综合或声称新的 PPA signoff；只增加可关闭的被动时序观测。
 
-数据由 [VIP performance callback](../../verification/dma/env/coverage/performance.svh)
+数据由 [VIP performance callback](../../verification/dma_vip/checking/performance.svh)
 和 [可选内部 observer](../../verification/dma/env/coverage/pipeline_timing.sv) 获得。
 观察者不驱动 ready、寄存器、memory 或 completion，不改变 DUT 调度。没有
 `+PDMA_INTERNAL_TIMING` 时，它的两个 initial 进程直接结束，没有逐周期采样成本。

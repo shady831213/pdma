@@ -7,6 +7,7 @@ interface subsystem_bus(
     input logic work_rst_n, admin_rst_n, core_rst_n, bus_rst_n
 );
     bit quiesce_req;
+    bit hold_pf_reply;
     wire quiesce_ack;
     bit rpc_waiting, rpc_done;
     int unsigned delivered;
@@ -98,6 +99,11 @@ interface subsystem_bus(
             join
             do @(posedge (host ? work_clk : admin_clk)); while (bus.bvalid !== 1);
             status = bus.bresp;
+            while (host && hold_pf_reply) begin
+                @(posedge work_clk);
+                if (bus.bready !== 0 || bus.bvalid !== 1 || bus.bresp !== status)
+                    $fatal(1, "Stalled PF write response changed");
+            end
             @(negedge (host ? work_clk : admin_clk));
             bus.bready = 1;
             @(posedge (host ? work_clk : admin_clk));

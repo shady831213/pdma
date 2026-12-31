@@ -4,6 +4,85 @@ The checkpoints identify the RTL and verification sources used for each
 measurement. Replay a historical checkpoint with the corresponding revision
 so that the generated hierarchy, testbench bindings and reviewed points match.
 
+## Shared cell upgrade and managed drain, 2026-12-30
+
+All three projects resolve `my_common_cell` 0.6.0 and
+`my_generic_tech_cell` 0.4.0 from the [upstream releases](../../rtl/README.md).
+The baseline was [`df53e413`](https://github.com/shady831213/pdma/commit/df53e4138efe7645f8700fc3008312a1001b067a).
+At fixed PDMA sources, the old and new pins produced identical hardware
+fingerprints for the seven DMA profiles. The new shared FIFO bank has no
+instance in these designs. Fetch reserves an entry before the read returns.
+Copy retains per-channel capacity and supports retirement and reuse in one
+cycle. Both retain their existing storage and ownership protocols.
+
+| Profile | Hardware fingerprint | Passed runs | Functional bins | Selected AXI VIP bins | CDC reviewed | RDC reviewed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | `b773056e1c28` | 306 | 121/121 | 68/68 | 36 | 2640 |
+| Direct 2 × 64 with atomics | `a594d48319d9` | 290 | 125/125 | 80/80 | 36 | 3107 |
+| Managed 2 × 64 | `8ab200308330` | 291 | 125/125 | 108/108 | 43 | 3113 |
+| Managed 3 × 128 | `02f7c8b3fc7f` | 353 | 138/138 | 96/96 | 43 | 3159 |
+| Direct 8 × 64 | `1588a54916bf` | 451 | 233/233 | 80/80 | 36 | 8254 |
+| Managed 8 × 64 | `417d5750175e` | 451 | 233/233 | 108/108 | 43 | 8260 |
+| Managed 8 × 512 | `fc5d2e46497f` | 466 | 233/233 | 110/110 | 43 | 8326 |
+
+The first matrix used testbench fingerprint `81f5b8d553c6`. All 2,608
+positive runs and 35 bench self-tests passed. All 63 mutations were rejected
+with the expected diagnostics. Each profile passed register credit, frontend,
+admission and window ownership proofs. The admission proof now retains the
+drain acknowledgement through the last channel clear. Cutting that state
+could previously create an impossible loss of a scatter-gather grant on
+both package versions.
+
+The initial two-channel split review left four port transitions open.
+The [standalone drain analysis](coverage-holes.md#how-to-read-a-reviewed-point)
+accounts for the fixed request and acknowledgement. Separate subsystem
+tests exercise both lines. After review, no line, condition, branch, FSM
+or port toggle points remained open. Internal toggles remain diagnostic.
+Of 729 assertions, 678 fired directly and 51 stall checks had companion
+witnesses. All seven profiles passed the coverage review self-tests.
+
+After moving the [passive payload monitor](../dma_vip/checking/performance.svh)
+into the shared VIP, we rebuilt all seven testbenches. The second matrix
+used fingerprint `a2626202ddf6`. For each profile we compared the planned
+tests and seeds, actual results, mutation diagnostics, functional bins,
+assertions and code coverage counts. They matched the first matrix,
+including internal toggle counts. The table counts each scenario once.
+
+The 14 DMA crossing checks had zero unresolved findings. Compared with
+the preceding Work synchronization checkpoint, the review policies changed
+only their RTL and design fingerprints. The [complete subsystem](../../impl/subsystem/README.md)
+has separate crossing reviews and a [separate regression](../subsystem/README.md).
+
+### Mapped setup with managed drain, 2026-12-31
+
+The seven profiles above used the released pins, a 1 GHz core and memory
+bus, and 500 MHz register clocks. The table reports the 12 nm control-budget
+maps at the original constraints. Six passed. The widest profile remains
+open. The [optimization sequence](../../impl/dma/README.md#managed-drain-checkpoint)
+records the temporary margins and the checks on their removal.
+
+| Profile | Initial core slack (ps) | Extra passes | Core slack (ps) | Minimum crossing slack (ps) | Logic area (µm²) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Direct 2 × 64 without atomics | 0.0 | 0 | 0.0 | 198.2 | 43,355.013 |
+| Direct 2 × 64 with atomics | 0.0 | 0 | 0.0 | 193.9 | 43,900.453 |
+| Managed 2 × 64 | 0.0 | 0 | 0.0 | 197.0 | 44,883.137 |
+| Managed 3 × 128 | 0.0 | 0 | 0.0 | 164.2 | 81,007.460 |
+| Direct 8 × 64 | −28.9 | 10 | 0.0 | 193.1 | 95,884.001 |
+| Managed 8 × 64 | −18.7 | 3 | 0.0 | 193.2 | 99,042.030 |
+| Managed 8 × 512 | −53.4 | 8 | −2.3 | 148.6 | 285,240.619 |
+
+The two passing eight-channel maps also passed independent database reload
+and constraint checks. Across all seven rows, bus slack was 0.0 ps and
+the minimum local synchronizer slack was 820.6 ps. A reported zero leaves
+no timing margin. These estimates exclude SRAM area, power and intrinsic
+delay. Routed timing and synchronizer MTBF remain unqualified.
+
+For Managed 8 × 512 the last fully checked pass in the table had 73 failing
+endpoints and −69.9 ps total negative slack. The next optimization reported
+−1.6 ps across 50 failing endpoints with −43.1 ps total negative slack.
+That result is preliminary. Only the [subsystem comparison](../../impl/subsystem/README.md)
+mapped both sets of library pins on identical application sources.
+
 ## Per-channel Work synchronization, 2026-12-29
 
 The seven builds use the RTL and shared VIP at

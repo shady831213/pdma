@@ -78,6 +78,7 @@ pub fn check_scenario(name: &str, contexts: u32) -> io::Result<()> {
     let supported = match name {
         "boot" | "control" | "permissions" | "publication" | "quiesce_ports" | "quiesce_drain"
         | "mailbox" => true,
+        "throughput" | "throughput_stalled" => true,
         "contexts" => contexts == 3,
         "context_fault" => contexts >= 3,
         "context_abort" | "context_fatal" => contexts >= 2,

@@ -33,11 +33,23 @@ ATOMIC_DISABLED = {
     'bf3a5a7e2d2c76475d8b439b85d2efccbfd65796295a432fe7dff18af98c74f3': 'direct-basic-2',
     'b5e174d20f18e220b7f95707887e07cc6e15d787bc52e54de03a13f5f1dbf52a': 'split-wide-3',
 }
+# Managed memory drain is tied off on the two standalone integration tops.
+# Keep these source coordinates separate from the earlier control block.
+DRAIN_PROFILES = {
+    'b773056e1c2875c601ad1f4fb0aa8653d64ba40d3085d8e22dc1ba224991313c': 'direct-basic-2',
+    '8ab2003083301d8b470201b992c9d703f246223c5d7e1cd0912d049822593ba0': 'split-2',
+    'fc5d2e46497f6af04a40a069a7f3bffadb7fa969fc50a10fd6d6da96f463c738': 'split-8',
+    '1588a54916bf88536694532b19fc7222e0a6763a96b78ad2069244aed8c9ccc9': 'direct-8',
+    '02f7c8b3fc7f0ca7c6cc27b0218e4f2d668f8b594fe2af8b97ee52ae87d16c13': 'split-wide-3',
+    '417d5750175ed018b88b4537f3d686034a47c9f15541f9b6eee59a1d5eff2228': 'split-8',
+    'a594d48319d969042b52db5b273c23749e60647395437c5152c2c4cf54c461a9': 'direct-2',
+}
 # Select review rows by the exact elaboration. The two eight-channel managed
 # builds share channel logic but have different SIZE and Compare encodings.
 # Core instance rename and packed byte rows. Only exact elaborations use
 # these coordinates. A matching profile alone never excuses an unhit point.
 CHANNEL_LIMIT_PROFILES = {
+    **DRAIN_PROFILES,
     # WORK_SYNC adds a read-only leaf after the reviewed channel conditions.
     '14de0d1582d819c07736a7bf1c481ed668dde0ea88714ec7eddb51e90f25fc5c': 'direct-basic-2',
     '54be9fb6bbb3335773e92844ce935c36020aa607ef78e616c1f1594f76b8dbec': 'split-2',
@@ -217,11 +229,18 @@ def dispositions(channels, rows, *, register_ports=None, memory_bits=64, digest=
     if digest in SLOT_PROFILES:
         revision = 6 if digest in CHANNEL_LIMIT_PROFILES else 5
 
+    if digest in DRAIN_PROFILES:
+        revision = 7
+
     def coordinate(value):
         locations = value.split(' => ')
         return locations[min(revision, len(locations) - 1)]
 
     selectors = {profile, reader}
+    if digest in DRAIN_PROFILES:
+        selectors.add('standalone-drain')
+        if register_ports == 2:
+            selectors.add('standalone-split-drain')
     if digest in DIRECTIONAL_PROFILES:
         selectors.add('directional-queues')
     elif profile == 'split-wide-3':

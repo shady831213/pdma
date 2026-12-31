@@ -72,8 +72,8 @@ mapped logic from excluded SRAM cost; the generic array mode remains available.
 | `src/dma/memory/` | Typed memory port, CDC queues and DMA-to-bus attribute mapping |
 | `src/hw_components/` | Deferred placeholder for managed peripheral hardware; outside the first RTL phase |
 | `src/tests/` | Native Veryl block tests and their local support |
-| [`my_common_cell 0.5.0`](https://registry.veryl-lang.org/github.com/shady831213/my-veryl-cells/my_common_cell/0.5.0/) | Typed slot pools, byte streams, AXI4-Lite register frontend, CDC, constraints and passive checkers |
-| [`my_generic_tech_cell 0.3.0`](https://github.com/shady831213/my-veryl-cells/tree/3e0f9682e3938599f089cdd8d6fc8edec7e9db54/my_generic_tech_cell) | Generic RAM providers with port dimension checks |
+| [`my_common_cell 0.6.0`](https://github.com/shady831213/my-veryl-cells/tree/6e0ac139ee88236a3c53ea937f27e0c847444e9a/my_common_cell) | Typed slot pools, byte streams, AXI4-Lite register frontend, CDC, constraints and passive checkers |
+| [`my_generic_tech_cell 0.4.0`](https://github.com/shady831213/my-veryl-cells/tree/b7ab7341ea265412b7e1911367186cfe89df96cb/my_generic_tech_cell) | Generic RAM providers with port dimension checks |
 
 Keep DMA in one native project, with reusable cells in their own library project;
 the Rust module tree is not a prescribed RTL hierarchy.

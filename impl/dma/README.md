@@ -204,6 +204,86 @@ Restore nominal uncertainty before saving each database and verify it again
 on reload. The [measured results](../../verification/dma/results.md#mapped-setup-with-per-channel-limits)
 use no path adjustments or targeted register duplication.
 
+#### Managed drain checkpoint
+
+The [shared cell upgrade](../../verification/dma/results.md#shared-cell-upgrade-and-managed-drain-2026-12-30)
+used the standard flow at two and three channels. The eight-channel
+Work/Admin build with 64-bit memory used the same three extra passes as
+the per-channel burst limit checkpoint.
+
+For Direct 8 × 64, each row starts from the preceding saved database.
+Passes 1–3 follow the 64-bit Work/Admin sequence. Pass 4 uses the
+selector-only duplication controls from the
+[512-bit sequence](#eight-channel-512-bit-checkpoint). The advanced and
+basic settings below correspond to passes 6 and 7 of that sequence.
+Both disable sequential duplication and sequential resynthesis.
+
+| Pass | Temporary setup margin | Optimization | Core slack at original constraints (ps) |
+| --- | --- | --- | ---: |
+| 1 | None | Nominal | −20.8 |
+| 2 | None | Nominal | −18.1 |
+| 3 | Core 5 ps | Extreme effort, partitioning off | −15.2 |
+| 4 | Core 8 ps | Allow duplication of the three selector bits | −10.6 |
+| 5 | Core 2 ps | Advanced, area recovery off | −8.1 |
+| 6 | Core 10 ps | Basic, default area recovery | −7.7 |
+| 7 | Core 20 ps | Advanced, area recovery off | −4.9 |
+| 8 | Core 5 ps | Basic, default area recovery | −4.9 |
+| 9 | Execution selector only, 25 ps | Advanced, area recovery off | −11.9 |
+| 10 | None | Advanced, area recovery off | 0.0 |
+
+At pass 8 there were 24 violating endpoints. The 20 worst paths all
+began at the execution selector. Pass 9 tightened setup only from
+the three original bits and their four
+replicas. The critical path moved to the Copy cursor. Pass 10 rebalanced
+the design at nominal constraints. Verify the selector collection against
+the actual checkpoint before applying this optimization. Check that the
+temporary margin reduces the reported slack by 25 ps and remove the exact
+adjustment before exporting constraints, saving or measuring the design.
+
+```tcl
+set grants [get_db insts -if {.name == */execution/owner_reg*}]
+if {[llength $grants] != 7 || [llength [get_db [get_db current_design] .path_adjusts]]} {
+    error "Unexpected selector or existing adjustment"
+}
+foreach idx {0 1 2} {
+    set bit [format {dma_core_datapath/execution/owner_reg[%s]} $idx]
+    if {[lsearch -exact [get_db $grants .name] $bit] < 0} {error "Missing selector bit"}
+}
+foreach name [get_db $grants .name] {
+    if {![regexp {^dma_core_datapath/execution/owner_reg\[[012]\](_SYNTHESIS_SEQ_DUP_[0-9]+)?$} $name]} {
+        error "Unexpected selector instance"
+    }
+}
+set baseline [get_db [report_timing -max_paths 1 -collection] .slack]
+path_adjust -from $grants -delay -25 -setup -name owner_goal
+set tighter [get_db [report_timing -max_paths 1 -collection] .slack]
+if {abs($tighter - $baseline + 25) > 0.2} {error "Unexpected selector margin"}
+# Apply the advanced settings from pass 5.
+syn_opt
+check_errors extra_opt
+set adj [get_db [get_db current_design] .path_adjusts]
+if {[llength $adj] != 1 || [get_db $adj .name] ne "owner_goal"} {
+    error "Unexpected adjustment"
+}
+delete_obj $adj
+if {[llength [get_db [get_db current_design] .path_adjusts]]} {error "Adjustment remains"}
+```
+
+The group reset command left the named object active in an initial trial.
+We discarded that result. Require zero adjustments again after reload and
+compare the complete timing constraint collections to the original map.
+
+For Managed 8 × 512, start from its own map. Follow passes 1–6 of the
+[512-bit sequence](#eight-channel-512-bit-checkpoint). For pass 7 apply
+the selector-only 25 ps margin above with advanced settings. This map
+has exactly the three original bits under `dma/core/datapath/execution`
+and no replicas. Adapt both the expected count and the name checks.
+Pass 8 uses the same advanced settings with nominal timing. Pass 9 uses
+the basic settings with a temporary 10 ps core margin. Keep sequential
+duplication and sequential resynthesis off in passes 7–9. The
+[results](../../verification/dma/results.md#mapped-setup-with-managed-drain-2026-12-31)
+still show a setup violation at the original constraints.
+
 ## Private configuration and reproducibility
 
 See [the flow guide](../../tools/rtl-flow/flows.md) for environment injection.

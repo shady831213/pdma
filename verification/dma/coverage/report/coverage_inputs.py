@@ -12,6 +12,10 @@ from merge import fingerprint, source_records
 
 # Entire reviewed testbench manifests, including functional coverage and the software oracle.
 TESTBENCH = {
+    # The passive Copy observer moved unchanged to the shared VIP package.
+    'a2626202ddf67bdacabb8f6f67b0d29432bd8906989f4748c6e8285f1f6fa2ba',
+    # Shared clocks and memory policy. Standalone DMA keeps direct addresses.
+    '81f5b8d553c6751fbfe9fa7740bee04283cef7a52ca3aaade2f495525a20de9f',
     # Every configured channel reads WORK_SYNC and checks its own IRQ mask.
     '667b4352e70fb900f443c87acc851ea5246f26b48e6de445c4e37d592cfe8202',
     # Ordered Work readback in the register roles test and generated register model.

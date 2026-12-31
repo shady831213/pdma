@@ -3,7 +3,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 source "$root/tools/rtl-flow/environment.sh"
-prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|publication|quiesce_ports|quiesce_drain|quiesce_wait|mailbox|dma|lifecycle|ownership|vf_dma|vf_peer|vf_concurrent|contexts|context_fault|context_abort|context_fatal|channel_error|fatal|fatal_drain|fatal_release [--seed N] [--clocks fixed|tied|random|target] [--random-heap | --heap BASE SIZE]}")
+prepared=$(realpath "${1:?Usage: run.sh PREPARED BUILD NEW_RUN boot|control|permissions|publication|quiesce_ports|quiesce_drain|quiesce_wait|mailbox|dma|throughput|throughput_stalled|lifecycle|ownership|vf_dma|vf_peer|vf_concurrent|contexts|context_fault|context_abort|context_fatal|channel_error|fatal|fatal_drain|fatal_release [--seed N] [--clocks fixed|tied|random|target] [--random-heap | --heap BASE SIZE]}")
 build=$(realpath "${2:?missing simulator build}")
 output=$(realpath -m "${3:?missing run directory}")
 test=${4:?expected test name}
@@ -42,6 +42,12 @@ case "$test" in
     fatal_drain) grep -Eq "^PDMA_FATAL_DRAIN_OK busy_reads=[1-9][0-9]* requests=6$" "$output/rtl.log" ;;
     fatal_release) grep -Eq "^PDMA_FATAL_RELEASE_OK busy_reads=[1-9][0-9]* requests=8$" "$output/rtl.log" ;;
     ownership) grep -qx "PDMA_OWNERSHIP_OK drains=3 requests=9" "$output/rtl.log" ;;
+    throughput|throughput_stalled)
+        for direction in read write; do
+            grep -Eq "\[COPY_THROUGHPUT\] bytes=[1-9][0-9]* direction= *$direction .* bubbles=0 " "$output/rtl.log"
+        done
+        if [[ $test == throughput_stalled ]]; then grep -qx PDMA_PF_STALL_OK "$output/rtl.log"; fi
+        ;;
     vf_dma) grep -Eq "^PDMA_VF_DMA_OK busy_reads=[1-9][0-9]* drains=2 requests=4$" "$output/rtl.log" ;;
     vf_peer) grep -qx "PDMA_VF_PEER_OK pf_irq=1 vf_irq=1 requests=4" "$output/rtl.log" ;;
     vf_concurrent) grep -qx "PDMA_VF_CONCURRENT_OK pf_irq=2 vf_irq=2 requests=4" "$output/rtl.log" ;;

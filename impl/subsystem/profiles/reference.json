@@ -1,0 +1,16 @@
+{
+  "channels": 2,
+  "register_ports": 2,
+  "register_bits": 32,
+  "memory_axi_version": 4,
+  "memory_bits": 64,
+  "atomic32": 0,
+  "atomic64": 0,
+  "burst_beats": 8,
+  "slots": 8,
+  "prefetch_depth": 2,
+  "read_outstanding": 8,
+  "write_outstanding": 8,
+  "request_depth": 8,
+  "receipt_depth": 8
+}

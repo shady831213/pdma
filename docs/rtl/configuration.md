@@ -200,14 +200,18 @@ own snapshot and qualification results.
 
 ## Qualification status
 
+The [shared cell upgrade](../../verification/dma/results.md#shared-cell-upgrade-and-managed-drain-2026-12-30)
+records functional and crossing checks for the current pins and the
+standalone memory drain wiring. [Mapped setup with managed drain](../../verification/dma/results.md#mapped-setup-with-managed-drain-2026-12-31)
+passes six of seven standalone profiles. Managed 8 × 512 remains open.
 The [per-channel Work synchronization checkpoint](../../verification/dma/results.md#per-channel-work-synchronization-2026-12-29)
 covers the current `WORK_SYNC` readback on every channel in all seven
 profiles. The complete DMA functional regression, coverage review and
-source-bound CDC/RDC checks passed. Mapped timing below applies to the
-earlier designs measured at those checkpoints.
+source-bound CDC/RDC checks passed. The following timing results apply to
+their respective historical designs.
 
 The [published cell comparison](../../verification/dma/results.md#published-slot-and-stream-cells-2026-12-23)
-identifies the current dependency pins and the measured configurations.
+records the earlier slot and stream cell migration and its measured configurations.
 The [per-channel burst limit checkpoint](../../verification/dma/results.md#per-channel-burst-limits-2026-12-23)
 used the local review revision of those cells. All seven
 profiles passed functional, coverage and CDC/RDC review. The

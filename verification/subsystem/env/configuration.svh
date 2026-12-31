@@ -3,6 +3,7 @@
 class subsystem_configuration extends pdma_configuration;
     localparam int unsigned PAGE_BYTES=4096;
     local longint unsigned pf_base, pf_size;
+    int unsigned minimum_heap_bytes=1;
 
     function new();
         super.new("subsystem");
@@ -24,7 +25,10 @@ class subsystem_configuration extends pdma_configuration;
         // Choose whole pages. JarvisUK independently randomizes each live
         // allocation inside the selected range with its requested alignment.
         int unsigned pages=pf_size/PAGE_BYTES;
-        int unsigned count=$urandom_range(pages,1);
+        int unsigned minimum=(minimum_heap_bytes+PAGE_BYTES-1)/PAGE_BYTES;
+        int unsigned count;
+        if (minimum>pages) `uvm_fatal("HEAP","PF aperture cannot fit scenario")
+        count=$urandom_range(pages,minimum);
         heap_base=pf_base+$urandom_range(pages-count,0)*PAGE_BYTES;
         heap_size=count*PAGE_BYTES;
     endfunction
@@ -38,9 +42,9 @@ class subsystem_configuration extends pdma_configuration;
     endfunction
 
     function void validate_heap();
-        if (heap_size==0 || heap_size>pf_size || heap_base<pf_base ||
+        if (heap_size<minimum_heap_bytes || heap_size>pf_size || heap_base<pf_base ||
             heap_base-pf_base>pf_size-heap_size)
-            `uvm_fatal("HEAP","Allocator range outside the PF aperture")
+            `uvm_fatal("HEAP","Allocator range too small or outside the PF aperture")
         $display("PDMA_PF_HEAP base=%h size=%h",heap_base,heap_size);
     endfunction
 endclass

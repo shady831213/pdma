@@ -55,6 +55,7 @@ configuration. See the [integration contract](../docs/rtl/subsystem-integration.
 
 The [reference board](../integration/subsystem/managed_reference.veryl)
 selects 32-bit registers, 64-bit AXI4, two channels and two Functions.
+See the [implementation checks](../impl/subsystem/README.md) for the four-clock profile.
 The [independent consumer](../verification/subsystem/profiles) shows how to
 instantiate the composition without the board. Use consistent relative paths
 for the DMA dependency so Veryl resolves a single instance of the package.

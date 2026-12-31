@@ -439,6 +439,10 @@
     "reason": "WordAdmissionTest grants a valid Fence then injects an orphan protocol failure before decode; the consumer stays still. It separately holds the scalar request without credit and either asserts channel reset, injects device fatal, or returns credit. Reset and fatal suppress the request and event; the no-error control accepts the specified address/data exactly once and retires on B. These edges are qualified at the actual engine port.",
     "evidence": "rtl/src/tests/execution/word_admission.veryl; rtl/src/dma/datapath/execution/engine.veryl"
   },
+  "standalone-drain": {
+    "reason": "The standalone AXI tops omit the optional memory_stop input, whose default is zero. The acknowledgement resets low and can only rise on memory_stop && global_clear. Thus stopped is always low. These points each require an asserted stop or a retained acknowledgement. Software global reset, busy and clear remain live. ManagedReference drives the stop and checks that the acknowledgement waits for outstanding responses.",
+    "evidence": "integration/dma/axi4_managed/configured.veryl; integration/dma/axi5_managed/configured.veryl; rtl/src/integration/direct.veryl; rtl/src/integration/managed.veryl; rtl/src/dma/core.veryl; rtl/src/dma/control/control.veryl; subsystem/src/managed.veryl; verification/subsystem/tests/reset/quiesce_drain_test.svh"
+  },
   "slot-configuration": {
     "reason": "These are initialization guards on elaboration constants. The resolved builds have positive queue and tracker capacities, legal FIFO depths, matching channel counts, row indices, key and RAM ports, 32-bit register addresses and 64-bit memory addresses. The AXI widths, USER fields and burst bounds are fixed by each profile. No runtime stimulus can change these dimensions.",
     "evidence": "docs/rtl/configuration.md; rtl/src/dma/core.veryl; rtl/src/dma/memory/axi/endpoint.veryl; rtl/src/dma/control/registers/port.veryl; verification/dma/coverage-holes.md#how-to-read-a-reviewed-point"

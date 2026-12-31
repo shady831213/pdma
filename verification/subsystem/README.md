@@ -190,8 +190,8 @@ while read -r count mode seed cases; do
 done < "$flow/regression.txt"
 ```
 
-The 2026-12-30 functional run passed all 132 invocations across 22
-scenarios. The 37 fixed, 9 tied, 10 target and 76 randomized runs used
+The four-domain regression passed all 136 invocations across 24 scenarios.
+The 37 fixed, 9 tied, 14 target and 76 randomized runs used
 12 distinct clock configurations in total. The randomized subset covered
 nine distinct combinations of periods, phases, jitter and reset lengths.
 
@@ -200,7 +200,7 @@ scenario against that size before starting the simulator or ISS.
 
 | Compiled Context entries | Scenarios |
 | --- | --- |
-| Any, including zero | `boot`, `control`, `mailbox`, `publication`, `permissions`, `quiesce_ports`, `quiesce_drain` |
+| Any, including zero | `boot`, `control`, `mailbox`, `publication`, `permissions`, `quiesce_ports`, `quiesce_drain`, `throughput`, `throughput_stalled` |
 | Exactly three | `contexts` exercises exhaustion and reuse |
 | At least three | `context_fault` uses separate PF and VF rings and a VF PASID source |
 | At least two | `context_abort`, `context_fatal` |
@@ -216,6 +216,36 @@ For local checks run `cargo +nightly test --manifest-path verification/subsystem
 and `cargo test --manifest-path firmware/Cargo.toml --locked`.
 The [image adapter](iss/src/image.rs) loads only PT_LOAD segments and checks
 the entry point so an attributes header at address zero cannot overwrite RAM.
+
+## Managed throughput
+
+Run `throughput` and `throughput_stalled` with `--clocks target`. Both use
+a 16 KiB aligned PF Copy and a Fence in default memory. With a table, the PF
+creates and destroys a real binding. Use at least 64 KiB for a custom heap.
+The [shared AXI observer](../dma_vip/checking/performance.svh) checks full
+beats, write strobes, transfer length and zero payload gaps. The software
+checker also verifies the destination and red zones at Fence completion.
+
+The stalled case holds the PF write response to a second channel's doorbell
+while Work submits the first channel's Copy and waits for its Fence. The PF
+driver checks that the response stays stable, then consumes the firmware
+reply and releases both channels. This checks isolation of a blocked PF
+response. It does not measure the time for firmware to allocate a channel.
+
+For a matched standalone comparison, generate a DMA snapshot with
+[`reference.json`](../../impl/subsystem/profiles/reference.json) and run
+`pdma_zero_delay_long_test` on the same clock profile and seed. Compare
+`COPY_THROUGHPUT`, `COPY_END_TO_END` and `COPY_HANDOFF`. Start the hardware
+latency interval at descriptor AR acceptance. The submission interval also
+includes the randomized register driver.
+
+With seed 99011, the standalone run and the four Managed runs (0 or 3
+Context entries, with and without a stalled PF response) all transferred
+2,048 read beats and 2,048 write beats with zero payload gaps. Each took
+2,113 bus cycles from descriptor address acceptance to Fence completion.
+All 256 bursts handed off from last R to first W in 12 bus cycles.
+Software submission to Fence varied from 2,133.125 to 2,139.125 ns. These
+measurements cover this aligned, zero-delay case only.
 
 ## Clocks and reset
 

@@ -107,18 +107,18 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hw-model-schema"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e0caf8c4932ecaf8cdf2128eac7e4f1ef22fc763e22ba5ad30614217ee694a8"
+checksum = "45975bc3f8de8b5d18e0ec870fe28377a4a6e854acea4ea230f7af90c0a02ae5"
 dependencies = [
  "hw-model-schema-macros",
 ]
 
 [[package]]
 name = "hw-model-schema-macros"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0865b2143970d22949232e3b6b6af4ee310ee6aa63be4c61fac9da28b7c860e"
+checksum = "38e6bd1d1e1038bb9b5cf5af42f3bd9d6a8695bfe58c146845329257b3ff5776"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",

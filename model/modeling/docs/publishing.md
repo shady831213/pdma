@@ -11,6 +11,14 @@ DMA software reads the fixed discovery prefix with `DmaRegisters::hier()`
 before selecting a channel through `layout.hier()`. These paths locate physical
 registers. Role projections and the hardware access windows still govern access.
 
+The [firmware workspace](../../../firmware/Cargo.toml) also resolves the
+model contract for host-side ABI tests. When updating schema, refresh its
+[separate lockfile](../../../firmware/Cargo.lock) and run
+`cargo test --locked --manifest-path firmware/Cargo.toml` from the repository
+root. Check the [generated firmware layouts](../../../firmware/README.md)
+against the same schema release. The bare-metal image has no runtime schema
+dependency.
+
 PDMA uses [hw-model-pipeline 0.5.1](https://crates.io/crates/hw-model-pipeline/0.5.1).
 The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.5.1/crates/hw-model-pipeline)
 contains the migration guide. Bind a persistent hardware stage once with

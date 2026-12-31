@@ -1,5 +1,6 @@
 //! Register-only DMA reset without software ring ownership.
 
+mod discovery;
 pub mod support;
 
 use hw_model_io::register::RegisterAccess;

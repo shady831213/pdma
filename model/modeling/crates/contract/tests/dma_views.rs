@@ -42,3 +42,25 @@ fn host_bank_templates_and_expanded_leaves_exclude_administration() {
         Access::ReadOnly
     );
 }
+
+#[test]
+fn physical_paths_preserve_role_boundaries() -> Result<(), Box<dyn std::error::Error>> {
+    // Given a physical register layout and both role projections.
+    let layout = DmaRegisters::new(3)?;
+    let host = RegisterView::Host.dma(&layout)?;
+    let firmware = RegisterView::Firmware.dma(&layout)?;
+    // When locating the selected channel's reset and IRQ gate.
+    let dma = layout.hier();
+    let reset = dma.admin().channels(2).ok_or("admin")?.reset();
+    let gate = dma.channels(2).ok_or("channel")?.control().irq().enable();
+    // Then the physical reset exists only in firmware's view. Both roles see the gate.
+    assert_eq!(reset.definition().access(), Access::ReadWrite);
+    assert!(host.locate(reset.offset()).is_none());
+    assert!(firmware.locate(reset.offset()).is_some());
+    for view in [&host, &firmware] {
+        let register = view.locate(gate.offset()).ok_or("IRQ gate")?;
+        assert_eq!(register.definition().access(), Access::ReadWrite);
+        assert!(register.path().ends_with("channels[2].control.irq.enable"));
+    }
+    Ok(())
+}

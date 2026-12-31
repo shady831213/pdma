@@ -1,14 +1,12 @@
 use super::{
-    CHANNEL, Error,
+    Error,
     registers::{read_word, write},
 };
 use hw_model_io::register::RegisterAccess;
-use pdma_model_contract::dma::ChannelInterrupts;
-use pdma_model_contract::dma::ChannelRecovery;
 use pdma_model_contract::dma::{
-    ChannelAdmin, ChannelFatalCode, ChannelFatalValues, ChannelId, ChannelIrqCauseValues,
-    ChannelIrqMaskValues, ChannelRegisters, DmaAdmin, DmaControl, DmaDiscovery, DmaFatalCode,
-    DmaFatalValues, DmaRegisters, FaultStatusValues, WorkSync,
+    ChannelAdmin, ChannelBlock, ChannelFatalCode, ChannelFatalValues, ChannelId,
+    ChannelIrqCauseValues, ChannelIrqMaskValues, DmaControl, DmaFatalCode, DmaFatalValues,
+    DmaRegisters, FaultStatusValues, WorkSync,
 };
 
 /// Register control without DMA ring ownership or allocation.
@@ -34,17 +32,17 @@ impl ChannelControl {
         id: ChannelId,
         dma_base: u32,
     ) -> Result<Self, Error<B::Error>> {
-        let mut control = Self {
-            channel: 0,
-            admin: 0,
-            global: 0,
-        };
         let dma_base = usize::try_from(dma_base).map_err(|_| Error::Geometry)?;
-        let available = read_word(
-            bus,
-            dma_base + DmaRegisters::DISCOVERY.offset() + DmaDiscovery::CHANNEL_NUM.offset(),
-        )
-        .await?;
+        let address = |offset| {
+            dma_base
+                .checked_add(offset)
+                .filter(|&addr| u32::try_from(addr).is_ok())
+                .ok_or(Error::Geometry)
+        };
+        // The complete discovery word must fit before issuing any MMIO.
+        let capacity = DmaRegisters::hier().discovery().channel_num();
+        address(capacity.offset() + capacity.definition().width() - 1)?;
+        let available = read_word(bus, address(capacity.offset())?).await?;
         let count = usize::try_from(available).map_err(|_| Error::Geometry)?;
         if id.index() >= count {
             return Err(Error::Channel {
@@ -53,34 +51,15 @@ impl ChannelControl {
             });
         }
         let layout = DmaRegisters::new(count).map_err(|_| Error::Geometry)?;
-        control.channel = dma_base
-            .checked_add(
-                layout
-                    .channels()
-                    .offset(id.index())
-                    .ok_or(Error::Geometry)?,
-            )
-            .ok_or(Error::Geometry)?;
-        let admin = dma_base
-            .checked_add(layout.admin().base())
-            .ok_or(Error::Geometry)?;
-        control.admin = admin
-            .checked_add(
-                layout
-                    .admin()
-                    .child()
-                    .channels()
-                    .offset(id.index())
-                    .ok_or(Error::Geometry)?,
-            )
-            .ok_or(Error::Geometry)?;
-        control.global = admin
-            .checked_add(DmaAdmin::CONTROL.offset())
-            .ok_or(Error::Geometry)?;
-        for address in [control.channel, control.admin, control.global] {
-            u32::try_from(address).map_err(|_| Error::Geometry)?;
-        }
-        Ok(control)
+        let dma = layout.hier();
+        let channel = dma.channels(id.index()).ok_or(Error::Geometry)?;
+        let admin = dma.admin();
+        let recovery = admin.channels(id.index()).ok_or(Error::Geometry)?;
+        Ok(Self {
+            channel: address(channel.offset())?,
+            admin: address(recovery.offset())?,
+            global: address(admin.control().offset())?,
+        })
     }
 
     /// Read back prior Work writes on the owner's ordered MMIO path.
@@ -91,7 +70,7 @@ impl ChannelControl {
         bus: &B,
     ) -> Result<(), Error<B::Error>> {
         let value = self
-            .channel_read_word(bus, CHANNEL + ChannelRegisters::WORK_SYNC.offset())
+            .channel_read_word(bus, ChannelBlock::hier().control().work_sync().offset())
             .await?;
         if u64::from(value) != WorkSync::SPEC.reset_value() {
             return Err(Error::WorkSync(value));
@@ -107,9 +86,11 @@ impl ChannelControl {
         let raw = self
             .channel_read_word(
                 bus,
-                CHANNEL
-                    + ChannelRegisters::RECOVERY.offset()
-                    + ChannelRecovery::FAULT_STATUS.offset(),
+                ChannelBlock::hier()
+                    .control()
+                    .recovery()
+                    .fault_status()
+                    .offset(),
             )
             .await?;
         Ok(FaultStatusValues::new(raw).faulted())
@@ -120,7 +101,7 @@ impl ChannelControl {
     pub async fn resume<B: RegisterAccess + Sync>(&self, bus: &B) -> Result<(), Error<B::Error>> {
         self.channel_write(
             bus,
-            CHANNEL + ChannelRegisters::RECOVERY.offset() + ChannelRecovery::RESUME.offset(),
+            ChannelBlock::hier().control().recovery().resume().offset(),
             &1_u32.to_le_bytes(),
         )
         .await
@@ -134,7 +115,7 @@ impl ChannelControl {
         let raw = self
             .channel_read_word(
                 bus,
-                CHANNEL + ChannelRegisters::RECOVERY.offset() + ChannelRecovery::FATAL.offset(),
+                ChannelBlock::hier().control().recovery().fatal().offset(),
             )
             .await?;
         ChannelFatalValues::new(raw)
@@ -152,7 +133,7 @@ impl ChannelControl {
     ) -> Result<(), Error<B::Error>> {
         self.channel_write(
             bus,
-            CHANNEL + ChannelRegisters::IRQ.offset() + ChannelInterrupts::ENABLE.offset(),
+            ChannelBlock::hier().control().irq().enable().offset(),
             &u32::from(enabled).to_le_bytes(),
         )
         .await
@@ -168,7 +149,7 @@ impl ChannelControl {
     ) -> Result<(), Error<B::Error>> {
         self.channel_write(
             bus,
-            CHANNEL + ChannelRegisters::IRQ.offset() + ChannelInterrupts::MASK.offset(),
+            ChannelBlock::hier().control().irq().mask().offset(),
             &mask.raw().to_le_bytes(),
         )
         .await
@@ -179,12 +160,9 @@ impl ChannelControl {
         &self,
         bus: &B,
     ) -> Result<ChannelIrqCauseValues, Error<B::Error>> {
-        self.channel_read_word(
-            bus,
-            CHANNEL + ChannelRegisters::IRQ.offset() + ChannelInterrupts::CAUSE.offset(),
-        )
-        .await
-        .map(ChannelIrqCauseValues::new)
+        self.channel_read_word(bus, ChannelBlock::hier().control().irq().cause().offset())
+            .await
+            .map(ChannelIrqCauseValues::new)
     }
 
     /// Acknowledges Trap without retracting a platform-pending notification.
@@ -194,7 +172,7 @@ impl ChannelControl {
     ) -> Result<(), Error<B::Error>> {
         self.channel_write(
             bus,
-            CHANNEL + ChannelRegisters::IRQ.offset() + ChannelInterrupts::TRAP_ACK.offset(),
+            ChannelBlock::hier().control().irq().trap_ack().offset(),
             &1_u32.to_le_bytes(),
         )
         .await

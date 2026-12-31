@@ -5,6 +5,12 @@ PDMA consumes the six `hw-model-*` libraries from crates.io. The workspace
 facade pins its macro crate, and [Cargo.lock](../Cargo.lock) records all six checksums. Source, release
 instructions and standalone consumer fixtures are maintained in [hw-model-rs](https://github.com/shady831213/hw-model-rs).
 
+[hw-model-schema 0.3.2](https://crates.io/crates/hw-model-schema/0.3.2)
+pins [hw-model-schema-macros 0.2.2](https://crates.io/crates/hw-model-schema-macros/0.2.2).
+DMA software reads the fixed discovery prefix with `DmaRegisters::hier()`
+before selecting a channel through `layout.hier()`. These paths locate physical
+registers. Role projections and the hardware access windows still govern access.
+
 PDMA uses [hw-model-pipeline 0.5.1](https://crates.io/crates/hw-model-pipeline/0.5.1).
 The [reviewed source](https://github.com/shady831213/hw-model-rs/tree/hw-model-pipeline-v0.5.1/crates/hw-model-pipeline)
 contains the migration guide. Bind a persistent hardware stage once with

@@ -17,19 +17,14 @@ impl ChannelId {
 
     /// Returns the data aperture for a valid population and selection, or `None` on overflow.
     pub fn register_offset(self, channel_count: usize) -> Option<usize> {
-        DmaRegisters::new(channel_count)
-            .ok()?
-            .channels()
-            .offset(self.0)
+        let layout = DmaRegisters::new(channel_count).ok()?;
+        Some(layout.hier().channels(self.0)?.offset())
     }
 
     /// Returns the privileged recovery address for a valid population and selection.
     pub fn admin_offset(self, channel_count: usize) -> Option<usize> {
         let layout = DmaRegisters::new(channel_count).ok()?;
-        layout
-            .admin()
-            .base()
-            .checked_add(layout.admin().child().channels().offset(self.0)?)
+        Some(layout.hier().admin().channels(self.0)?.offset())
     }
 }
 
